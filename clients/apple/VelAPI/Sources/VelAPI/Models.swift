@@ -307,7 +307,7 @@ public enum DailyLoopTurnStateData: String, Codable, Sendable {
 
 public enum DailyLoopCommitmentActionData: String, Codable, Sendable {
     case accept
-    case defer
+    case `defer`
     case choose
     case close
 }

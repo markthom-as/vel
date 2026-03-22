@@ -2,6 +2,7 @@ import SwiftUI
 import VelApplePlatform
 import VelApplication
 import VelAPI
+import VelDomain
 import VelEmbeddedBridge
 #if canImport(UIKit)
 import UIKit
@@ -241,6 +242,13 @@ final class VelClientStore: ObservableObject {
                 )
             }
         )
+    }
+
+    func hydrateCachedNowSummary(from snapshot: VelContextSnapshot) -> [String] {
+        guard embeddedBridge.configuration.permits(.cachedNowHydration) else {
+            return []
+        }
+        return embeddedBridge.nowBridge.hydrateCachedNowSummary(from: snapshot)
     }
 
     func setBaseURLOverride(_ value: String?) {

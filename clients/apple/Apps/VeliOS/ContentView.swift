@@ -2369,6 +2369,11 @@ private struct VoiceIntent: Codable, Equatable {
     let kind: Kind
     let minutes: Int?
 
+    init(kind: Kind, minutes: Int?) {
+        self.kind = kind
+        self.minutes = minutes
+    }
+
     static let capture = VoiceIntent(kind: .captureCreate, minutes: nil)
     static let commitment = VoiceIntent(kind: .commitmentCreate, minutes: nil)
     static let commitmentDone = VoiceIntent(kind: .commitmentDone, minutes: nil)
@@ -2381,6 +2386,34 @@ private struct VoiceIntent: Codable, Equatable {
     static let behaviorSummary = VoiceIntent(kind: .behaviorSummary, minutes: nil)
     static func nudgeSnooze(_ minutes: Int) -> VoiceIntent {
         VoiceIntent(kind: .nudgeSnooze, minutes: minutes)
+    }
+
+    init?(storageToken: String) {
+        if storageToken == "capture" {
+            self = .capture
+            return
+        }
+        if storageToken == "commitment" {
+            self = .commitment
+            return
+        }
+        let snoozePrefix = "nudge_snooze_"
+        if storageToken.hasPrefix(snoozePrefix),
+           storageToken.hasSuffix("m")
+        {
+            let minutesToken = storageToken
+                .dropFirst(snoozePrefix.count)
+                .dropLast()
+            guard let minutes = Int(minutesToken) else {
+                return nil
+            }
+            self = .nudgeSnooze(minutes)
+            return
+        }
+        guard let kind = Kind(rawValue: storageToken) else {
+            return nil
+        }
+        self = VoiceIntent(kind: kind, minutes: nil)
     }
 
     var displayLabel: String {
@@ -3496,7 +3529,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
                 errorMessage: fallbackErrorMessage(prefix: "Top nudge snooze queued for backend replay.", underlyingError: underlyingError)
             )
         case .morningBriefing, .currentSchedule, .queryNextCommitment:
-            let cached = offlineCachedScheduleResponse(for: intent, offlineStore: store.offlineStore)
+            let cached = offlineCachedScheduleResponse(for: intent, using: store)
             setResponse(cached)
             return VoiceSubmitResult(
                 committedIntent: intent,
@@ -3576,9 +3609,9 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
 
     private func offlineCachedScheduleResponse(
         for intent: VoiceIntent,
-        offlineStore: VelOfflineStore
+        using store: VelClientStore
     ) -> VoiceResponse {
-        guard let now = offlineStore.cachedNow() else {
+        guard let now = store.offlineStore.cachedNow() else {
             return VoiceResponse(
                 summary: "Unavailable offline.",
                 detail: "No cached backend /v1/now payload is available yet."
@@ -3589,7 +3622,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         case .morningBriefing, .currentSchedule:
             if let next = now.schedule.next_event {
                 let detail = next.leave_by_ts.map { "Leave by \(formatUnix($0))." }
-                    ?? embeddedCachedNowSummary(from: now)
+                    ?? embeddedCachedNowSummary(from: now, using: store)
                 return VoiceResponse(
                     summary: "Next event: \(next.title).",
                     detail: detail ?? now.schedule.empty_message
@@ -3597,18 +3630,18 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
             }
             return VoiceResponse(
                 summary: now.schedule.empty_message ?? "No upcoming schedule is cached.",
-                detail: embeddedCachedNowSummary(from: now) ?? now.reasons.first
+                detail: embeddedCachedNowSummary(from: now, using: store) ?? now.reasons.first
             )
         case .queryNextCommitment:
             if let next = now.tasks.next_commitment {
                 return VoiceResponse(
                     summary: "Next commitment: \(next.text).",
-                    detail: next.due_at ?? embeddedCachedNowSummary(from: now)
+                    detail: next.due_at ?? embeddedCachedNowSummary(from: now, using: store)
                 )
             }
             return VoiceResponse(
                 summary: "No next commitment is cached.",
-                detail: embeddedCachedNowSummary(from: now) ?? now.schedule.empty_message
+                detail: embeddedCachedNowSummary(from: now, using: store) ?? now.schedule.empty_message
             )
         default:
             return VoiceResponse(
@@ -3618,16 +3651,13 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         }
     }
 
-    private func embeddedCachedNowSummary(from now: NowData) -> String? {
-        guard appEnvironment.embeddedBridge.configuration.permits(.cachedNowHydration) else {
-            return nil
-        }
+    private func embeddedCachedNowSummary(from now: NowData, using store: VelClientStore) -> String? {
         let snapshot = VelContextSnapshot(
-            mode: now.summary.mode_label,
+            mode: now.summary.mode.label,
             nextEventTitle: now.schedule.next_event?.title,
-            nudgeCount: now.attention.total_count
+            nudgeCount: store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.count
         )
-        let parts = appEnvironment.embeddedBridge.nowBridge.hydrateCachedNowSummary(from: snapshot)
+        let parts = store.hydrateCachedNowSummary(from: snapshot)
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !parts.isEmpty else { return nil }
         return parts.joined(separator: " · ")
