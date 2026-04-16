@@ -1,7 +1,11 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+use vel_core::ProjectId;
 
-use crate::{AssistantContextData, ThreadContinuationData, UnixSeconds};
+use crate::{
+    ActionEvidenceRefData, AssistantContextData, AvailableActionData, ThreadContinuationData,
+    UnixSeconds,
+};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConversationData {
@@ -83,4 +87,35 @@ pub struct MessageCreateRequest {
     pub role: String,
     pub kind: String,
     pub content: JsonValue,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InboxItemData {
+    pub id: String,
+    pub message_id: String,
+    pub kind: String,
+    pub state: String,
+    pub surfaced_at: UnixSeconds,
+    pub snoozed_until: Option<UnixSeconds>,
+    pub confidence: Option<f64>,
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub summary: String,
+    #[serde(default)]
+    pub project_id: Option<ProjectId>,
+    #[serde(default)]
+    pub project_label: Option<String>,
+    #[serde(default)]
+    pub available_actions: Vec<AvailableActionData>,
+    #[serde(default)]
+    pub evidence: Vec<ActionEvidenceRefData>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InterventionActionData {
+    pub id: String,
+    pub state: String,
 }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use vel_core::{ActionItemId, ProjectId};
+use vel_core::{ActionItemId, AssistantActionProposal, AssistantProposalState, ProjectId};
 
 use crate::ProjectFamilyData;
 
@@ -183,6 +183,62 @@ impl From<vel_core::ActionThreadRoute> for ActionThreadRouteData {
             thread_id: value.thread_id,
             thread_type: value.thread_type,
             project_id: value.project_id,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantProposalStateData {
+    Staged,
+    Approved,
+    Applied,
+    Failed,
+    Reversed,
+}
+
+impl From<AssistantProposalState> for AssistantProposalStateData {
+    fn from(value: AssistantProposalState) -> Self {
+        match value {
+            AssistantProposalState::Staged => Self::Staged,
+            AssistantProposalState::Approved => Self::Approved,
+            AssistantProposalState::Applied => Self::Applied,
+            AssistantProposalState::Failed => Self::Failed,
+            AssistantProposalState::Reversed => Self::Reversed,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssistantActionProposalData {
+    pub action_item_id: ActionItemId,
+    pub state: AssistantProposalStateData,
+    pub kind: ActionKindData,
+    pub permission_mode: ActionPermissionModeData,
+    pub scope_affinity: ActionScopeAffinityData,
+    pub title: String,
+    pub summary: String,
+    pub project_id: Option<ProjectId>,
+    pub project_label: Option<String>,
+    pub project_family: Option<ProjectFamilyData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thread_route: Option<ActionThreadRouteData>,
+}
+
+impl From<AssistantActionProposal> for AssistantActionProposalData {
+    fn from(value: AssistantActionProposal) -> Self {
+        Self {
+            action_item_id: value.action_item_id,
+            state: value.state.into(),
+            kind: value.kind.into(),
+            permission_mode: value.permission_mode.into(),
+            scope_affinity: value.scope_affinity.into(),
+            title: value.title,
+            summary: value.summary,
+            project_id: value.project_id,
+            project_label: value.project_label,
+            project_family: value.project_family.map(Into::into),
+            thread_route: value.thread_route.map(Into::into),
         }
     }
 }

@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 use time::OffsetDateTime;
-use vel_core::{ActionItemId, ProjectId};
 
 mod actions;
 mod agent_grounding;
@@ -96,93 +95,6 @@ pub use threads::*;
 pub use uncertainty::*;
 pub use websocket::*;
 pub use writebacks::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AssistantProposalStateData {
-    Staged,
-    Approved,
-    Applied,
-    Failed,
-    Reversed,
-}
-
-impl From<vel_core::AssistantProposalState> for AssistantProposalStateData {
-    fn from(value: vel_core::AssistantProposalState) -> Self {
-        match value {
-            vel_core::AssistantProposalState::Staged => Self::Staged,
-            vel_core::AssistantProposalState::Approved => Self::Approved,
-            vel_core::AssistantProposalState::Applied => Self::Applied,
-            vel_core::AssistantProposalState::Failed => Self::Failed,
-            vel_core::AssistantProposalState::Reversed => Self::Reversed,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct AssistantActionProposalData {
-    pub action_item_id: ActionItemId,
-    pub state: AssistantProposalStateData,
-    pub kind: ActionKindData,
-    pub permission_mode: ActionPermissionModeData,
-    pub scope_affinity: ActionScopeAffinityData,
-    pub title: String,
-    pub summary: String,
-    pub project_id: Option<ProjectId>,
-    pub project_label: Option<String>,
-    pub project_family: Option<ProjectFamilyData>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub thread_route: Option<ActionThreadRouteData>,
-}
-
-impl From<vel_core::AssistantActionProposal> for AssistantActionProposalData {
-    fn from(value: vel_core::AssistantActionProposal) -> Self {
-        Self {
-            action_item_id: value.action_item_id,
-            state: value.state.into(),
-            kind: value.kind.into(),
-            permission_mode: value.permission_mode.into(),
-            scope_affinity: value.scope_affinity.into(),
-            title: value.title,
-            summary: value.summary,
-            project_id: value.project_id,
-            project_label: value.project_label,
-            project_family: value.project_family.map(Into::into),
-            thread_route: value.thread_route.map(Into::into),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InboxItemData {
-    pub id: String,
-    pub message_id: String,
-    pub kind: String,
-    pub state: String,
-    pub surfaced_at: UnixSeconds,
-    pub snoozed_until: Option<UnixSeconds>,
-    pub confidence: Option<f64>,
-    #[serde(default)]
-    pub conversation_id: Option<String>,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default)]
-    pub summary: String,
-    #[serde(default)]
-    pub project_id: Option<ProjectId>,
-    #[serde(default)]
-    pub project_label: Option<String>,
-    #[serde(default)]
-    pub available_actions: Vec<AvailableActionData>,
-    #[serde(default)]
-    pub evidence: Vec<ActionEvidenceRefData>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InterventionActionData {
-    pub id: String,
-    pub state: String,
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NowLabelData {
