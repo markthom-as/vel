@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
+use std::collections::BTreeMap;
 use vel_core::ProjectId;
 
 use crate::{
@@ -118,4 +119,72 @@ pub struct InboxItemData {
 pub struct InterventionActionData {
     pub id: String,
     pub state: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebSettingsData {
+    #[serde(default = "default_web_settings_dense_rows")]
+    pub dense_rows: bool,
+    #[serde(default = "default_web_settings_tabular_numbers")]
+    pub tabular_numbers: bool,
+    #[serde(default)]
+    pub reduced_motion: bool,
+    #[serde(default = "default_web_settings_strong_focus")]
+    pub strong_focus: bool,
+    #[serde(default = "default_web_settings_docked_action_bar")]
+    pub docked_action_bar: bool,
+    #[serde(default)]
+    pub semantic_aliases: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl Default for WebSettingsData {
+    fn default() -> Self {
+        Self {
+            dense_rows: default_web_settings_dense_rows(),
+            tabular_numbers: default_web_settings_tabular_numbers(),
+            reduced_motion: false,
+            strong_focus: default_web_settings_strong_focus(),
+            docked_action_bar: default_web_settings_docked_action_bar(),
+            semantic_aliases: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmProfileHealthData {
+    pub profile_id: String,
+    pub healthy: bool,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmProfileHandshakeRequestData {
+    pub profile_id: Option<String>,
+    pub provider: String,
+    pub base_url: String,
+    pub model: String,
+    pub context_window: Option<u32>,
+    pub api_key: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LlmOpenAiOauthLaunchRequestData {
+    pub profile_id: Option<String>,
+    pub base_url: String,
+}
+
+fn default_web_settings_dense_rows() -> bool {
+    true
+}
+
+fn default_web_settings_tabular_numbers() -> bool {
+    true
+}
+
+fn default_web_settings_strong_focus() -> bool {
+    true
+}
+
+fn default_web_settings_docked_action_bar() -> bool {
+    true
 }

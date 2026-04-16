@@ -89,6 +89,7 @@
 - seventy-ninth DTO slice: `evaluate` and `synthesis` modules own evaluate and synthesis result DTOs, with root re-exports preserving evaluate/synthesis routes, command-language payloads, CLI, web, and tests
 - eightieth DTO slice: `actions` owns assistant action proposal DTOs, and `chat` owns inbox/intervention DTOs, with root re-exports preserving assistant entry, planning profile, chat routes, CLI, web, and tests
 - eighty-first DTO slice: `now` owns Now and trust-readiness DTOs, with root re-exports preserving Now routes, assistant entry intent payloads, CLI, web, Apple, and tests
+- eighty-second DTO slice: `chat` owns web settings and LLM profile transport DTOs, with root re-exports preserving chat settings, LLM routes, CLI, web, Apple, and tests
 
 ### Automated
 
@@ -177,6 +178,7 @@
 - seventy-ninth DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 - eightieth DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 - eighty-first DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
+- eighty-second DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 
 ### Manual Review
 
