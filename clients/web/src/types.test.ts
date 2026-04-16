@@ -600,9 +600,9 @@ describe('transport decoders', () => {
             last_error: null,
             last_item_count: null,
             guidance: {
-              title: 'Calendar credentials missing',
-              detail: 'Add credentials first.',
-              action: 'Save credentials',
+              title: 'Calendar OAuth client missing',
+              detail: 'Set OAuth client ID first.',
+              action: 'Set OAuth client ID',
             },
           },
           todoist: {
@@ -731,7 +731,7 @@ describe('transport decoders', () => {
     expect(response.data?.git.selected_paths).toEqual(['/Users/test/code/vel', '/Users/test/code/other'])
     expect(response.data?.notes.suggested_paths).toEqual(['/Users/test/Vault'])
     expect(response.data?.notes.source_kind).toBe('directory')
-    expect(response.data?.google_calendar.guidance?.action).toBe('Save credentials')
+    expect(response.data?.google_calendar.guidance?.action).toBe('Set OAuth client ID')
   })
 
   it('decodes persisted execution handoff review records', () => {

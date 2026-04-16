@@ -102,17 +102,17 @@ Every connector should eventually declare:
   "integration_family": "calendar",
   "provider_key": "google_calendar",
   "source_mode": "credential_api",
-  "auth_mode": "brokered_oauth",
+  "auth_mode": "native_oauth_pkce",
   "read_capabilities": ["read_events"],
   "write_capabilities": [],
-  "secret_mode": "brokered_injection",
-  "config_keys": ["google_client_id", "google_client_secret"],
+  "secret_mode": "scoped_token",
+  "config_keys": ["google_calendar_oauth_client_id"],
   "freshness_sla_seconds": 900,
   "emits": {
     "signals": ["calendar_event"],
     "entities": ["IntegrationConnection", "IntegrationConnectionEvent"]
   },
-  "allowed_hosts": ["www.googleapis.com"],
+  "allowed_hosts": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"],
   "output_entities": ["IntegrationConnection", "calendar_event"],
   "provenance_fields": ["family", "provider_key", "connection_id", "external_id"],
   "requires_review_for_writes": true

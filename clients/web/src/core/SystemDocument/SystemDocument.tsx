@@ -5,6 +5,13 @@ import { systemStatusChipAppearance, type SystemStatusTone } from '../Theme/sema
 
 export type SystemDocumentStatusTone = SystemStatusTone;
 
+function formatCommitError(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message;
+  }
+  return String(error);
+}
+
 export function SystemDocumentList({
   children,
   className,
@@ -103,6 +110,7 @@ export function SystemDocumentField({
   const normalizedFieldId = (fieldId ?? `system-field-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || fallbackId.replace(/[:]/g, '')}`).replace(/[:]/g, '');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const lastSubmittedDraft = useRef<string | null>(null);
   const draftRef = useRef(draft);
   const valueRef = useRef(value);
@@ -127,6 +135,7 @@ export function SystemDocumentField({
 
   useEffect(() => {
     setDraft(value);
+    setSaveError(null);
     if (lastSubmittedDraft.current === value) {
       lastSubmittedDraft.current = null;
     }
@@ -145,9 +154,10 @@ export function SystemDocumentField({
     setSaving(true);
     try {
       await onCommitRef.current(nextDraft);
+      setSaveError(null);
     } catch (error) {
       lastSubmittedDraft.current = null;
-      throw error;
+      setSaveError(formatCommitError(error));
     } finally {
       setSaving(false);
     }
@@ -178,6 +188,7 @@ export function SystemDocumentField({
           onChange={(event) => {
             const nextValue = event.target.value;
             setDraft(nextValue);
+            setSaveError(null);
             onChange?.(nextValue);
           }}
           onBlur={() => {
@@ -195,6 +206,7 @@ export function SystemDocumentField({
           onChange={(event) => {
             const nextValue = event.target.value;
             setDraft(nextValue);
+            setSaveError(null);
             onChange?.(nextValue);
           }}
           onBlur={() => {
@@ -212,6 +224,11 @@ export function SystemDocumentField({
       {saving ? (
         <span className="block pt-0.5 text-[10px] uppercase tracking-[0.14em] text-[var(--vel-color-muted)]">
           Saving…
+        </span>
+      ) : null}
+      {saveError ? (
+        <span role="alert" className="block pt-0.5 text-xs text-[var(--vel-color-error)]">
+          Save failed: {saveError}
         </span>
       ) : null}
     </label>

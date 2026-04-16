@@ -1,13 +1,13 @@
 # Google Calendar Integration
 
-This guide covers the current shipped credential-backed Google Calendar path.
+This guide covers the current shipped native OAuth-backed Google Calendar path.
 
 ## What is implemented now
 
 Google Calendar is handled through the web Settings integrations surface with:
 
-- local save of Google client credentials,
-- a `Connect Google` OAuth flow,
+- native browser OAuth with PKCE,
+- local callback handling on the daemon `base_url`,
 - `Sync now`,
 - `Disconnect`,
 - sync history and guidance,
@@ -17,13 +17,24 @@ For shipped-truth authority, see [MASTER_PLAN.md](../../MASTER_PLAN.md).
 
 ## Setup flow
 
+Configure a Google Calendar native OAuth client ID for the daemon:
+
+```toml
+google_calendar_oauth_client_id = "000000000000-example.apps.googleusercontent.com"
+```
+
+You can also provide it with `VEL_GOOGLE_CALENDAR_OAUTH_CLIENT_ID`.
+
+Do not put Google client secrets in `vel.toml`. If the specific Google desktop
+OAuth client requires its downloaded `client_secret` during token exchange, store
+that value only in Vel's local secret settings record.
+
 In the web Settings `Integrations` tab:
 
-1. Enter `Client ID` and `Client secret`.
-2. Click `Save credentials`.
-3. Click `Connect Google`.
-4. Complete the OAuth flow.
-5. Click `Sync now`.
+1. Click `Connect Google`.
+2. Complete the OAuth flow in the browser.
+3. Return to Vel after the local callback page confirms the connection.
+4. Click `Sync now`.
 
 When connected, the integration card shows status and last sync metadata.
 
@@ -71,6 +82,9 @@ Sensitive Google fields are stored in dedicated local secret settings records in
 
 Operationally:
 
+- the OAuth client ID can live in config or the environment,
+- Google desktop client secrets, when required by Google's token endpoint, stay in the local secret settings record,
+- the transient PKCE verifier and issued OAuth tokens stay in the same local secret settings record,
 - treat the local machine and database as sensitive,
 - use Settings status/history to verify connection state,
 - do not assume connected means fresh without checking last sync status/time.

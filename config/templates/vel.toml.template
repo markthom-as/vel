@@ -10,6 +10,8 @@ llm_model_path = "configs/models/weights/primary.gguf"
 llm_fast_model_path = "configs/models/weights/fast.gguf"
 
 calendar_ics_path = "var/integrations/calendar/local.ics"
+# Optional: Google Calendar native OAuth client ID. Keep client secrets out of config.
+# google_calendar_oauth_client_id = "000000000000-example.apps.googleusercontent.com"
 todoist_snapshot_path = "var/integrations/todoist/snapshot.json"
 activity_snapshot_path = "var/integrations/activity/snapshot.json"
 health_snapshot_path = "var/integrations/health/snapshot.json"

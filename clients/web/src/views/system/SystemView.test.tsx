@@ -123,7 +123,7 @@ function buildIntegrations(overrides: Record<string, unknown> = {}) {
       configured: true,
       connected: true,
       has_client_id: true,
-      has_client_secret: true,
+      has_client_secret: false,
       calendars: [
         { id: 'cal_1', summary: 'Primary', primary: true, sync_enabled: true, display_enabled: true },
         { id: 'cal_2', summary: 'Team', primary: false, sync_enabled: true, display_enabled: false },
@@ -970,9 +970,7 @@ describe('SystemView', () => {
 
     expect(screen.getAllByText('Google Calendar').length).toBeGreaterThan(0)
     expect(screen.queryByText('Browse / detail')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Google Calendar' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Todoist' })).toBeInTheDocument()
-    expect(screen.getAllByText('Unavailable on this system').length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('heading', { name: 'Google Calendar' }).length).toBeGreaterThan(0)
 
     const refreshButton = screen.getAllByRole('button', { name: 'Refresh' })[0]
     fireEvent.click(refreshButton)
@@ -982,6 +980,7 @@ describe('SystemView', () => {
     fireEvent.click(disconnectButton)
     await waitFor(() => expect(disconnectGoogleCalendar).toHaveBeenCalled())
 
+    fireEvent.click(screen.getByRole('button', { name: /Models\. LLM routing/i }))
     expect(screen.getAllByText('LLM routing').length).toBeGreaterThan(0)
     expect(screen.getAllByText('local-llama').length).toBeGreaterThan(0)
     expect(screen.getAllByText('oauth-openai').length).toBeGreaterThan(0)
@@ -1006,7 +1005,7 @@ describe('SystemView', () => {
       })
     })
 
-    const oauthProfileCard = document.getElementById('providers-llm-oauth-openai')
+    const oauthProfileCard = document.getElementById('models-llm-oauth-openai')
     expect(oauthProfileCard).not.toBeNull()
     const oauthProfile = within(oauthProfileCard as HTMLElement)
 
@@ -1043,13 +1042,10 @@ describe('SystemView', () => {
       })
     })
 
-    const googleClientIdField = screen.getAllByLabelText('Replace Google client ID')[0]
-    fireEvent.change(googleClientIdField, { target: { value: 'google-client-id' } })
-    fireEvent.blur(googleClientIdField)
-    await waitFor(() => {
-      expect(updateGoogleCalendarIntegration).toHaveBeenCalledWith({ client_id: 'google-client-id' })
-    })
+    expect(screen.queryByLabelText('Replace Google client ID')).toBeNull()
+    expect(screen.queryByLabelText('Replace Google client secret')).toBeNull()
 
+    fireEvent.click(screen.getByRole('button', { name: /Calendar\. Calendar sources/i }))
     updateGoogleCalendarIntegration
       .mockResolvedValueOnce({
         ok: true,
@@ -1121,6 +1117,9 @@ describe('SystemView', () => {
       expect(openSpy).toHaveBeenCalled()
     })
 
+    fireEvent.click(screen.getByRole('button', { name: /Tasks\. Task sources/i }))
+    expect(await screen.findByRole('heading', { name: 'Todoist' })).toBeInTheDocument()
+
     const todoistTokenField = screen.getAllByLabelText('Replace Todoist API token')[0]
     fireEvent.change(todoistTokenField, { target: { value: 'todoist-token' } })
     fireEvent.blur(todoistTokenField)
@@ -1137,8 +1136,8 @@ describe('SystemView', () => {
       })
     })
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Accounts/i })[0])
-    expect((await screen.findAllByDisplayValue('acct_google')).length).toBeGreaterThan(0)
+    fireEvent.click(screen.getAllByRole('button', { name: /Sources/i })[0])
+    expect((await screen.findAllByText('acct_google')).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Google Calendar').length).toBeGreaterThan(0)
     openSpy.mockRestore()
   })

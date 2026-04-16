@@ -132,6 +132,8 @@ pub struct AppConfig {
     pub calendar_ics_url: Option<String>,
     /// Calendar: local .ics file path if URL not set (optional).
     pub calendar_ics_path: Option<String>,
+    /// Google Calendar: OAuth client ID for native browser PKCE auth.
+    pub google_calendar_oauth_client_id: Option<String>,
     /// Todoist: path to snapshot JSON file (e.g. data/todoist/snapshot.json).
     pub todoist_snapshot_path: Option<String>,
     /// Activity: path to workstation activity snapshot JSON.
@@ -322,6 +324,7 @@ impl Default for AppConfig {
             llm_fast_model_path: DEFAULT_LLM_FAST_MODEL_PATH.to_string(),
             calendar_ics_url: None,
             calendar_ics_path: Some(DEFAULT_CALENDAR_ICS_PATH.to_string()),
+            google_calendar_oauth_client_id: None,
             todoist_snapshot_path: Some(DEFAULT_TODOIST_SNAPSHOT_PATH.to_string()),
             activity_snapshot_path: Some(DEFAULT_ACTIVITY_SNAPSHOT_PATH.to_string()),
             health_snapshot_path: Some(DEFAULT_HEALTH_SNAPSHOT_PATH.to_string()),
@@ -381,6 +384,7 @@ struct FileConfig {
     llm_fast_model_path: Option<String>,
     calendar_ics_url: Option<String>,
     calendar_ics_path: Option<String>,
+    google_calendar_oauth_client_id: Option<String>,
     todoist_snapshot_path: Option<String>,
     activity_snapshot_path: Option<String>,
     health_snapshot_path: Option<String>,
@@ -494,6 +498,9 @@ impl AppConfig {
         if file.calendar_ics_path.is_some() {
             self.calendar_ics_path = file.calendar_ics_path;
         }
+        if file.google_calendar_oauth_client_id.is_some() {
+            self.google_calendar_oauth_client_id = file.google_calendar_oauth_client_id;
+        }
         if file.todoist_snapshot_path.is_some() {
             self.todoist_snapshot_path = file.todoist_snapshot_path;
         }
@@ -578,6 +585,12 @@ impl AppConfig {
         }
         if let Some(value) = env_map.get("VEL_CALENDAR_ICS_PATH") {
             self.calendar_ics_path = Some(value.clone());
+        }
+        if let Some(value) = env_map
+            .get("VEL_GOOGLE_CALENDAR_OAUTH_CLIENT_ID")
+            .or_else(|| env_map.get("VEL_GOOGLE_CALENDAR_CLIENT_ID"))
+        {
+            self.google_calendar_oauth_client_id = Some(value.clone());
         }
         if let Some(value) = env_map.get("VEL_TODOIST_SNAPSHOT_PATH") {
             self.todoist_snapshot_path = Some(value.clone());
@@ -665,6 +678,7 @@ mod tests {
             config.calendar_ics_path.as_deref(),
             Some(DEFAULT_CALENDAR_ICS_PATH)
         );
+        assert_eq!(config.google_calendar_oauth_client_id, None);
         assert_eq!(
             config.todoist_snapshot_path.as_deref(),
             Some(DEFAULT_TODOIST_SNAPSHOT_PATH)
@@ -747,6 +761,10 @@ mod tests {
                 "/tmp/reminders.json".to_string(),
             ),
             (
+                "VEL_GOOGLE_CALENDAR_OAUTH_CLIENT_ID".to_string(),
+                "gcal-native-client.apps.googleusercontent.com".to_string(),
+            ),
+            (
                 "VEL_BACKUP_EXPORT_TARGET_ROOT".to_string(),
                 "/mnt/candnas/jove/knowledge/google".to_string(),
             ),
@@ -788,6 +806,10 @@ mod tests {
         assert_eq!(
             config.reminders_snapshot_path.as_deref(),
             Some("/tmp/reminders.json")
+        );
+        assert_eq!(
+            config.google_calendar_oauth_client_id.as_deref(),
+            Some("gcal-native-client.apps.googleusercontent.com")
         );
         assert_eq!(
             config.agent_spec_path.as_deref(),
@@ -914,6 +936,7 @@ budgets:
         let schema =
             fs::read_to_string(repo_path("config/schemas/app-config.schema.json")).unwrap();
         assert!(schema.contains("\"reminders_snapshot_path\""));
+        assert!(schema.contains("\"google_calendar_oauth_client_id\""));
         assert!(schema.contains("\"writeback_enabled\""));
         assert!(schema.contains("\"tailscale_preferred\""));
         assert!(schema.contains("\"bucket_count_display\""));

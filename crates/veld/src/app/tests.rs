@@ -9725,35 +9725,41 @@ async fn integrations_google_calendar_settings_and_auth_start() {
     storage.migrate().await.unwrap();
     let config = AppConfig {
         base_url: "http://127.0.0.1:4130".to_string(),
+        google_calendar_oauth_client_id: Some("gcal-config-client".to_string()),
         ..Default::default()
     };
-    let app = build_app(storage, config, test_policy_config(), None, None);
+    let app = build_app(storage.clone(), config, test_policy_config(), None, None);
 
-    let patch_resp = app
+    let integrations_resp = app
         .clone()
         .oneshot(
             Request::builder()
-                .method(Method::PATCH)
-                .uri("/api/integrations/google-calendar")
-                .header("content-type", "application/json")
-                .body(Body::from(
-                    r#"{"client_id":"gcal-client","client_secret":"gcal-secret"}"#.to_string(),
-                ))
+                .uri("/api/integrations")
+                .body(Body::empty())
                 .unwrap(),
         )
         .await
         .unwrap();
-    assert_eq!(patch_resp.status(), StatusCode::OK);
-    let patch_body = axum::body::to_bytes(patch_resp.into_body(), usize::MAX)
+    assert_eq!(integrations_resp.status(), StatusCode::OK);
+    let integrations_body = axum::body::to_bytes(integrations_resp.into_body(), usize::MAX)
         .await
         .unwrap();
-    let patch_json: serde_json::Value = serde_json::from_slice(&patch_body).unwrap();
-    assert_eq!(patch_json["data"]["google_calendar"]["configured"], true);
-    assert_eq!(patch_json["data"]["google_calendar"]["connected"], false);
-    assert_eq!(patch_json["data"]["google_calendar"]["has_client_id"], true);
+    let integrations_json: serde_json::Value = serde_json::from_slice(&integrations_body).unwrap();
     assert_eq!(
-        patch_json["data"]["google_calendar"]["has_client_secret"],
+        integrations_json["data"]["google_calendar"]["configured"],
         true
+    );
+    assert_eq!(
+        integrations_json["data"]["google_calendar"]["connected"],
+        false
+    );
+    assert_eq!(
+        integrations_json["data"]["google_calendar"]["has_client_id"],
+        true
+    );
+    assert_eq!(
+        integrations_json["data"]["google_calendar"]["has_client_secret"],
+        false
     );
 
     let auth_resp = app
@@ -9775,9 +9781,26 @@ async fn integrations_google_calendar_settings_and_auth_start() {
         .as_str()
         .expect("auth_url should be returned");
     assert!(auth_url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?"));
-    assert!(auth_url.contains("client_id=gcal-client"));
+    assert!(auth_url.contains("client_id=gcal-config-client"));
     assert!(auth_url.contains("redirect_uri=http%3A%2F%2F127.0.0.1%3A4130%2Fapi%2Fintegrations%2Fgoogle-calendar%2Foauth%2Fcallback"));
     assert!(auth_url.contains("scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fcalendar.readonly"));
+    assert!(auth_url.contains("code_challenge="));
+    assert!(auth_url.contains("code_challenge_method=S256"));
+    assert!(!auth_url.contains("client_secret"));
+    assert!(!auth_url.contains("code_verifier"));
+
+    let settings = storage.get_all_settings().await.unwrap();
+    let google_public = settings
+        .get("integration_google_calendar")
+        .expect("google public settings should exist");
+    let google_secrets = settings
+        .get("integration_google_calendar_secrets")
+        .expect("google secrets should exist");
+    assert!(google_public.get("pending_oauth_code_verifier").is_none());
+    let verifier = google_secrets["pending_oauth_code_verifier"]
+        .as_str()
+        .expect("pending PKCE verifier should be secret-backed");
+    assert!((43..=128).contains(&verifier.len()));
 }
 
 #[tokio::test]
@@ -10054,7 +10077,7 @@ async fn integrations_get_includes_local_adapter_statuses() {
     assert_eq!(json["data"]["notes"]["last_item_count"], 2);
     assert_eq!(
         json["data"]["google_calendar"]["guidance"]["action"],
-        "Save credentials"
+        "Set OAuth client ID"
     );
     assert_eq!(json["data"]["activity"]["guidance"]["action"], "Sync now");
 }

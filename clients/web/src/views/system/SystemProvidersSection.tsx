@@ -619,35 +619,25 @@ export function IntegrationsProvidersDetail({
             </SystemDocumentStatsGrid>
             {provider.key === 'google_calendar' ? (
               <>
-                <SystemDocumentField
-                  label="Replace Google client ID"
-                  value=""
-                  placeholder={integrations.google_calendar.has_client_id ? 'Saved. Enter a new client ID to replace it.' : 'Enter Google client ID'}
-                  onCommit={async (nextValue) => {
-                    const trimmed = nextValue.trim();
-                    if (!trimmed) {
-                      return;
-                    }
-                    await onPatchGoogleCalendar({ client_id: trimmed });
-                  }}
-                />
-                <SystemDocumentField
-                  label="Replace Google client secret"
-                  value=""
-                  placeholder={integrations.google_calendar.has_client_secret ? 'Saved. Enter a new client secret to replace it.' : 'Enter Google client secret'}
-                  onCommit={async (nextValue) => {
-                    const trimmed = nextValue.trim();
-                    if (!trimmed) {
-                      return;
-                    }
-                    await onPatchGoogleCalendar({ client_secret: trimmed });
-                  }}
-                />
+                {!integrations.google_calendar.has_client_id ? (
+                  <SystemDocumentField
+                    label="Google OAuth client ID"
+                    value=""
+                    placeholder="Enter Google OAuth client ID"
+                    onCommit={async (nextValue) => {
+                      const trimmed = nextValue.trim();
+                      if (!trimmed) {
+                        return;
+                      }
+                      await onPatchGoogleCalendar({ client_id: trimmed });
+                    }}
+                  />
+                ) : null}
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!integrations.google_calendar.has_client_id || !integrations.google_calendar.has_client_secret}
+                    disabled={!integrations.google_calendar.has_client_id}
                     onClick={() => void onStartGoogleAuth()}
                   >
                     {integrations.google_calendar.connected ? 'Reconnect Google' : 'Connect Google'}

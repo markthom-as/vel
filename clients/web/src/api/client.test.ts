@@ -83,4 +83,36 @@ describe('api client decoders', () => {
       'API 500: /api/settings',
     )
   })
+
+  it('explains dev proxy 502 responses as unreachable veld', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 502,
+      headers: new Headers({ 'content-type': 'text/plain' }),
+      json: async () => {
+        throw new Error('not json')
+      },
+    } as unknown as Response)
+
+    await expect(apiPatch('/api/integrations/todoist', {})).rejects.toThrow(
+      "Can't reach the API through the Vite dev proxy",
+    )
+  })
+
+  it('preserves structured API messages for JSON 502 responses', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: false,
+      status: 502,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({
+        ok: false,
+        error: { code: 'upstream_bad_gateway', message: 'provider upstream failed' },
+        meta: { request_id: 'req_4' },
+      }),
+    } as Response)
+
+    await expect(apiPatch('/api/integrations/todoist', {})).rejects.toThrow(
+      'API 502: provider upstream failed',
+    )
+  })
 })

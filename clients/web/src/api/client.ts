@@ -31,9 +31,19 @@ function wrapNetworkError(err: unknown): Error {
   return new Error(String(err));
 }
 
+function isDevProxyUnavailable(res: Response, contentType: string): boolean {
+  return API_BASE === '' && res.status === 502 && !contentType.includes('application/json');
+}
+
 async function readApiError(res: Response, path: string): Promise<Error> {
   const fallback = new Error(`API ${res.status}: ${path}`);
   const contentType = res.headers.get('content-type') ?? '';
+  if (isDevProxyUnavailable(res, contentType)) {
+    return new Error(
+      "Can't reach the API through the Vite dev proxy. Is veld running at VELD_URL or http://127.0.0.1:4130? From repo root run: make dev",
+    );
+  }
+
   if (!contentType.includes('application/json')) {
     return fallback;
   }

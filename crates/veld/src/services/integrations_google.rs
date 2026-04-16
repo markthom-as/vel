@@ -1,4 +1,5 @@
 use reqwest::Url;
+use sha2::{Digest, Sha256};
 use time::{format_description::well_known::Rfc3339, Duration, OffsetDateTime};
 use uuid::Uuid;
 use vel_config::AppConfig;
@@ -6,7 +7,7 @@ use vel_storage::{SignalInsert, Storage};
 
 use crate::{
     errors::AppError,
-    services::integrations::{GoogleCalendarSettings, StoredCalendar},
+    services::integrations::{effective_google_client_id, GoogleCalendarSettings, StoredCalendar},
 };
 
 pub(crate) const GOOGLE_AUTH_BASE: &str = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -24,31 +25,29 @@ pub(crate) async fn start_google_auth_local(
     settings: &mut GoogleCalendarSettings,
     config: &AppConfig,
 ) -> Result<GoogleCalendarAuthStart, AppError> {
-    let client_id = settings
-        .client_id
-        .as_deref()
-        .ok_or_else(|| AppError::bad_request("google calendar client_id is required"))?;
-
-    if settings.client_secret.as_deref().unwrap_or("").is_empty() {
-        return Err(AppError::bad_request(
-            "google calendar client_secret is required",
-        ));
-    }
+    let client_id = effective_google_client_id(settings, Some(config))
+        .ok_or_else(|| AppError::bad_request("google calendar OAuth client_id is required"))?
+        .to_string();
 
     let oauth_state = format!("gcal_{}", Uuid::new_v4().simple());
     settings.pending_oauth_state = Some(oauth_state.clone());
+    let code_verifier = pkce_code_verifier();
+    let code_challenge = pkce_code_challenge(&code_verifier);
+    settings.pending_oauth_code_verifier = Some(code_verifier);
 
     let redirect_uri = google_redirect_uri(config)?;
     let auth_url = Url::parse_with_params(
         GOOGLE_AUTH_BASE,
         [
-            ("client_id", client_id),
+            ("client_id", client_id.as_str()),
             ("redirect_uri", redirect_uri.as_str()),
             ("response_type", "code"),
             ("access_type", "offline"),
             ("prompt", "consent"),
             ("scope", "https://www.googleapis.com/auth/calendar.readonly"),
             ("state", oauth_state.as_str()),
+            ("code_challenge", code_challenge.as_str()),
+            ("code_challenge_method", "S256"),
         ],
     )
     .map_err(|error| AppError::internal(format!("google auth url: {}", error)))?;
@@ -72,30 +71,49 @@ pub(crate) async fn complete_google_auth(
         return Err(AppError::bad_request("google oauth state mismatch"));
     }
 
-    let client_id = settings
-        .client_id
+    let client_id = effective_google_client_id(settings, Some(config))
+        .ok_or_else(|| AppError::bad_request("google calendar OAuth client_id is required"))?
+        .to_string();
+    let code_verifier = settings
+        .pending_oauth_code_verifier
         .clone()
-        .ok_or_else(|| AppError::bad_request("google calendar client_id is required"))?;
-    let client_secret = settings
-        .client_secret
-        .clone()
-        .ok_or_else(|| AppError::bad_request("google calendar client_secret is required"))?;
+        .ok_or_else(|| AppError::bad_request("google oauth code verifier missing"))?;
     let redirect_uri = google_redirect_uri(config)?;
 
-    let token: GoogleTokenResponse = reqwest::Client::new()
+    let mut form = vec![
+        ("code", code),
+        ("client_id", client_id.as_str()),
+        ("code_verifier", code_verifier.as_str()),
+        ("redirect_uri", redirect_uri.as_str()),
+        ("grant_type", "authorization_code"),
+    ];
+    if let Some(client_secret) = settings
+        .client_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        form.push(("client_secret", client_secret));
+    }
+
+    let response = reqwest::Client::new()
         .post(GOOGLE_TOKEN_URL)
-        .form(&[
-            ("code", code),
-            ("client_id", client_id.as_str()),
-            ("client_secret", client_secret.as_str()),
-            ("redirect_uri", redirect_uri.as_str()),
-            ("grant_type", "authorization_code"),
-        ])
+        .form(&form)
         .send()
         .await
-        .map_err(|error| AppError::internal(format!("google token exchange: {}", error)))?
-        .error_for_status()
-        .map_err(|error| AppError::internal(format!("google token exchange: {}", error)))?
+        .map_err(|error| AppError::internal(format!("google token exchange: {}", error)))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response
+            .text()
+            .await
+            .unwrap_or_else(|error| format!("failed to read error response body: {error}"));
+        return Err(AppError::internal(format!(
+            "google token exchange returned {status}: {body}"
+        )));
+    }
+
+    let token: GoogleTokenResponse = response
         .json()
         .await
         .map_err(|error| AppError::internal(format!("google token decode: {}", error)))?;
@@ -104,6 +122,7 @@ pub(crate) async fn complete_google_auth(
     settings.refresh_token = token.refresh_token.or(settings.refresh_token.clone());
     settings.token_expires_at = Some(now_ts() + token.expires_in.unwrap_or(3600) - 60);
     settings.pending_oauth_state = None;
+    settings.pending_oauth_code_verifier = None;
     settings.last_error = None;
 
     let calendars = list_google_calendars(settings).await?;
@@ -114,18 +133,17 @@ pub(crate) async fn complete_google_auth(
 pub(crate) async fn sync_google_calendar(
     storage: &Storage,
     settings: &mut GoogleCalendarSettings,
+    config: &AppConfig,
 ) -> Result<Option<u32>, AppError> {
-    let Some(client_id) = settings.client_id.clone() else {
-        return Ok(None);
-    };
-    let Some(client_secret) = settings.client_secret.clone() else {
+    let Some(client_id) = effective_google_client_id(settings, Some(config)).map(str::to_string)
+    else {
         return Ok(None);
     };
     if settings.refresh_token.as_deref().unwrap_or("").is_empty() {
         return Ok(None);
     }
 
-    let access_token = ensure_google_access_token(settings, &client_id, &client_secret).await?;
+    let access_token = ensure_google_access_token(settings, &client_id).await?;
     let calendars = list_google_calendars_with_token(&access_token).await?;
     settings.calendars = merge_calendar_selection(settings.calendars.clone(), calendars);
     let selected = selected_calendars(settings);
@@ -312,7 +330,6 @@ async fn list_google_events_with_token(
 async fn ensure_google_access_token(
     settings: &mut GoogleCalendarSettings,
     client_id: &str,
-    client_secret: &str,
 ) -> Result<String, AppError> {
     if let (Some(access_token), Some(expires_at)) =
         (settings.access_token.clone(), settings.token_expires_at)
@@ -327,19 +344,38 @@ async fn ensure_google_access_token(
         .clone()
         .ok_or_else(|| AppError::bad_request("google refresh token missing"))?;
 
-    let token: GoogleTokenResponse = reqwest::Client::new()
+    let mut form = vec![
+        ("refresh_token", refresh_token.as_str()),
+        ("client_id", client_id),
+        ("grant_type", "refresh_token"),
+    ];
+    if let Some(client_secret) = settings
+        .client_secret
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        form.push(("client_secret", client_secret));
+    }
+
+    let response = reqwest::Client::new()
         .post(GOOGLE_TOKEN_URL)
-        .form(&[
-            ("refresh_token", refresh_token.as_str()),
-            ("client_id", client_id),
-            ("client_secret", client_secret),
-            ("grant_type", "refresh_token"),
-        ])
+        .form(&form)
         .send()
         .await
-        .map_err(|error| AppError::internal(format!("google token refresh: {}", error)))?
-        .error_for_status()
-        .map_err(|error| AppError::internal(format!("google token refresh: {}", error)))?
+        .map_err(|error| AppError::internal(format!("google token refresh: {}", error)))?;
+    let status = response.status();
+    if !status.is_success() {
+        let body = response
+            .text()
+            .await
+            .unwrap_or_else(|error| format!("failed to read error response body: {error}"));
+        return Err(AppError::internal(format!(
+            "google token refresh returned {status}: {body}"
+        )));
+    }
+
+    let token: GoogleTokenResponse = response
         .json()
         .await
         .map_err(|error| AppError::internal(format!("google token refresh decode: {}", error)))?;
@@ -395,6 +431,40 @@ fn google_redirect_uri(config: &AppConfig) -> Result<String, AppError> {
         "{}/api/integrations/google-calendar/oauth/callback",
         base
     ))
+}
+
+fn pkce_code_verifier() -> String {
+    format!(
+        "{}{}{}",
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple(),
+        Uuid::new_v4().simple()
+    )
+}
+
+fn pkce_code_challenge(code_verifier: &str) -> String {
+    let digest = Sha256::digest(code_verifier.as_bytes());
+    base64_url_no_pad(&digest)
+}
+
+fn base64_url_no_pad(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let first = chunk[0];
+        let second = chunk.get(1).copied().unwrap_or(0);
+        let third = chunk.get(2).copied().unwrap_or(0);
+
+        encoded.push(TABLE[(first >> 2) as usize] as char);
+        encoded.push(TABLE[(((first & 0b0000_0011) << 4) | (second >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            encoded.push(TABLE[(((second & 0b0000_1111) << 2) | (third >> 6)) as usize] as char);
+        }
+        if chunk.len() > 2 {
+            encoded.push(TABLE[(third & 0b0011_1111) as usize] as char);
+        }
+    }
+    encoded
 }
 
 fn now_ts() -> i64 {
@@ -587,4 +657,37 @@ fn extract_attachment_url(event: &GoogleCalendarEvent) -> Option<String> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{base64_url_no_pad, pkce_code_challenge, pkce_code_verifier};
+
+    #[test]
+    fn pkce_code_challenge_matches_rfc7636_vector() {
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+
+        assert_eq!(
+            pkce_code_challenge(verifier),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+    }
+
+    #[test]
+    fn pkce_verifier_uses_allowed_length_and_characters() {
+        let verifier = pkce_code_verifier();
+
+        assert!((43..=128).contains(&verifier.len()));
+        assert!(verifier
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')));
+    }
+
+    #[test]
+    fn base64_url_omits_padding() {
+        assert_eq!(base64_url_no_pad(b""), "");
+        assert_eq!(base64_url_no_pad(b"f"), "Zg");
+        assert_eq!(base64_url_no_pad(b"fo"), "Zm8");
+        assert_eq!(base64_url_no_pad(b"foo"), "Zm9v");
+    }
 }
