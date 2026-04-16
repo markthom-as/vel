@@ -83,6 +83,7 @@
 - seventy-third DTO slice: `components` module owns component status and component log event DTOs, with root re-exports preserving component routes, CLI, web decoders, websocket cache payloads, and tests
 - seventy-fourth DTO slice: `integrations` module owns integration log event DTOs, with root re-exports preserving integration routes, CLI summaries, web decoders, and tests
 - seventy-fifth DTO slice: `suggestions` module owns suggestion list/detail/action DTOs, with root re-exports preserving suggestion routes, CLI commands, explain adaptive-policy references, and tests
+- seventy-sixth DTO slice: `commitments` module owns commitment, dependency, schedule-rule, and risk DTOs, with root re-exports preserving commitment/risk routes, sync bootstrap, agent grounding, chat tools, CLI, web, Apple, and tests
 
 ### Automated
 
@@ -165,6 +166,7 @@
 - seventy-third DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`, `cargo test -p vel-cli components -- --nocapture`
 - seventy-fourth DTO slice: `cargo check -p vel-api-types`, `cargo test -p vel-cli integrations -- --nocapture`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 - seventy-fifth DTO slice: `cargo check -p vel-api-types`, `cargo test -p vel-cli suggestion -- --nocapture`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
+- seventy-sixth DTO slice: `cargo check -p vel-api-types`, `cargo test -p vel-cli commitments -- --nocapture`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 
 ### Manual Review
 
