@@ -86,6 +86,7 @@
 - seventy-sixth DTO slice: `commitments` module owns commitment, dependency, schedule-rule, and risk DTOs, with root re-exports preserving commitment/risk routes, sync bootstrap, agent grounding, chat tools, CLI, web, Apple, and tests
 - seventy-seventh DTO slice: `diagnostics` module owns operator diagnostics DTOs, with root re-exports preserving diagnostics routes, web operator decoders, and tests
 - seventy-eighth DTO slice: `uncertainty` module owns uncertainty DTOs, with root re-exports preserving uncertainty routes, CLI client methods, web decoders, and tests
+- seventy-ninth DTO slice: `evaluate` and `synthesis` modules own evaluate and synthesis result DTOs, with root re-exports preserving evaluate/synthesis routes, command-language payloads, CLI, web, and tests
 
 ### Automated
 
@@ -171,6 +172,7 @@
 - seventy-sixth DTO slice: `cargo check -p vel-api-types`, `cargo test -p vel-cli commitments -- --nocapture`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 - seventy-seventh DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 - seventy-eighth DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
+- seventy-ninth DTO slice: `cargo check -p vel-api-types`, `cargo check -p veld --all-targets`, `cargo check -p vel-cli --all-targets`
 
 ### Manual Review
 

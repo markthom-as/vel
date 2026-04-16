@@ -25,6 +25,7 @@ mod context;
 mod daily_loop;
 mod diagnostics;
 mod doctor;
+mod evaluate;
 mod execution;
 mod explain;
 mod health;
@@ -43,6 +44,7 @@ mod runs;
 mod signals;
 mod suggestions;
 mod sync;
+mod synthesis;
 mod threads;
 mod uncertainty;
 mod websocket;
@@ -70,6 +72,7 @@ pub use context::*;
 pub use daily_loop::*;
 pub use diagnostics::*;
 pub use doctor::*;
+pub use evaluate::*;
 pub use execution::*;
 pub use explain::*;
 pub use health::*;
@@ -88,6 +91,7 @@ pub use runs::*;
 pub use signals::*;
 pub use suggestions::*;
 pub use sync::*;
+pub use synthesis::*;
 pub use threads::*;
 pub use uncertainty::*;
 pub use websocket::*;
@@ -178,18 +182,6 @@ pub struct InboxItemData {
 pub struct InterventionActionData {
     pub id: String,
     pub state: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct EvaluateResultData {
-    pub inferred_states: u32,
-    pub nudges_created_or_updated: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SynthesisWeekData {
-    pub run_id: String,
-    pub artifact_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
