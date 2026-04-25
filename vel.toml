@@ -9,7 +9,8 @@ llm_model_path = "configs/models/weights/qwen3-coder-30b-a3b-instruct-q4_k_m.ggu
 llm_fast_model_path = "configs/models/weights/qwen2.5-1.5b-instruct-q4_k_m.gguf"
 
 calendar_ics_path = "var/integrations/calendar/local.ics"
-google_calendar_oauth_client_id = "19487096913-kg12irfdboneq50l1umik84sb5umpks3.apps.googleusercontent.com"
+# Optional: set your Google Calendar OAuth client ID here or via VEL_GOOGLE_CALENDAR_OAUTH_CLIENT_ID
+# google_calendar_oauth_client_id = "000000000000-example.apps.googleusercontent.com"
 todoist_snapshot_path = "var/integrations/todoist/snapshot.json"
 activity_snapshot_path = "var/integrations/activity/snapshot.json"
 health_snapshot_path = "var/integrations/health/snapshot.json"
