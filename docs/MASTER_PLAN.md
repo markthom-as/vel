@@ -300,6 +300,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `054-recall-context-message-artifact-filter.md`
 *   *Status*: shipped — assistant recall-context queries now include the Phase 6 message and artifact semantic source kinds alongside captures and existing entity records.
 
+### 6.16 Recall Focus Message And Artifact Provenance **[BASELINE SHIPPED]**
+*   *Ticket*: `055-recall-focus-message-artifact-provenance.md`
+*   *Status*: shipped — assistant focus lines now prefer durable message and artifact provenance IDs for recalled message/artifact hits before falling back to generic source IDs.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

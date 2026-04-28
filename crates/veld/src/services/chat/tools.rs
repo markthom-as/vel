@@ -895,6 +895,8 @@ fn assistant_focus_lines(
                 .or_else(|| hit.provenance.project_id.clone())
                 .or_else(|| hit.provenance.person_id.clone())
                 .or_else(|| hit.provenance.thread_id.clone())
+                .or_else(|| hit.provenance.message_id.clone())
+                .or_else(|| hit.provenance.artifact_id.clone())
                 .or_else(|| hit.provenance.capture_id.clone())
                 .unwrap_or_else(|| hit.source_id.clone());
             format!("{:?} {}: {}", hit.source_kind, source_ref, hit.snippet).to_lowercase()
@@ -1402,6 +1404,62 @@ mod tests {
             value["recall"]["hits"][0]["provenance"]["note_path"],
             "projects/tax/accountant.md"
         );
+    }
+
+    #[test]
+    fn assistant_focus_lines_preserve_message_and_artifact_refs() {
+        let recall = RecallContextData {
+            query_text: "release notes".to_string(),
+            hit_count: 2,
+            source_counts: vec![],
+            hits: vec![
+                vel_api_types::RecallContextHitData {
+                    record_id: vel_core::SemanticRecordId::new("sem_msg_1"),
+                    source_kind: vel_core::SemanticSourceKind::Message,
+                    source_id: "fallback_msg_source".to_string(),
+                    snippet: "Release notes were discussed in chat.".to_string(),
+                    embedding_model: "local_token_overlap_v1".to_string(),
+                    embedding_revision: "2026-03-18".to_string(),
+                    lexical_score: 0.4,
+                    semantic_score: 0.7,
+                    combined_score: 0.595,
+                    provenance: vel_core::SemanticProvenance {
+                        message_id: Some("msg_release_notes".to_string()),
+                        ..Default::default()
+                    },
+                },
+                vel_api_types::RecallContextHitData {
+                    record_id: vel_core::SemanticRecordId::new("sem_artifact_1"),
+                    source_kind: vel_core::SemanticSourceKind::Artifact,
+                    source_id: "fallback_artifact_source".to_string(),
+                    snippet: "Release notes artifact metadata.".to_string(),
+                    embedding_model: "local_token_overlap_v1".to_string(),
+                    embedding_revision: "2026-03-18".to_string(),
+                    lexical_score: 0.3,
+                    semantic_score: 0.8,
+                    combined_score: 0.625,
+                    provenance: vel_core::SemanticProvenance {
+                        artifact_id: Some("artifact_release_notes".to_string()),
+                        ..Default::default()
+                    },
+                },
+            ],
+        };
+
+        let lines = assistant_focus_lines(&recall, &[]);
+
+        assert!(lines
+            .iter()
+            .any(|line| line.contains("message msg_release_notes")));
+        assert!(lines
+            .iter()
+            .any(|line| line.contains("artifact artifact_release_notes")));
+        assert!(!lines
+            .iter()
+            .any(|line| line.contains("fallback_msg_source")));
+        assert!(!lines
+            .iter()
+            .any(|line| line.contains("fallback_artifact_source")));
     }
 
     #[tokio::test]
