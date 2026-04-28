@@ -21,6 +21,13 @@ pub struct SemanticIndexProfileData {
     pub record_count: u64,
 }
 
+/// Count of semantic memory records for one indexed source kind.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemanticSourceKindCountData {
+    pub source_kind: String,
+    pub record_count: u64,
+}
+
 /// Operator diagnostics payload — surfaces currently available sync/capability state.
 /// Returned by GET /api/diagnostics (operator-authenticated).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -42,4 +49,7 @@ pub struct DiagnosticsData {
     /// Semantic-memory records grouped by persisted embedding model/revision.
     #[serde(default)]
     pub semantic_index_profiles: Vec<SemanticIndexProfileData>,
+    /// Semantic-memory records grouped by source kind.
+    #[serde(default)]
+    pub semantic_source_counts: Vec<SemanticSourceKindCountData>,
 }

@@ -12118,6 +12118,11 @@ async fn diagnostics_endpoint_includes_semantic_index_profiles() {
         json["data"]["semantic_index_profiles"][0]["record_count"],
         1
     );
+    assert_eq!(
+        json["data"]["semantic_source_counts"][0]["source_kind"],
+        "capture"
+    );
+    assert_eq!(json["data"]["semantic_source_counts"][0]["record_count"], 1);
 }
 
 #[tokio::test]

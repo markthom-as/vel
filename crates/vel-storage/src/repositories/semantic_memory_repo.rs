@@ -1,4 +1,6 @@
-use crate::db::{AssistantTranscriptInsert, SemanticIndexProfileCount, StorageError};
+use crate::db::{
+    AssistantTranscriptInsert, SemanticIndexProfileCount, SemanticSourceKindCount, StorageError,
+};
 use serde_json::{json, Value};
 use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, Transaction};
 use std::collections::{HashMap, HashSet};
@@ -346,6 +348,30 @@ pub(crate) async fn semantic_index_profile_counts(
             Ok(SemanticIndexProfileCount {
                 embedding_model: row.try_get("embedding_model")?,
                 embedding_revision: row.try_get("embedding_revision")?,
+                record_count: row.try_get::<i64, _>("record_count")? as u64,
+            })
+        })
+        .collect()
+}
+
+pub(crate) async fn semantic_source_kind_counts(
+    pool: &SqlitePool,
+) -> Result<Vec<SemanticSourceKindCount>, StorageError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT source_kind, COUNT(*) AS record_count
+        FROM semantic_memory_records
+        GROUP BY source_kind
+        ORDER BY record_count DESC, source_kind ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter()
+        .map(|row| {
+            Ok(SemanticSourceKindCount {
+                source_kind: row.try_get("source_kind")?,
                 record_count: row.try_get::<i64, _>("record_count")? as u64,
             })
         })
@@ -1559,6 +1585,47 @@ mod tests {
         assert!(profiles
             .iter()
             .any(|profile| profile.embedding_revision == "2026-03-18"));
+    }
+
+    #[tokio::test]
+    async fn semantic_source_kind_counts_group_by_source_kind() {
+        let pool = SqlitePool::connect(":memory:").await.unwrap();
+        sqlx::migrate!("../../migrations").run(&pool).await.unwrap();
+        sqlx::query(
+            r#"
+            INSERT INTO semantic_memory_records (
+                record_id, source_kind, source_id, chunk_id, content_text,
+                embedding_model, embedding_revision, token_count, metadata_json, provenance_json,
+                created_at, updated_at
+            )
+            VALUES
+                ('sem_cap_one', 'capture', 'cap_one', 'cap_one', 'capture one',
+                 'local_token_overlap_v1', '2026-03-18', 2, '{}', '{}', 100, 100),
+                ('sem_cap_two', 'capture', 'cap_two', 'cap_two', 'capture two',
+                 'local_token_overlap_v1', '2026-03-18', 2, '{}', '{}', 101, 101),
+                ('sem_msg_one', 'message', 'msg_one', 'msg_one', 'message one',
+                 'local_token_overlap_v1', '2026-03-18', 2, '{}', '{}', 102, 102)
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let counts = semantic_source_kind_counts(&pool).await.unwrap();
+
+        assert_eq!(
+            counts,
+            vec![
+                SemanticSourceKindCount {
+                    source_kind: "capture".to_string(),
+                    record_count: 2,
+                },
+                SemanticSourceKindCount {
+                    source_kind: "message".to_string(),
+                    record_count: 1,
+                },
+            ]
+        );
     }
 
     #[tokio::test]

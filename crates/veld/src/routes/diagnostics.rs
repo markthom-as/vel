@@ -1,6 +1,9 @@
 use axum::extract::State;
 use axum::Json;
-use vel_api_types::{ApiResponse, DiagnosticsData, FreshnessEntryData, SemanticIndexProfileData};
+use vel_api_types::{
+    ApiResponse, DiagnosticsData, FreshnessEntryData, SemanticIndexProfileData,
+    SemanticSourceKindCountData,
+};
 
 use crate::{errors::AppError, routes::response, services, state::AppState};
 
@@ -80,6 +83,16 @@ pub async fn get_diagnostics(
             record_count: profile.record_count,
         })
         .collect();
+    let semantic_source_counts = state
+        .storage
+        .semantic_source_kind_counts()
+        .await?
+        .into_iter()
+        .map(|count| SemanticSourceKindCountData {
+            source_kind: count.source_kind,
+            record_count: count.record_count,
+        })
+        .collect();
 
     let diagnostics = DiagnosticsData {
         node_id: bootstrap.node_id,
@@ -90,6 +103,7 @@ pub async fn get_diagnostics(
         capability_summary: capability_set,
         freshness_entries,
         semantic_index_profiles,
+        semantic_source_counts,
     };
 
     Ok(response::success(diagnostics))

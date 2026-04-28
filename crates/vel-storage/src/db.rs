@@ -488,6 +488,12 @@ pub struct SemanticIndexProfileCount {
     pub record_count: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SemanticSourceKindCount {
+    pub source_kind: String,
+    pub record_count: u64,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct UpstreamObjectRefRecord {
     pub id: String,
@@ -2203,6 +2209,12 @@ impl Storage {
         &self,
     ) -> Result<Vec<SemanticIndexProfileCount>, StorageError> {
         semantic_memory_repo::semantic_index_profile_counts(self.pool()).await
+    }
+
+    pub async fn semantic_source_kind_counts(
+        &self,
+    ) -> Result<Vec<SemanticSourceKindCount>, StorageError> {
+        semantic_memory_repo::semantic_source_kind_counts(self.pool()).await
     }
 
     pub async fn semantic_record_count(&self) -> Result<i64, StorageError> {

@@ -18,6 +18,11 @@ export interface SemanticIndexProfileData {
   record_count: number;
 }
 
+export interface SemanticSourceKindCountData {
+  source_kind: string;
+  record_count: number;
+}
+
 export interface DiagnosticsData {
   node_id: string;
   node_display_name: string;
@@ -27,6 +32,7 @@ export interface DiagnosticsData {
   capability_summary: string[];
   freshness_entries: FreshnessEntryData[];
   semantic_index_profiles: SemanticIndexProfileData[];
+  semantic_source_counts: SemanticSourceKindCountData[];
 }
 
 export function decodeFreshnessEntryData(value: unknown): FreshnessEntryData {
@@ -44,6 +50,14 @@ export function decodeSemanticIndexProfileData(value: unknown): SemanticIndexPro
     embedding_model: expectString(record.embedding_model, 'semantic index profile.embedding_model'),
     embedding_revision: expectString(record.embedding_revision, 'semantic index profile.embedding_revision'),
     record_count: expectNumber(record.record_count, 'semantic index profile.record_count'),
+  };
+}
+
+export function decodeSemanticSourceKindCountData(value: unknown): SemanticSourceKindCountData {
+  const record = expectRecord(value, 'semantic source count');
+  return {
+    source_kind: expectString(record.source_kind, 'semantic source count.source_kind'),
+    record_count: expectNumber(record.record_count, 'semantic source count.record_count'),
   };
 }
 
@@ -66,6 +80,10 @@ export function decodeDiagnosticsData(value: unknown): DiagnosticsData {
     semantic_index_profiles: decodeArray(
       record.semantic_index_profiles ?? [],
       decodeSemanticIndexProfileData,
+    ),
+    semantic_source_counts: decodeArray(
+      record.semantic_source_counts ?? [],
+      decodeSemanticSourceKindCountData,
     ),
   };
 }

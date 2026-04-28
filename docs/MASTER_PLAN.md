@@ -284,6 +284,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `050-apple-reminders-operator-evidence.md`
 *   *Status*: shipped — Reminders executor-unavailable conflicts now surface explicit `executor` evidence in operator action items, including the missing `local_snapshot` executor.
 
+### 6.12 Semantic Source Kind Diagnostics **[BASELINE SHIPPED]**
+*   *Ticket*: `051-semantic-source-kind-diagnostics.md`
+*   *Status*: shipped — diagnostics now expose semantic-memory record counts grouped by source kind, so operators can verify source coverage without inspecting storage directly.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
