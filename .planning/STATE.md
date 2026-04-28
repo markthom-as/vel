@@ -6,8 +6,8 @@ current_phase: complete
 current_phase_name: gsd-migration-and-phase-reset
 current_plan: complete
 status: complete
-last_updated: "2026-04-16T00:00:00.000Z"
-last_activity: 2026-04-16
+last_updated: "2026-04-28T00:00:00.000Z"
+last_activity: 2026-04-28
 progress:
   total_phases: 3
   completed_phases: 3
@@ -23,7 +23,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-26)
 
 **Core value:** Reliable, local-first capture and recall that a solo operator can trust — with the runtime infrastructure to safely extend execution to autonomous agents without losing control.
-**Current focus:** `0.5.8` closed as a GSD compatibility bridge
+**Current focus:** `0.5.8` closed as a GSD compatibility bridge; post-v0.5.7 velocity cleanup follow-through is complete
 
 Status: `0.5.8` complete
 Release Line: 0.5.8-beta
@@ -33,8 +33,8 @@ Current Phase Name: gsd-migration-and-phase-reset
 Current Plan: complete
 Total Plans in Milestone: 3
 Progress: 100%
-Last Activity: 2026-04-16
-Last Activity Description: GSD 2 launcher graph dependency verification completed
+Last Activity: 2026-04-28
+Last Activity Description: Velocity cleanup planning docs reconciled and Phase 109 Now modularization completed
 
 ## Current Position
 
@@ -66,6 +66,7 @@ No active phase remains in this milestone.
 
 - 0 pending todos
 - latest focused NAS backup/export follow-ups are complete: scheduled-failure trust, domain normalizers, parquet derivatives, and retention pruning.
+- post-v0.5.7 velocity cleanup phases `106` through `109` are complete as cleanup follow-through, not active `.planning/phases/` work.
 
 ### Next Step
 
@@ -85,9 +86,9 @@ Before broad new feature work, decide whether to address the remaining v1 helper
 - `0.5.6` closed with archived milestone packet and explicit audit record
 - `0.5.7` produced a duplex voice planning packet, then closed as deferred future work without implementation execution
 - `0.5.8` closed as the GSD compatibility bridge and milestone-local phase-reset line
-- queued cleanup phases `106` through `109` remain future packet drafts outside active scope
+- post-v0.5.7 velocity cleanup phases `106` through `109` are complete; the final Phase 109 follow-through split `services/now.rs` into `builders`, `calendar`, `freshness`, `labels`, `output`, `tasks`, `trust`, and `tests` modules while preserving the public `services::now` entrypoint
 - queued the future cluster-mesh, routing, and capability-sync milestone seed in backlog planning
 - archived historical phase packets from `0.4.x`, `0.5.3`, `0.5.4`, `0.5.5`, `0.5.6`, and deferred `0.5.7` into milestone buckets under `.planning/milestones/`
 
 ---
-*Last updated: 2026-04-16 after completing GSD 2 launcher graph dependency verification*
+*Last updated: 2026-04-28 after reconciling velocity cleanup planning docs and completing Phase 109 Now modularization*

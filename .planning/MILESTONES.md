@@ -27,6 +27,19 @@
 
 ---
 
+## post-v0.5.7 velocity cleanup follow-through (Completed: 2026-04-28)
+
+**Phases completed:** 4 cleanup packets, 4 plans
+
+**What was completed:**
+
+- Phase `106`: removed fake-polymorphism/dead-policy drift and made warning debt more truthful
+- Phase `107`: completed the targeted time-library migration and schema reclassification
+- Phase `108`: established the forward error-boundary proof rule and documented retained simulation/SDK crates
+- Phase `109`: split route assembly, `Now` service ownership, and API DTO ownership while preserving public entrypoints
+
+---
+
 ## v0.5.6 single-node-mvp-polished-web-ui (Shipped: 2026-03-25)
 
 **Phases completed:** 4 phases, 4 plans, 0 tasks

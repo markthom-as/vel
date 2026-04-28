@@ -1,6 +1,6 @@
 # Velocity Drift & Cleanup Audit
 
-**Status date:** 2026-03-25
+**Status date:** 2026-04-28
 **Scope:** Full Rust workspace — all crates in `crates/*`, migrations, and Cargo workspace config.
 **Overall verdict:** Architecture is sound; file-level organization and some design choices accumulated drift during rapid development. No correctness issues. All findings are cleanup/polish, not bugs.
 
@@ -13,7 +13,7 @@
 | Layering correctness | 9/10 | Excellent. No coupling violations found. |
 | Dead code | 6/10 | Crate-level `#![allow(dead_code)]` masks 228+ warning sites |
 | Over-engineering | 6/10 | Two traits with a single implementation each |
-| File organization | 5/10 | Four monolithic files, one 280KB DTO blob |
+| File organization | 8/10 | Phase 109 split route assembly, `Now` service helpers, tests, and DTO ownership into focused modules while preserving public entrypoints |
 | Error handling consistency | 6/10 | Three different error patterns across layers |
 | Dependency hygiene | 8/10 | Phase 107 completed the direct `chrono` / `chrono-tz` cleanup; timezone support now uses pinned `time-tz` |
 | Schema ownership clarity | 8/10 | Phase 107 recheck found one active backup table and two planned foundation tables, not drop-safe orphaned schema |
@@ -36,6 +36,24 @@
 | VD-09 | Reorganize `vel-api-types/src/lib.rs` (8,485 lines) | LOW | 6h | NONE |
 | VD-10 | Standardize error handling across layers | MEDIUM | 8h | MEDIUM |
 | VD-11 | Decide fate of `vel-sim` and `vel-agent-sdk` crates | LOW | 1h | NONE |
+
+## Current Cleanup Status
+
+The post-v0.5.7 cleanup follow-through is complete as of 2026-04-28.
+
+| ID | Current status |
+|----|----------------|
+| VD-01 | Complete in Phase 106. `CapabilityResolver` fake polymorphism was removed before the final cleanup pass. |
+| VD-02 | Complete in Phase 106. `ToolRunner` fake polymorphism was removed before the final cleanup pass. |
+| VD-03 | Complete in Phase 106. Dead policy structs/accessors were removed while active policy surfaces were preserved. |
+| VD-04 | Complete for the touched cleanup scope. Remaining intentional dead-code allowances are narrow and documented. |
+| VD-05 | Complete in Phase 107. Active `veld` service/test seams use the `time` stack and direct workspace `chrono` / `chrono-tz` dependency overlap was removed. |
+| VD-06 | Complete in Phase 107. Flagged schema was reclassified instead of deleted speculatively. |
+| VD-07 | Complete in Phase 109. `app.rs` is now a small assembly root with route groups and tests split out. |
+| VD-08 | Complete in Phase 109. `services/now.rs` is now an orchestration root with helpers split into `builders`, `calendar`, `freshness`, `labels`, `output`, `tasks`, `trust`, and `tests`. |
+| VD-09 | Complete in Phase 109. `vel-api-types/src/lib.rs` is now a compact re-export index over grouped DTO modules. |
+| VD-10 | Complete for the Phase 108 proof slice. Broader seam-by-seam rollout remains a future error-boundary normalization improvement, not unfinished Phase 108 scope. |
+| VD-11 | Complete in Phase 108. `vel-sim` and `vel-agent-sdk` remain retained, documented, and discoverable through existing eval/execution workflows. |
 
 ---
 
@@ -493,13 +511,7 @@ No action needed — the earlier concern about orphaning was a false alarm.
 
 ### vel-agent-sdk
 
-`crates/vel-agent-sdk/src/lib.rs` is a thin wrapper (~200 lines) around `vel-protocol`. Its only real consumer is `crates/veld/tests/agent_sdk.rs` (one integration test).
-
-Two options:
-1. **Keep and grow it** — if external agent authors are a near-term target, flesh out the SDK with connection pooling, retry logic, and type-safe capability builders.
-2. **Inline the test fixture** — move the test helper structs into `tests/agent_sdk_sim.rs` directly, and remove the crate until there are real external consumers.
-
-**Recommendation:** If no external SDK launch is planned in the next milestone, inline and remove. If planned, file a ticket to grow the SDK to be actually useful rather than leaving it as a thin proxy.
+`vel-agent-sdk` is retained. Phase 108 made it discoverable through the supervised execution/runtime lane and documented it as the reference external/runtime envelope client. Future SDK growth should stay behind the supervised execution boundary instead of bypassing review gates or adding a new top-level CLI family prematurely.
 
 ---
 
@@ -510,7 +522,7 @@ For completeness, the following were reviewed and found to be **justified**:
 | Item | Why it's fine |
 |------|--------------|
 | `vel-api-types` size (288 DTOs) | One DTO per endpoint field is correct; size = API surface |
-| `services/now.rs` logic depth | "Now" surface is genuinely the most complex read in the system |
+| `services/now` logic depth | "Now" is still the most complex read in the system, but Phase 109 split orchestration, builders, calendar extraction, freshness, labels, outputs, tasks, trust, and tests into separate files |
 | `services/command_lang.rs` (2,142 lines) | NL intent parsing + safety checks + execution planning — real domain |
 | `services/client_sync.rs` (2,770 lines) | Distributed sync protocol + cluster discovery — real domain |
 | 46 repositories | 50 tables → 46 repos is correctly scoped; no trivially thin repos |
@@ -521,21 +533,11 @@ For completeness, the following were reviewed and found to be **justified**:
 
 ---
 
-## Recommended Execution Order
+## Completed Execution Order
 
-### Immediate (< 2h combined)
-1. **VD-01** — Remove `CapabilityResolver` trait → function
-2. **VD-02** — Remove `ToolRunner` trait → function
-3. **VD-03** — Delete dead policy structs
+The cleanup was completed as post-v0.5.7 follow-through:
 
-### Short-term
-4. **VD-04** — Lift blanket `#![allow(dead_code)]` suppressions (do per crate, test between each)
-5. **VD-06** — Drop orphaned DB tables (verify + migration)
-6. **VD-05** — Complete chrono → time migration (do after VD-04 so warnings are visible)
-
-### Polish (next cleanup sprint)
-7. **VD-10** — Standardize error handling
-8. **VD-07** — Split `app.rs`
-9. **VD-09** — Reorganize `vel-api-types`
-10. **VD-08** — Split `now.rs`
-11. **VD-11** — Decide vel-agent-sdk fate
+1. **Phase 106:** VD-01 through VD-04 cleanup around fake polymorphism, dead policy surfaces, and warning posture.
+2. **Phase 107:** VD-05 and VD-06 temporal/schema cleanup.
+3. **Phase 108:** VD-10 and VD-11 error-boundary proof plus simulation/SDK crate decisions.
+4. **Phase 109:** VD-07 through VD-09 module and DTO reorganization, with the final Now service split completed on 2026-04-28.

@@ -208,14 +208,15 @@ The active `0.5.8` line should remain bounded by:
 
 **Evidence:** [03-VALIDATION.md](phases/03-gsd2-verification-and-closeout/03-VALIDATION.md), [03-VERIFICATION.md](phases/03-gsd2-verification-and-closeout/03-VERIFICATION.md), and [03-01-SUMMARY.md](phases/03-gsd2-verification-and-closeout/03-01-SUMMARY.md).
 
-### Queued Cleanup Packets
+### Completed Cleanup Packets
 
-Queued cleanup and backlog buckets remain outside active scope:
+Post-v0.5.7 velocity cleanup packets are complete and archived outside active milestone-local `.planning/phases/` scope:
 
 - [post-v0.5.7-velocity-drift-cleanup-phases](/home/jove/code/vel/.planning/milestones/post-v0.5.7-velocity-drift-cleanup-phases)
 - [post-v0.5.7-cluster-mesh-seed](/home/jove/code/vel/.planning/milestones/post-v0.5.7-cluster-mesh-seed)
 - [docs/VELOCITY-DRIFT-CLEANUP.md](/home/jove/code/vel/docs/VELOCITY-DRIFT-CLEANUP.md)
-- [multi-transport-cluster-mesh-routing-and-capability-sync-spec.md](/home/jove/code/vel/docs/future/multi-transport-cluster-mesh-routing-and-capability-sync-spec.md)
+
+The cluster-mesh seed remains future-only backlog planning.
 
 ## v0.5.6 Single-Node MVP and Polished Web UI (Closed)
 
