@@ -107,6 +107,14 @@ function scheduleFocusSystemNode(anchor: string) {
   });
 }
 
+function formatDiagnosticsLabel(value: string) {
+  return value
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
 function applyReturnedSettings(settingsKey: readonly (string | number | boolean | null | undefined)[], response: {
   ok: boolean;
   data?: SettingsData | null;
@@ -652,6 +660,12 @@ export function SystemView({ target }: SystemViewProps) {
   });
   const semanticSourceCount = diagnostics?.semantic_source_counts
     .reduce((total, count) => total + count.record_count, 0) ?? 0;
+  const semanticSourceBreakdown = diagnostics?.semantic_source_counts.length
+    ? diagnostics.semantic_source_counts
+      .filter((count) => count.record_count > 0)
+      .map((count) => `${formatDiagnosticsLabel(count.source_kind)} ${count.record_count}`)
+      .join(' / ')
+    : null;
   const activeConflictCount = diagnostics?.conflict_summary_counts
     .reduce((total, count) => total + count.case_count, 0) ?? 0;
 
@@ -662,7 +676,7 @@ export function SystemView({ target }: SystemViewProps) {
     { label: 'Mode', value: inspect.grounding.current_context?.mode ?? 'Unknown' },
     { label: 'Sync', value: diagnostics?.sync_status ?? 'Unknown' },
     { label: 'Workers', value: `${diagnostics?.active_workers ?? 0}` },
-    { label: 'Recall Records', value: `${semanticSourceCount}` },
+    { label: 'Recall Records', value: `${semanticSourceCount}`, detail: semanticSourceBreakdown },
     { label: 'Conflicts', value: `${activeConflictCount}` },
     { label: 'Providers', value: `${providers.length}` },
     { label: 'Accounts', value: `${connections.length}` },
@@ -738,6 +752,11 @@ export function SystemView({ target }: SystemViewProps) {
               <p className="mt-1 text-[12px] font-medium leading-4 text-[var(--vel-color-text)]">
                 {item.value}
               </p>
+              {item.detail ? (
+                <p className="mt-1 max-w-[12rem] text-[10px] leading-4 text-[var(--vel-color-muted)]">
+                  {item.detail}
+                </p>
+              ) : null}
             </div>
           ))}
         </div>

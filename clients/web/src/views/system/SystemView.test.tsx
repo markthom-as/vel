@@ -772,6 +772,7 @@ describe('SystemView', () => {
     expect(latestTopStat('Sync').getByText('ready')).toBeInTheDocument()
     expect(latestTopStat('Workers').getByText('3')).toBeInTheDocument()
     expect(latestTopStat('Recall Records').getByText('3')).toBeInTheDocument()
+    expect(latestTopStat('Recall Records').getByText('Capture 2 / Message 1')).toBeInTheDocument()
     expect(latestTopStat('Conflicts').getByText('1')).toBeInTheDocument()
   })
 
@@ -791,6 +792,7 @@ describe('SystemView', () => {
     expect(latestTopStat('Sync').getByText('Unknown')).toBeInTheDocument()
     expect(latestTopStat('Workers').getByText('0')).toBeInTheDocument()
     expect(latestTopStat('Recall Records').getByText('0')).toBeInTheDocument()
+    expect(latestTopStat('Recall Records').queryByText(/Capture/)).not.toBeInTheDocument()
     expect(latestTopStat('Conflicts').getByText('0')).toBeInTheDocument()
   })
 

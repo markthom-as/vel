@@ -308,6 +308,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `056-semantic-contract-fixture-alignment.md`
 *   *Status*: shipped — Phase 6 semantic contract docs and checked-in fixtures now reflect the shipped capture, message, and artifact semantic-record shapes.
 
+### 6.18 System Semantic Source Breakdown **[BASELINE SHIPPED]**
+*   *Ticket*: `057-system-semantic-source-breakdown.md`
+*   *Status*: shipped — the web System surface now shows a compact semantic source-kind breakdown under the Recall Records diagnostic stat.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
