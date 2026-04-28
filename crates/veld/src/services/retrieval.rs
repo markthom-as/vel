@@ -7,10 +7,12 @@ use crate::{errors::AppError, state::AppState};
 
 pub fn phase6_source_kinds() -> Vec<SemanticSourceKind> {
     vec![
+        SemanticSourceKind::Artifact,
         SemanticSourceKind::Project,
         SemanticSourceKind::Note,
         SemanticSourceKind::TranscriptNote,
         SemanticSourceKind::Thread,
+        SemanticSourceKind::Message,
         SemanticSourceKind::Person,
     ]
 }
@@ -225,9 +227,25 @@ mod tests {
                     | SemanticSourceKind::Note
                     | SemanticSourceKind::TranscriptNote
                     | SemanticSourceKind::Thread
+                    | SemanticSourceKind::Message
+                    | SemanticSourceKind::Artifact
                     | SemanticSourceKind::Person
             )
         }));
+    }
+
+    #[test]
+    fn context_source_kinds_include_phase6_message_and_artifact() {
+        let kinds = context_source_kinds();
+
+        assert!(kinds.contains(&SemanticSourceKind::Capture));
+        assert!(kinds.contains(&SemanticSourceKind::Message));
+        assert!(kinds.contains(&SemanticSourceKind::Artifact));
+        assert!(kinds.contains(&SemanticSourceKind::Project));
+        assert!(kinds.contains(&SemanticSourceKind::Note));
+        assert!(kinds.contains(&SemanticSourceKind::TranscriptNote));
+        assert!(kinds.contains(&SemanticSourceKind::Thread));
+        assert!(kinds.contains(&SemanticSourceKind::Person));
     }
 
     #[test]

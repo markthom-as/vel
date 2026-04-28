@@ -296,6 +296,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `053-system-diagnostics-surface.md`
 *   *Status*: shipped — the web System surface now reads diagnostics directly and shows compact sync, worker, semantic source, and active conflict counts in the top stats.
 
+### 6.15 Recall Context Message And Artifact Filter **[BASELINE SHIPPED]**
+*   *Ticket*: `054-recall-context-message-artifact-filter.md`
+*   *Status*: shipped — assistant recall-context queries now include the Phase 6 message and artifact semantic source kinds alongside captures and existing entity records.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
