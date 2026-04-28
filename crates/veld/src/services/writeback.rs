@@ -1070,4 +1070,58 @@ mod tests {
             .unwrap()
             .is_empty());
     }
+
+    #[tokio::test]
+    async fn reminders_writeback_queues_executor_unavailable_without_snapshot() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let config = AppConfig {
+            writeback_enabled: true,
+            reminders_snapshot_path: None,
+            ..Default::default()
+        };
+
+        let writeback = reminders_create(
+            &storage,
+            &config,
+            "vel-local",
+            ReminderWriteRequest {
+                reminder_id: None,
+                title: Some("Follow up with accountant".to_string()),
+                list_id: Some("inbox".to_string()),
+                list_title: Some("Inbox".to_string()),
+                notes: None,
+                due_at: None,
+                priority: None,
+                tags: None,
+                metadata: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(writeback.kind, WritebackOperationKind::RemindersCreate);
+        assert_eq!(writeback.status, WritebackStatus::Conflicted);
+        assert_eq!(writeback.target.provider_key, REMINDERS_PROVIDER_KEY);
+        assert!(writeback.target.external_id.is_some());
+        let conflict_id = writeback
+            .conflict_case_id
+            .as_deref()
+            .expect("executor unavailable conflict id");
+        let conflict = storage
+            .get_conflict_case(conflict_id)
+            .await
+            .unwrap()
+            .expect("executor unavailable conflict");
+        assert_eq!(conflict.kind, ConflictCaseKind::ExecutorUnavailable);
+        assert_eq!(conflict.status, ConflictCaseStatus::Open);
+        assert_eq!(
+            conflict.summary,
+            "reminder intent queued because no local reminders executor is configured"
+        );
+        assert_eq!(
+            conflict.upstream_payload.as_ref().unwrap()["executor"],
+            "local_snapshot"
+        );
+    }
 }

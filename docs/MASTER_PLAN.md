@@ -276,6 +276,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `048-message-artifact-semantic-source-contract.md`
 *   *Status*: shipped — storage rebuilds now index supported message text and allowlisted artifact metadata as semantic sources with provenance, without reading artifact bytes or following storage URIs.
 
+### 6.10 Apple Reminders Writeback Boundary **[BASELINE SHIPPED]**
+*   *Ticket*: `049-apple-reminders-writeback-boundary.md`
+*   *Status*: shipped — reminder writeback now has an explicit test-backed fail-closed boundary: without a configured local snapshot executor, intents are queued and linked to `ExecutorUnavailable` conflicts instead of implying native Apple mutation.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
