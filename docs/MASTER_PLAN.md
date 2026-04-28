@@ -312,6 +312,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `057-system-semantic-source-breakdown.md`
 *   *Status*: shipped — the web System surface now shows a compact semantic source-kind breakdown under the Recall Records diagnostic stat.
 
+### 6.19 Phase 6 Ticket Index Alignment **[BASELINE SHIPPED]**
+*   *Ticket*: `058-phase-6-ticket-index-alignment.md`
+*   *Status*: shipped — the top-level ticket index now reflects the shipped Phase 6 packet through ticket 058 instead of only the original planned 040/041 entries.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

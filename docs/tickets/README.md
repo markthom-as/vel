@@ -93,8 +93,25 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 
 Ticket pack: [phase-6/README.md](phase-6/README.md)
 
-- [040-sync-ordering-prerequisites.md](phase-6/040-sync-ordering-prerequisites.md) `[planned]` Node identity, ordering primitive, and conflict-proof prerequisites before sync reconciliation widens
-- [041-semantic-memory-contract-lock.md](phase-6/041-semantic-memory-contract-lock.md) `[planned]` Semantic-memory contracts for embeddings, source objects, rebuilds, ranking, and diagnostics before migrations
+- [040-sync-ordering-prerequisites.md](phase-6/040-sync-ordering-prerequisites.md) `[baseline shipped]` Node identity, ordering primitive, and conflict-proof prerequisites before sync reconciliation widens
+- [041-semantic-memory-contract-lock.md](phase-6/041-semantic-memory-contract-lock.md) `[baseline shipped]` Semantic-memory contracts for embeddings, source objects, rebuilds, ranking, and diagnostics before migrations
+- [042-todoist-ordering-conflict-proof.md](phase-6/042-todoist-ordering-conflict-proof.md) `[baseline shipped]` Todoist ordering conflict proof
+- [043-ordering-conflict-operator-evidence.md](phase-6/043-ordering-conflict-operator-evidence.md) `[baseline shipped]` Operator evidence for ordering conflicts
+- [044-semantic-recall-profile-diagnostics.md](phase-6/044-semantic-recall-profile-diagnostics.md) `[baseline shipped]` Semantic recall profile diagnostics
+- [045-semantic-index-profile-health.md](phase-6/045-semantic-index-profile-health.md) `[baseline shipped]` Semantic index profile health checks
+- [046-semantic-index-profile-diagnostics-api.md](phase-6/046-semantic-index-profile-diagnostics-api.md) `[baseline shipped]` Diagnostics API for semantic index profiles
+- [047-semantic-processing-job-health.md](phase-6/047-semantic-processing-job-health.md) `[baseline shipped]` Semantic processing job health checks
+- [048-message-artifact-semantic-source-contract.md](phase-6/048-message-artifact-semantic-source-contract.md) `[baseline shipped]` Message and artifact semantic source contracts
+- [049-apple-reminders-writeback-boundary.md](phase-6/049-apple-reminders-writeback-boundary.md) `[baseline shipped]` Apple Reminders fail-closed writeback boundary
+- [050-apple-reminders-operator-evidence.md](phase-6/050-apple-reminders-operator-evidence.md) `[baseline shipped]` Apple Reminders operator evidence
+- [051-semantic-source-kind-diagnostics.md](phase-6/051-semantic-source-kind-diagnostics.md) `[baseline shipped]` Semantic source-kind diagnostics
+- [052-conflict-summary-diagnostics.md](phase-6/052-conflict-summary-diagnostics.md) `[baseline shipped]` Conflict summary diagnostics
+- [053-system-diagnostics-surface.md](phase-6/053-system-diagnostics-surface.md) `[baseline shipped]` Web System diagnostics surface
+- [054-recall-context-message-artifact-filter.md](phase-6/054-recall-context-message-artifact-filter.md) `[baseline shipped]` Recall context message and artifact filter
+- [055-recall-focus-message-artifact-provenance.md](phase-6/055-recall-focus-message-artifact-provenance.md) `[baseline shipped]` Recall focus message and artifact provenance IDs
+- [056-semantic-contract-fixture-alignment.md](phase-6/056-semantic-contract-fixture-alignment.md) `[baseline shipped]` Semantic contract fixture alignment
+- [057-system-semantic-source-breakdown.md](phase-6/057-system-semantic-source-breakdown.md) `[baseline shipped]` Web System semantic source breakdown
+- [058-phase-6-ticket-index-alignment.md](phase-6/058-phase-6-ticket-index-alignment.md) `[baseline shipped]` Top-level Phase 6 ticket index alignment
 
 ## Phase 7: Hybrid Duplex Voice Runtime
 
