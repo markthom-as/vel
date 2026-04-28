@@ -452,6 +452,20 @@ fn conflict_evidence(record: &ConflictCaseRecord) -> Vec<ActionEvidenceRef> {
         label: record.kind.to_string(),
         detail: Some(record.summary.clone()),
     }];
+    push_ordering_stamp_evidence(
+        &mut evidence,
+        record.id.as_ref(),
+        "local",
+        record.local_payload.get("ordering_stamp"),
+    );
+    if let Some(payload) = &record.upstream_payload {
+        push_ordering_stamp_evidence(
+            &mut evidence,
+            record.id.as_ref(),
+            "upstream",
+            payload.get("ordering_stamp"),
+        );
+    }
     push_target_evidence(
         &mut evidence,
         record.target.connection_id.as_ref().map(|id| id.as_ref()),
@@ -463,6 +477,39 @@ fn conflict_evidence(record: &ConflictCaseRecord) -> Vec<ActionEvidenceRef> {
         push_people_evidence(&mut evidence, payload);
     }
     evidence
+}
+
+fn push_ordering_stamp_evidence(
+    evidence: &mut Vec<ActionEvidenceRef>,
+    conflict_id: &str,
+    side: &str,
+    stamp: Option<&serde_json::Value>,
+) {
+    let Some(stamp) = stamp else {
+        return;
+    };
+    let physical_ts = stamp
+        .get("physical_ts")
+        .and_then(serde_json::Value::as_i64)
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let logical_counter = stamp
+        .get("logical_counter")
+        .and_then(serde_json::Value::as_u64)
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let node_id = stamp
+        .get("node_id")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("unknown");
+    evidence.push(ActionEvidenceRef {
+        source_kind: "ordering_stamp".to_string(),
+        source_id: format!("{conflict_id}:{side}"),
+        label: format!("{side} ordering"),
+        detail: Some(format!(
+            "physical_ts={physical_ts}, logical_counter={logical_counter}, node_id={node_id}"
+        )),
+    });
 }
 
 fn push_target_evidence(
@@ -1341,8 +1388,22 @@ mod tests {
                     external_id: Some("todo_conflict".to_string()),
                 },
                 summary: "Todoist differs upstream".to_string(),
-                local_payload: serde_json::json!({"content": "local"}),
-                upstream_payload: Some(serde_json::json!({"content": "remote"})),
+                local_payload: serde_json::json!({
+                    "content": "local",
+                    "ordering_stamp": {
+                        "physical_ts": 100,
+                        "logical_counter": 1,
+                        "node_id": "node-alpha",
+                    },
+                }),
+                upstream_payload: Some(serde_json::json!({
+                    "content": "remote",
+                    "ordering_stamp": {
+                        "physical_ts": 101,
+                        "logical_counter": 0,
+                        "node_id": "todoist-sync",
+                    },
+                })),
                 resolution_payload: None,
                 opened_at: now,
                 resolved_at: None,
@@ -1415,5 +1476,27 @@ mod tests {
             .evidence
             .iter()
             .any(|evidence| evidence.source_kind == "project"));
+        let ordering_evidence = conflict_item
+            .evidence
+            .iter()
+            .filter(|evidence| evidence.source_kind == "ordering_stamp")
+            .collect::<Vec<_>>();
+        assert_eq!(ordering_evidence.len(), 2);
+        assert!(ordering_evidence.iter().any(|evidence| {
+            evidence.source_id == "conf_action_items:local"
+                && evidence
+                    .detail
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("node-alpha")
+        }));
+        assert!(ordering_evidence.iter().any(|evidence| {
+            evidence.source_id == "conf_action_items:upstream"
+                && evidence
+                    .detail
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("todoist-sync")
+        }));
     }
 }

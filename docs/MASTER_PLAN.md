@@ -252,6 +252,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `042-todoist-ordering-conflict-proof.md`
 *   *Status*: shipped — queued Todoist writeback ordering stamps are compared against latest upstream task observations, and upstream-wins cases open `UpstreamVsLocal` conflicts without network access or schema changes.
 
+### 6.4 Ordering Conflict Operator Evidence **[BASELINE SHIPPED]**
+*   *Ticket*: `043-ordering-conflict-operator-evidence.md`
+*   *Status*: shipped — conflict action items surface local/upstream ordering stamp evidence when the conflict payload includes it.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

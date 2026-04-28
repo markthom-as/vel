@@ -23,6 +23,7 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 ### Wave 2: First Proof Slices
 
 1. `042-todoist-ordering-conflict-proof.md` - complete
+2. `043-ordering-conflict-operator-evidence.md` - complete
 
 ### Future Waves
 
