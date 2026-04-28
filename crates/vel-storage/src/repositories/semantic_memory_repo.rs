@@ -80,6 +80,48 @@ pub(crate) async fn upsert_capture_record_in_tx(
     .await
 }
 
+async fn upsert_message_record_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    message_id: &str,
+    conversation_id: &str,
+    role: &str,
+    kind: &str,
+    content_json: &str,
+    status: Option<String>,
+    importance: Option<String>,
+    occurred_at: i64,
+) -> Result<bool, StorageError> {
+    let Some(content_text) = message_content_text(kind, content_json)? else {
+        return Ok(false);
+    };
+
+    upsert_record_in_tx(
+        tx,
+        SemanticRecordUpsert {
+            record_id: stable_record_id("msg", message_id),
+            source_kind: SemanticSourceKind::Message,
+            source_id: message_id.to_string(),
+            chunk_id: message_id.to_string(),
+            content_text,
+            metadata_json: json!({
+                "conversation_id": conversation_id,
+                "role": role,
+                "kind": kind,
+                "status": status,
+                "importance": importance,
+            }),
+            provenance: serde_json::to_value(SemanticProvenance {
+                message_id: Some(message_id.to_string()),
+                ..Default::default()
+            })?,
+            occurred_at,
+        },
+    )
+    .await?;
+
+    Ok(true)
+}
+
 pub(crate) async fn upsert_project_record_in_tx(
     tx: &mut Transaction<'_, Sqlite>,
     project: &ProjectRecord,
@@ -262,6 +304,8 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     )
     .fetch_all(pool)
     .await?;
+    let people = load_people_for_index(pool).await?;
+    let people_len = people.len();
 
     let mut tx = pool.begin().await?;
     sqlx::query(r#"DELETE FROM semantic_term_weights WHERE record_id LIKE 'sem_cap_%'"#)
@@ -273,7 +317,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         WHERE record_id IN (
             SELECT record_id
             FROM semantic_memory_records
-            WHERE source_kind IN ('project', 'note', 'transcript_note', 'thread', 'person')
+            WHERE source_kind IN ('project', 'note', 'transcript_note', 'thread', 'message', 'person')
         )
         "#,
     )
@@ -282,7 +326,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     sqlx::query(
         r#"
         DELETE FROM semantic_memory_records
-        WHERE source_kind IN ('capture', 'project', 'note', 'transcript_note', 'thread', 'person')
+        WHERE source_kind IN ('capture', 'project', 'note', 'transcript_note', 'thread', 'message', 'person')
         "#,
     )
     .execute(&mut *tx)
@@ -319,7 +363,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         ORDER BY updated_at ASC, created_at ASC
         "#,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
     let projects_len = projects.len();
     for row in projects {
@@ -343,7 +387,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         ORDER BY s.timestamp ASC, s.created_at ASC
         "#,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
     let notes_len = notes.len();
     for row in notes {
@@ -381,7 +425,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         ORDER BY timestamp ASC, created_at ASC
         "#,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
     let transcripts_len = transcripts.len();
     for row in transcripts {
@@ -401,7 +445,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     let threads = sqlx::query(
         r#"SELECT id, thread_type, title, status, updated_at FROM threads ORDER BY updated_at ASC"#,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
     let threads_len = threads.len();
     for row in threads {
@@ -432,17 +476,54 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         .await?;
     }
 
-    let people = load_people_for_index(pool).await?;
-    let people_len = people.len();
+    let messages = sqlx::query(
+        r#"
+        SELECT
+            id,
+            conversation_id,
+            role,
+            kind,
+            content_json,
+            status,
+            importance,
+            COALESCE(updated_at, created_at) AS occurred_at
+        FROM messages
+        ORDER BY occurred_at ASC, created_at ASC
+        "#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut messages_len = 0usize;
+    for row in messages {
+        if upsert_message_record_in_tx(
+            &mut tx,
+            &row.try_get::<String, _>("id")?,
+            &row.try_get::<String, _>("conversation_id")?,
+            &row.try_get::<String, _>("role")?,
+            &row.try_get::<String, _>("kind")?,
+            &row.try_get::<String, _>("content_json")?,
+            row.try_get("status")?,
+            row.try_get("importance")?,
+            row.try_get("occurred_at")?,
+        )
+        .await?
+        {
+            messages_len += 1;
+        }
+    }
+
     for person in &people {
         upsert_person_record_in_tx(&mut tx, person).await?;
     }
 
     tx.commit().await?;
-    Ok(
-        (captures.len() + projects_len + notes_len + transcripts_len + threads_len + people_len)
-            as u64,
-    )
+    Ok((captures.len()
+        + projects_len
+        + notes_len
+        + transcripts_len
+        + threads_len
+        + messages_len
+        + people_len) as u64)
 }
 
 pub(crate) async fn semantic_query(
@@ -885,6 +966,44 @@ fn capture_fts_query_text(input: &str) -> Option<String> {
     (!tokens.is_empty()).then(|| tokens.join(" "))
 }
 
+fn message_content_text(kind: &str, content_json: &str) -> Result<Option<String>, StorageError> {
+    let content = serde_json::from_str::<Value>(content_json)?;
+    let mut parts = Vec::new();
+
+    if let Some(text) = content.as_str() {
+        push_nonempty_text(&mut parts, text);
+    } else if let Some(object) = content.as_object() {
+        if kind == "text" {
+            if let Some(text) = object.get("text").and_then(Value::as_str) {
+                push_nonempty_text(&mut parts, text);
+            }
+        } else {
+            if let Some(title) = object.get("title").and_then(Value::as_str) {
+                push_nonempty_text(&mut parts, title);
+            }
+            if let Some(text) = object.get("text").and_then(Value::as_str) {
+                push_nonempty_text(&mut parts, text);
+            }
+            if let Some(summary) = object.get("summary").and_then(Value::as_str) {
+                push_nonempty_text(&mut parts, summary);
+            }
+        }
+    }
+
+    if parts.is_empty() {
+        Ok(None)
+    } else {
+        Ok(Some(parts.join("\n")))
+    }
+}
+
+fn push_nonempty_text(parts: &mut Vec<String>, value: &str) {
+    let trimmed = value.trim();
+    if !trimmed.is_empty() {
+        parts.push(trimmed.to_string());
+    }
+}
+
 fn stopwords() -> HashSet<&'static str> {
     [
         "about", "after", "again", "also", "been", "from", "have", "into", "just", "memo", "more",
@@ -1220,7 +1339,9 @@ fn root_label(path: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::{AssistantTranscriptInsert, CaptureInsert, Storage};
+    use crate::db::{
+        AssistantTranscriptInsert, CaptureInsert, ConversationInsert, MessageInsert, Storage,
+    };
     use std::collections::BTreeMap;
     use time::OffsetDateTime;
     use vel_core::{
@@ -1368,6 +1489,26 @@ mod tests {
         assert_eq!(
             capture_fts_query_text("Help me close out today."),
             Some("help close".to_string())
+        );
+    }
+
+    #[test]
+    fn semantic_message_content_text_extracts_supported_shapes() {
+        assert_eq!(
+            message_content_text("text", r#"{"text":" Schedule dentist follow-up "}"#).unwrap(),
+            Some("Schedule dentist follow-up".to_string())
+        );
+        assert_eq!(
+            message_content_text(
+                "proposal",
+                r#"{"title":"Plan review","text":"Check roadmap boundaries","ignored":{"nested":true}}"#
+            )
+            .unwrap(),
+            Some("Plan review\nCheck roadmap boundaries".to_string())
+        );
+        assert_eq!(
+            message_content_text("text", r#"{"items":["do not index arrays"]}"#).unwrap(),
+            None
         );
     }
 
@@ -1594,5 +1735,84 @@ mod tests {
                 && hit.provenance.person_id.as_deref() == Some("per_semantic_phase6")
                 && hit.provenance.external_id.as_deref() == Some("msg_annie")
         }));
+    }
+
+    #[tokio::test]
+    async fn semantic_memory_repo_indexes_phase6_message_source() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        storage
+            .create_conversation(ConversationInsert {
+                id: "conv_semantic_msg".to_string(),
+                title: Some("Semantic message test".to_string()),
+                kind: "chat".to_string(),
+                pinned: false,
+                archived: false,
+                call_mode_active: false,
+            })
+            .await
+            .unwrap();
+        storage
+            .create_message(MessageInsert {
+                id: "msg_semantic_phase6".to_string(),
+                conversation_id: "conv_semantic_msg".to_string(),
+                role: "user".to_string(),
+                kind: "text".to_string(),
+                content_json: json!({
+                    "text": "Message source should recall quarterly renewal planning"
+                })
+                .to_string(),
+                status: Some("sent".to_string()),
+                importance: Some("normal".to_string()),
+            })
+            .await
+            .unwrap();
+        storage
+            .create_message(MessageInsert {
+                id: "msg_semantic_unsupported".to_string(),
+                conversation_id: "conv_semantic_msg".to_string(),
+                role: "user".to_string(),
+                kind: "text".to_string(),
+                content_json: json!({
+                    "items": ["unsupported"]
+                })
+                .to_string(),
+                status: None,
+                importance: None,
+            })
+            .await
+            .unwrap();
+
+        let rebuilt = storage.rebuild_semantic_memory_index().await.unwrap();
+        assert_eq!(rebuilt, 1);
+
+        let hits = storage
+            .semantic_query(&SemanticQuery {
+                query_text: "quarterly renewal".to_string(),
+                top_k: 3,
+                strategy: RetrievalStrategy::Hybrid,
+                include_provenance: true,
+                filters: SemanticQueryFilters {
+                    source_kinds: vec![SemanticSourceKind::Message],
+                    ..Default::default()
+                },
+                policy: Some(HybridRetrievalPolicy {
+                    lexical_weight: 0.25,
+                    semantic_weight: 0.75,
+                    rerank_window: 8,
+                    min_combined_score: 0.01,
+                }),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_kind, SemanticSourceKind::Message);
+        assert_eq!(
+            hits[0].provenance.message_id.as_deref(),
+            Some("msg_semantic_phase6")
+        );
+        assert_eq!(hits[0].embedding_model, "local_token_overlap_v1");
+        assert_eq!(hits[0].embedding_revision, "2026-03-18");
     }
 }

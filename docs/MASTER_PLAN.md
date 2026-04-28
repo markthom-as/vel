@@ -272,9 +272,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `047-semantic-processing-job-health.md`
 *   *Status*: shipped — storage reports processing-job status counts and `vel doctor` surfaces failed capture-ingest jobs without changing processing-job execution semantics.
 
-### 6.9 Message And Artifact Semantic Source Contract **[READY / NOT STARTED]**
+### 6.9 Message And Artifact Semantic Source Contract **[IN PROGRESS]**
 *   *Ticket*: `048-message-artifact-semantic-source-contract.md`
-*   *Status*: ready — the storage ownership, extraction rules, provenance fields, non-goals, and verification commands are defined for adding `Message` and `Artifact` to the Phase 6 semantic indexing set.
+*   *Status*: in progress — the storage ownership, extraction rules, provenance fields, non-goals, and verification commands are defined. Message indexing is implemented for storage rebuilds; artifact indexing remains pending.
 
 ---
 

@@ -1,6 +1,6 @@
 # 048: Message And Artifact Semantic Source Contract
 
-Status: ready / not started
+Status: in progress
 
 ## Dependencies
 
@@ -12,7 +12,7 @@ Status: ready / not started
 
 `SemanticSourceKind::Message` and `SemanticSourceKind::Artifact` are already domain variants, but ticket 041 intentionally kept them out of the first Phase 6 indexing set until a follow-on ticket named exact storage ownership and provenance fields.
 
-This ticket is that follow-on contract. It is implementation-ready, but no message or artifact indexing has shipped yet.
+This ticket is that follow-on contract. Message indexing is implemented for storage rebuilds. Artifact indexing remains pending.
 
 ## Non-Goals
 
@@ -63,19 +63,19 @@ Metadata text extraction must use an allowlist. It must not index secrets, full 
 
 ## Implementation Steps
 
-1. Add storage-only helper tests for message content extraction from supported `content_json` shapes.
-2. Add `upsert_message_record_in_tx` and include messages in `rebuild_semantic_memory_index`.
+1. Add storage-only helper tests for message content extraction from supported `content_json` shapes. **Status: complete.**
+2. Add `upsert_message_record_in_tx` and include messages in `rebuild_semantic_memory_index`. **Status: complete.**
 3. Add storage-only helper tests for artifact metadata text allowlisting.
 4. Add `upsert_artifact_record_in_tx` and include artifacts in `rebuild_semantic_memory_index`.
 5. Extend the Phase 6 semantic repository coverage test so recall can retrieve one `Message` hit and one `Artifact` hit with provenance.
 
 ## Acceptance Criteria
 
-1. Message indexing skips unsupported content shapes without failing rebuilds.
+1. Message indexing skips unsupported content shapes without failing rebuilds. **Status: complete.**
 2. Artifact indexing never reads artifact bytes or follows storage URIs.
-3. Message and artifact hits include persisted embedding profile fields through the existing recall diagnostics path.
+3. Message and artifact hits include persisted embedding profile fields through the existing recall diagnostics path. **Status: complete for message hits.**
 4. Rebuild remains idempotent by source object and embedding revision.
-5. Tests prove both source kinds can be queried by semantic and lexical terms.
+5. Tests prove both source kinds can be queried by semantic and lexical terms. **Status: complete for message hits.**
 
 ## Verification
 
