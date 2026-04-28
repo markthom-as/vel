@@ -64,6 +64,14 @@ pub async fn run_diagnostics(state: &AppState) -> DoctorReport {
     let artifact_check = check_artifact_dir(&state.config.artifact_root);
     checks.push(artifact_check);
     checks.push(check_contracts_manifest());
+    checks.push(semantic_index_profile_check(
+        state
+            .storage
+            .semantic_index_profile_counts()
+            .await
+            .unwrap_or_default()
+            .as_slice(),
+    ));
     let backup = backup_trust(state)
         .await
         .unwrap_or_else(backup_trust_from_error);
@@ -187,6 +195,45 @@ fn backup_check(backup: &BackupTrustData) -> DoctorCheck {
         name: "backup".to_string(),
         status,
         message,
+    }
+}
+
+fn semantic_index_profile_check(
+    profiles: &[vel_storage::SemanticIndexProfileCount],
+) -> DoctorCheck {
+    if profiles.is_empty() {
+        return DoctorCheck {
+            name: "semantic_index_profiles".to_string(),
+            status: DoctorCheckStatus::Ok,
+            message: "ok (no indexed semantic records)".to_string(),
+        };
+    }
+
+    let summary = profiles
+        .iter()
+        .map(|profile| {
+            format!(
+                "{}@{}={}",
+                profile.embedding_model, profile.embedding_revision, profile.record_count
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let status = if profiles.len() == 1 {
+        DoctorCheckStatus::Ok
+    } else {
+        DoctorCheckStatus::Warn
+    };
+    let prefix = if profiles.len() == 1 {
+        "ok"
+    } else {
+        "mixed semantic index profiles"
+    };
+
+    DoctorCheck {
+        name: "semantic_index_profiles".to_string(),
+        status,
+        message: format!("{prefix} ({summary})"),
     }
 }
 
@@ -359,5 +406,27 @@ mod tests {
             report.backup.status.state,
             vel_api_types::BackupStatusStateData::Missing
         );
+    }
+
+    #[test]
+    fn semantic_index_profile_check_warns_for_mixed_revisions() {
+        let check = semantic_index_profile_check(&[
+            vel_storage::SemanticIndexProfileCount {
+                embedding_model: "local_token_overlap_v1".to_string(),
+                embedding_revision: "2026-03-18".to_string(),
+                record_count: 2,
+            },
+            vel_storage::SemanticIndexProfileCount {
+                embedding_model: "local_token_overlap_v1".to_string(),
+                embedding_revision: "2026-01-01".to_string(),
+                record_count: 1,
+            },
+        ]);
+
+        assert_eq!(check.name, "semantic_index_profiles");
+        assert_eq!(check.status, DoctorCheckStatus::Warn);
+        assert!(check.message.contains("mixed semantic index profiles"));
+        assert!(check.message.contains("2026-03-18"));
+        assert!(check.message.contains("2026-01-01"));
     }
 }

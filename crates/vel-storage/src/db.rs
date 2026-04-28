@@ -475,6 +475,13 @@ pub struct WritebackOperationWithOrderingStamp {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct SemanticIndexProfileCount {
+    pub embedding_model: String,
+    pub embedding_revision: String,
+    pub record_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct UpstreamObjectRefRecord {
     pub id: String,
     pub family: IntegrationFamily,
@@ -2183,6 +2190,12 @@ impl Storage {
 
     pub async fn rebuild_semantic_memory_index(&self) -> Result<u64, StorageError> {
         semantic_memory_repo::rebuild_index(self.pool()).await
+    }
+
+    pub async fn semantic_index_profile_counts(
+        &self,
+    ) -> Result<Vec<SemanticIndexProfileCount>, StorageError> {
+        semantic_memory_repo::semantic_index_profile_counts(self.pool()).await
     }
 
     pub async fn semantic_record_count(&self) -> Result<i64, StorageError> {

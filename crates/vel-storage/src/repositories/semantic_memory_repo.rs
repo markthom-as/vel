@@ -1,4 +1,4 @@
-use crate::db::{AssistantTranscriptInsert, StorageError};
+use crate::db::{AssistantTranscriptInsert, SemanticIndexProfileCount, StorageError};
 use serde_json::{json, Value};
 use sqlx::{QueryBuilder, Row, Sqlite, SqlitePool, Transaction};
 use std::collections::{HashMap, HashSet};
@@ -229,6 +229,31 @@ pub(crate) async fn semantic_record_count(pool: &SqlitePool) -> Result<i64, Stor
         .fetch_one(pool)
         .await?;
     Ok(count)
+}
+
+pub(crate) async fn semantic_index_profile_counts(
+    pool: &SqlitePool,
+) -> Result<Vec<SemanticIndexProfileCount>, StorageError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT embedding_model, embedding_revision, COUNT(*) AS record_count
+        FROM semantic_memory_records
+        GROUP BY embedding_model, embedding_revision
+        ORDER BY record_count DESC, embedding_model ASC, embedding_revision ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter()
+        .map(|row| {
+            Ok(SemanticIndexProfileCount {
+                embedding_model: row.try_get("embedding_model")?,
+                embedding_revision: row.try_get("embedding_revision")?,
+                record_count: row.try_get::<i64, _>("record_count")? as u64,
+            })
+        })
+        .collect()
 }
 
 pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError> {
@@ -1234,6 +1259,46 @@ mod tests {
             Some(capture_id.as_ref())
         );
         assert_eq!(storage.semantic_record_count().await.unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn semantic_index_profile_counts_group_by_model_and_revision() {
+        let pool = SqlitePool::connect(":memory:").await.unwrap();
+        sqlx::migrate!("../../migrations").run(&pool).await.unwrap();
+        sqlx::query(
+            r#"
+            INSERT INTO semantic_memory_records (
+                record_id, source_kind, source_id, chunk_id, content_text,
+                embedding_model, embedding_revision, token_count, metadata_json, provenance_json,
+                created_at, updated_at
+            )
+            VALUES
+                ('sem_old', 'capture', 'cap_old', 'cap_old', 'old profile',
+                 'local_token_overlap_v1', '2026-01-01', 2, '{}', '{}', 100, 100),
+                ('sem_current', 'note', 'note_current', 'note_current', 'current profile',
+                 'local_token_overlap_v1', '2026-03-18', 2, '{}', '{}', 101, 101)
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+
+        let profiles = semantic_index_profile_counts(&pool).await.unwrap();
+
+        assert_eq!(profiles.len(), 2);
+        assert_eq!(
+            profiles
+                .iter()
+                .map(|profile| profile.record_count)
+                .sum::<u64>(),
+            2
+        );
+        assert!(profiles
+            .iter()
+            .any(|profile| profile.embedding_revision == "2026-01-01"));
+        assert!(profiles
+            .iter()
+            .any(|profile| profile.embedding_revision == "2026-03-18"));
     }
 
     #[tokio::test]

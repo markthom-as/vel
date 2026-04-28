@@ -260,6 +260,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `044-semantic-recall-profile-diagnostics.md`
 *   *Status*: shipped — semantic hits and recall-context packs now carry persisted embedding model and revision for each hit.
 
+### 6.6 Semantic Index Profile Health **[BASELINE SHIPPED]**
+*   *Ticket*: `045-semantic-index-profile-health.md`
+*   *Status*: shipped — storage reports semantic index profile counts and `vel doctor` warns when multiple embedding model/revision profiles are present.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
