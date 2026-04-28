@@ -850,7 +850,8 @@ fn capture_fts_query_text(input: &str) -> Option<String> {
 fn stopwords() -> HashSet<&'static str> {
     [
         "about", "after", "again", "also", "been", "from", "have", "into", "just", "memo", "more",
-        "note", "notes", "quick", "some", "that", "this", "today", "with", "work", "would",
+        "note", "notes", "out", "quick", "some", "that", "the", "this", "today", "what", "with",
+        "work", "would",
     ]
     .into_iter()
     .collect()
