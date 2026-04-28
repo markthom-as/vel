@@ -292,6 +292,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `052-conflict-summary-diagnostics.md`
 *   *Status*: shipped — diagnostics now expose active conflict-case counts grouped by kind, status, integration family, and provider without leaking local or upstream conflict payloads.
 
+### 6.14 System Diagnostics Surface **[BASELINE SHIPPED]**
+*   *Ticket*: `053-system-diagnostics-surface.md`
+*   *Status*: shipped — the web System surface now reads diagnostics directly and shows compact sync, worker, semantic source, and active conflict counts in the top stats.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

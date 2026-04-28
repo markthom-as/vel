@@ -6,6 +6,7 @@ import {
   issuePairingToken,
   loadClusterBootstrap,
   loadClusterWorkers,
+  loadDiagnostics,
   disconnectGoogleCalendar,
   disconnectTodoist,
   loadIntegrationConnections,
@@ -30,6 +31,7 @@ import type {
   ClusterWorkersData,
   IntegrationCalendarData,
   IntegrationConnectionData,
+  DiagnosticsData,
   IntegrationsData,
   LinkedNodeData,
   SettingsData,
@@ -195,6 +197,7 @@ function googleCalendarPatchSatisfied(
 
 export function SystemView({ target }: SystemViewProps) {
   const inspectKey = useMemo(() => operatorQueryKeys.agentInspect(), []);
+  const diagnosticsKey = useMemo(() => operatorQueryKeys.diagnostics(), []);
   const integrationsKey = useMemo(() => operatorQueryKeys.integrations(), []);
   const connectionsKey = useMemo(() => operatorQueryKeys.integrationConnections(), []);
   const clusterBootstrapKey = useMemo(() => operatorQueryKeys.clusterBootstrap(), []);
@@ -221,6 +224,18 @@ export function SystemView({ target }: SystemViewProps) {
       const response = await loadAgentInspect();
       if (!response.ok || !response.data) {
         throw new Error(response.error?.message ?? 'Failed to load system grounding');
+      }
+      return response.data;
+    },
+  );
+  const {
+    data: diagnostics = null,
+  } = useQuery<DiagnosticsData | null>(
+    diagnosticsKey,
+    async () => {
+      const response = await loadDiagnostics();
+      if (!response.ok || !response.data) {
+        return null;
       }
       return response.data;
     },
@@ -635,13 +650,20 @@ export function SystemView({ target }: SystemViewProps) {
     },
     onJumpToTarget: jumpToTarget,
   });
+  const semanticSourceCount = diagnostics?.semantic_source_counts
+    .reduce((total, count) => total + count.record_count, 0) ?? 0;
+  const activeConflictCount = diagnostics?.conflict_summary_counts
+    .reduce((total, count) => total + count.case_count, 0) ?? 0;
+
   const topStats = [
-    { label: 'Node', value: settings?.node_display_name?.trim() || inspect.diagnostics?.node_display_name || 'Unset' },
+    { label: 'Node', value: settings?.node_display_name?.trim() || diagnostics?.node_display_name || 'Unset' },
     { label: 'Client', value: settings?.core_settings?.client_location_label?.trim() || 'Unset' },
     { label: 'Timezone', value: settings?.timezone?.trim() || 'Unset' },
     { label: 'Mode', value: inspect.grounding.current_context?.mode ?? 'Unknown' },
-    { label: 'Sync', value: inspect.diagnostics?.sync_status ?? 'Unknown' },
-    { label: 'Workers', value: `${inspect.diagnostics?.active_workers ?? 0}` },
+    { label: 'Sync', value: diagnostics?.sync_status ?? 'Unknown' },
+    { label: 'Workers', value: `${diagnostics?.active_workers ?? 0}` },
+    { label: 'Recall Records', value: `${semanticSourceCount}` },
+    { label: 'Conflicts', value: `${activeConflictCount}` },
     { label: 'Providers', value: `${providers.length}` },
     { label: 'Accounts', value: `${connections.length}` },
     { label: 'Blockers', value: `${filteredBlockers.length}` },

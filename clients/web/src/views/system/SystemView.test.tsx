@@ -11,6 +11,7 @@ const disconnectTodoist = vi.fn()
 const issuePairingToken = vi.fn()
 const loadClusterBootstrap = vi.fn()
 const loadClusterWorkers = vi.fn()
+const loadDiagnostics = vi.fn()
 const loadIntegrationConnections = vi.fn()
 const loadIntegrations = vi.fn()
 const loadLinkingStatus = vi.fn()
@@ -373,6 +374,15 @@ function buildPairingToken(overrides: Record<string, unknown> = {}) {
   }
 }
 
+function latestTopStat(label: string) {
+  const statLabels = screen.getAllByText(label);
+  const latestLabel = statLabels[statLabels.length - 1];
+  if (!latestLabel?.parentElement) {
+    throw new Error(`Missing top stat for ${label}`);
+  }
+  return within(latestLabel.parentElement);
+}
+
 vi.mock('../../data/agent-grounding', () => ({
   loadAgentInspect: (...args: unknown[]) => loadAgentInspect(...args),
 }))
@@ -386,6 +396,7 @@ vi.mock('../../data/operator', async (importOriginal) => {
     issuePairingToken: (...args: unknown[]) => issuePairingToken(...args),
     loadClusterBootstrap: (...args: unknown[]) => loadClusterBootstrap(...args),
     loadClusterWorkers: (...args: unknown[]) => loadClusterWorkers(...args),
+    loadDiagnostics: (...args: unknown[]) => loadDiagnostics(...args),
     loadIntegrationConnections: (...args: unknown[]) => loadIntegrationConnections(...args),
     loadIntegrations: (...args: unknown[]) => loadIntegrations(...args),
     loadLinkingStatus: (...args: unknown[]) => loadLinkingStatus(...args),
@@ -399,6 +410,7 @@ vi.mock('../../data/operator', async (importOriginal) => {
       clusterBootstrap: () => ['cluster', 'bootstrap'],
       clusterWorkers: () => ['cluster', 'workers'],
       integrations: () => ['integrations'],
+      diagnostics: () => ['diagnostics'],
       integrationConnections: () => ['integrations', 'connections', 'all', 'all'],
       linkingStatus: () => ['linking', 'status'],
       settings: () => ['settings'],
@@ -552,6 +564,7 @@ describe('SystemView', () => {
     issuePairingToken.mockReset()
     loadClusterBootstrap.mockReset()
     loadClusterWorkers.mockReset()
+    loadDiagnostics.mockReset()
     loadIntegrationConnections.mockReset()
     loadIntegrations.mockReset()
     loadLinkingStatus.mockReset()
@@ -626,6 +639,39 @@ describe('SystemView', () => {
       ok: true,
       data: buildIntegrations(),
       meta: { request_id: 'req_integrations' },
+    })
+    loadDiagnostics.mockResolvedValue({
+      ok: true,
+      data: {
+        node_id: 'node_local',
+        node_display_name: 'Vel Desktop',
+        generated_at: 1710000000,
+        sync_status: 'ready',
+        active_workers: 3,
+        capability_summary: ['read_context'],
+        freshness_entries: [],
+        semantic_index_profiles: [
+          {
+            embedding_model: 'local_token_overlap_v1',
+            embedding_revision: '2026-03-18',
+            record_count: 4,
+          },
+        ],
+        semantic_source_counts: [
+          { source_kind: 'capture', record_count: 2 },
+          { source_kind: 'message', record_count: 1 },
+        ],
+        conflict_summary_counts: [
+          {
+            kind: 'executor_unavailable',
+            status: 'open',
+            family: 'tasks',
+            provider_key: 'reminders',
+            case_count: 1,
+          },
+        ],
+      },
+      meta: { request_id: 'req_diagnostics' },
     })
     loadIntegrationConnections.mockResolvedValue({
       ok: true,
@@ -714,6 +760,38 @@ describe('SystemView', () => {
       data: buildLinkedNode({ status: 'revoked', last_seen_at: null }),
       meta: { request_id: 'req_pair_revoke' },
     })
+  })
+
+  it('renders diagnostics-backed top stats', async () => {
+    render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Recall Records')).toBeInTheDocument()
+    })
+
+    expect(latestTopStat('Sync').getByText('ready')).toBeInTheDocument()
+    expect(latestTopStat('Workers').getByText('3')).toBeInTheDocument()
+    expect(latestTopStat('Recall Records').getByText('3')).toBeInTheDocument()
+    expect(latestTopStat('Conflicts').getByText('1')).toBeInTheDocument()
+  })
+
+  it('keeps system top stats available when diagnostics are unavailable', async () => {
+    loadDiagnostics.mockResolvedValueOnce({
+      ok: false,
+      error: { code: 'unavailable', message: 'diagnostics unavailable' },
+      meta: { request_id: 'req_diagnostics_error' },
+    })
+
+    render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Recall Records')).toBeInTheDocument()
+    })
+
+    expect(latestTopStat('Sync').getByText('Unknown')).toBeInTheDocument()
+    expect(latestTopStat('Workers').getByText('0')).toBeInTheDocument()
+    expect(latestTopStat('Recall Records').getByText('0')).toBeInTheDocument()
+    expect(latestTopStat('Conflicts').getByText('0')).toBeInTheDocument()
   })
 
   it('renders the compact system rail and scroll document without the rejected helper panels', async () => {

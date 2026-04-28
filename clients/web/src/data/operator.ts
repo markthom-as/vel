@@ -156,6 +156,7 @@ export const operatorQueryKeys = {
     ['execution', 'handoffs', state] as const,
   settings: () => ['settings'] as const,
   integrations: () => ['integrations'] as const,
+  diagnostics: () => ['diagnostics'] as const,
   loops: () => ['loops'] as const,
   planningProfile: () => ['planning-profile'] as const,
   components: () => ['components'] as const,
