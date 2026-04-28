@@ -3,6 +3,11 @@ use std::cmp::Ordering;
 
 use crate::NodeIdentity;
 
+/// Comparable origin stamp for deterministic distributed updates.
+///
+/// The ordering contract is intentionally small: compare physical timestamp,
+/// then per-node logical counter, then opaque node identity as the final stable
+/// tie-breaker. It is not a full reconciliation policy by itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrderingStamp {
     pub physical_ts: i64,
@@ -41,17 +46,31 @@ mod tests {
     use crate::NodeIdentity;
 
     #[test]
+    fn ordering_stamp_orders_by_physical_time_first() {
+        let earlier = OrderingStamp::new(1_710_000_000, 99, NodeIdentity::from("node-z"));
+        let later = OrderingStamp::new(1_710_000_001, 0, NodeIdentity::from("node-a"));
+        let mut values = vec![later.clone(), earlier.clone()];
+
+        values.sort();
+
+        assert_eq!(values, vec![earlier, later]);
+    }
+
+    #[test]
+    fn ordering_stamp_orders_by_logical_counter_after_physical_time() {
+        let earlier = OrderingStamp::new(1_710_000_000, 3, NodeIdentity::from("node-z"));
+        let later = OrderingStamp::new(1_710_000_000, 4, NodeIdentity::from("node-a"));
+        let mut values = vec![later.clone(), earlier.clone()];
+
+        values.sort();
+
+        assert_eq!(values, vec![earlier, later]);
+    }
+
+    #[test]
     fn ordering_stamp_sorts_deterministically_on_node_tiebreak() {
-        let later = OrderingStamp::new(
-            1_710_000_000,
-            4,
-            NodeIdentity::from("123e4567-e89b-12d3-a456-426614174001".to_string()),
-        );
-        let earlier = OrderingStamp::new(
-            1_710_000_000,
-            4,
-            NodeIdentity::from("123e4567-e89b-12d3-a456-426614174000".to_string()),
-        );
+        let later = OrderingStamp::new(1_710_000_000, 4, NodeIdentity::from("node-b"));
+        let earlier = OrderingStamp::new(1_710_000_000, 4, NodeIdentity::from("node-a"));
         let mut values = vec![later.clone(), earlier.clone()];
 
         values.sort();

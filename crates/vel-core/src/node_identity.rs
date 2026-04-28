@@ -2,12 +2,22 @@ use serde::{Deserialize, Serialize};
 use std::fmt::{Display, Formatter};
 use uuid::Uuid;
 
+/// Durable origin identifier for node-authored records.
+///
+/// Vel accepts both generated UUID-style identities and configured stable node
+/// names such as `vel-desktop`. Ordering and conflict code must treat the value
+/// as an opaque stable string; it must not infer topology or authority from the
+/// textual shape.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct NodeIdentity(pub(crate) String);
 
 impl NodeIdentity {
     pub fn new() -> Self {
         Self(Uuid::new_v4().hyphenated().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -29,9 +39,15 @@ impl From<String> for NodeIdentity {
     }
 }
 
+impl From<&str> for NodeIdentity {
+    fn from(value: &str) -> Self {
+        Self(value.to_string())
+    }
+}
+
 impl AsRef<str> for NodeIdentity {
     fn as_ref(&self) -> &str {
-        &self.0
+        self.as_str()
     }
 }
 
@@ -48,5 +64,20 @@ mod tests {
             serde_json::from_str(&encoded).expect("node identity should deserialize");
 
         assert_eq!(decoded.as_ref(), original);
+    }
+
+    #[test]
+    fn node_identity_allows_configured_stable_node_names() {
+        let value = NodeIdentity::from("vel-desktop-tailnet-ts-net");
+
+        assert_eq!(value.as_str(), "vel-desktop-tailnet-ts-net");
+        assert_eq!(value.to_string(), "vel-desktop-tailnet-ts-net");
+    }
+
+    #[test]
+    fn node_identity_new_generates_uuid_like_identity() {
+        let value = NodeIdentity::new();
+
+        uuid::Uuid::parse_str(value.as_str()).expect("generated node identity should parse");
     }
 }
