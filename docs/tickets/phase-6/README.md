@@ -33,6 +33,7 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 4. `047-semantic-processing-job-health.md` - complete
 5. `048-message-artifact-semantic-source-contract.md` - complete
 6. `049-apple-reminders-writeback-boundary.md` - complete
+7. `050-apple-reminders-operator-evidence.md` - complete
 
 Future tickets may add broader sync reconciliation, storage migrations, hybrid retrieval, and additional diagnostics after the current proof slices land.
 

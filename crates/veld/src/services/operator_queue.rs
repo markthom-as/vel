@@ -465,6 +465,7 @@ fn conflict_evidence(record: &ConflictCaseRecord) -> Vec<ActionEvidenceRef> {
             "upstream",
             payload.get("ordering_stamp"),
         );
+        push_executor_evidence(&mut evidence, record.id.as_ref(), payload);
     }
     push_target_evidence(
         &mut evidence,
@@ -477,6 +478,26 @@ fn conflict_evidence(record: &ConflictCaseRecord) -> Vec<ActionEvidenceRef> {
         push_people_evidence(&mut evidence, payload);
     }
     evidence
+}
+
+fn push_executor_evidence(
+    evidence: &mut Vec<ActionEvidenceRef>,
+    conflict_id: &str,
+    payload: &serde_json::Value,
+) {
+    if payload.get("state").and_then(serde_json::Value::as_str) != Some("executor_unavailable") {
+        return;
+    }
+    let executor = payload
+        .get("executor")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("unknown");
+    evidence.push(ActionEvidenceRef {
+        source_kind: "executor".to_string(),
+        source_id: format!("{conflict_id}:{executor}"),
+        label: "executor unavailable".to_string(),
+        detail: Some(format!("{executor} is not configured")),
+    });
 }
 
 fn push_ordering_stamp_evidence(
@@ -1226,6 +1247,8 @@ mod tests {
     };
     use vel_storage::{ConversationInsert, InterventionInsert, MessageInsert};
 
+    use crate::services::writeback::{reminders_create, ReminderWriteRequest};
+
     #[tokio::test]
     async fn action_items_rank_freshness_linking_intervention_and_writeback_bands() {
         let storage = Storage::connect(":memory:").await.unwrap();
@@ -1497,6 +1520,64 @@ mod tests {
                     .as_deref()
                     .unwrap_or_default()
                     .contains("todoist-sync")
+        }));
+    }
+
+    #[tokio::test]
+    async fn reminders_executor_unavailable_conflict_surfaces_executor_evidence() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let config = AppConfig {
+            writeback_enabled: true,
+            reminders_snapshot_path: None,
+            ..Default::default()
+        };
+        let writeback = reminders_create(
+            &storage,
+            &config,
+            "vel-local",
+            ReminderWriteRequest {
+                reminder_id: None,
+                title: Some("Follow up with accountant".to_string()),
+                list_id: Some("inbox".to_string()),
+                list_title: Some("Inbox".to_string()),
+                notes: None,
+                due_at: None,
+                priority: None,
+                tags: None,
+                metadata: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let conflict_id = writeback
+            .conflict_case_id
+            .as_deref()
+            .expect("reminder writeback should carry conflict id")
+            .to_string();
+        let snapshot = build_action_items(&storage, &config).await.unwrap();
+
+        let conflict_item = snapshot
+            .action_items
+            .iter()
+            .find(|item| item.id.as_ref() == format!("act_conflict_{conflict_id}"))
+            .expect("reminder executor conflict item should exist");
+        assert_eq!(conflict_item.kind, ActionKind::Conflict);
+        assert_eq!(conflict_item.surface, ActionSurface::Now);
+        assert!(conflict_item.title.contains("reminder intent queued"));
+        assert!(conflict_item.evidence.iter().any(|evidence| {
+            evidence.source_kind == "executor"
+                && evidence.source_id == format!("{conflict_id}:local_snapshot")
+                && evidence
+                    .detail
+                    .as_deref()
+                    .unwrap_or_default()
+                    .contains("local_snapshot")
+        }));
+        assert!(conflict_item.evidence.iter().any(|evidence| {
+            evidence.source_kind == "integration_connection"
+                && evidence.label == "reminders connection"
         }));
     }
 }

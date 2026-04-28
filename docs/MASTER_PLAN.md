@@ -280,6 +280,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `049-apple-reminders-writeback-boundary.md`
 *   *Status*: shipped — reminder writeback now has an explicit test-backed fail-closed boundary: without a configured local snapshot executor, intents are queued and linked to `ExecutorUnavailable` conflicts instead of implying native Apple mutation.
 
+### 6.11 Apple Reminders Operator Evidence **[BASELINE SHIPPED]**
+*   *Ticket*: `050-apple-reminders-operator-evidence.md`
+*   *Status*: shipped — Reminders executor-unavailable conflicts now surface explicit `executor` evidence in operator action items, including the missing `local_snapshot` executor.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
