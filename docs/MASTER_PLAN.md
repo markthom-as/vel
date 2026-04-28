@@ -268,6 +268,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `046-semantic-index-profile-diagnostics-api.md`
 *   *Status*: shipped — operator diagnostics include semantic index profile counts for browser/client inspection.
 
+### 6.8 Semantic Processing Job Health **[BASELINE SHIPPED]**
+*   *Ticket*: `047-semantic-processing-job-health.md`
+*   *Status*: shipped — storage reports processing-job status counts and `vel doctor` surfaces failed capture-ingest jobs without changing processing-job execution semantics.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

@@ -19,12 +19,12 @@ pub use db::{
     DailyCheckInEventRecord, DailySessionRecord, EventLogInsert, EventLogRecord,
     InferredStateInsert, IntegrationConnectionFilters, IntegrationConnectionInsert,
     InterventionInsert, InterventionRecord, MessageInsert, MessageRecord, NudgeInsert, NudgeRecord,
-    PendingJob, RetryReadyRun, RuntimeLoopRecord, SearchFilters, SemanticIndexProfileCount,
-    SignalInsert, SignalRecord, Storage, StorageError, SuggestionEvidenceInsert,
-    SuggestionEvidenceRecord, SuggestionFeedbackInsert, SuggestionFeedbackRecord,
-    SuggestionFeedbackSummary, SuggestionInsertV2, SuggestionRecord, UncertaintyRecord,
-    UncertaintyRecordInsert, UpstreamObjectRefRecord, WorkAssignmentInsert, WorkAssignmentRecord,
-    WorkAssignmentUpdate, WritebackOperationWithOrderingStamp,
+    PendingJob, ProcessingJobStatusCount, RetryReadyRun, RuntimeLoopRecord, SearchFilters,
+    SemanticIndexProfileCount, SignalInsert, SignalRecord, Storage, StorageError,
+    SuggestionEvidenceInsert, SuggestionEvidenceRecord, SuggestionFeedbackInsert,
+    SuggestionFeedbackRecord, SuggestionFeedbackSummary, SuggestionInsertV2, SuggestionRecord,
+    UncertaintyRecord, UncertaintyRecordInsert, UpstreamObjectRefRecord, WorkAssignmentInsert,
+    WorkAssignmentRecord, WorkAssignmentUpdate, WritebackOperationWithOrderingStamp,
 };
 pub use migration_artifacts::{
     replay_migration_artifact, validate_migration_artifact, MigrationArtifactRecord,

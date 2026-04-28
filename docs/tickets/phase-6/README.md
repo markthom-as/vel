@@ -30,6 +30,7 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 1. `044-semantic-recall-profile-diagnostics.md` - complete
 2. `045-semantic-index-profile-health.md` - complete
 3. `046-semantic-index-profile-diagnostics-api.md` - complete
+4. `047-semantic-processing-job-health.md` - complete
 
 Future tickets may add broader sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and additional diagnostics after the first proof slices land.
 

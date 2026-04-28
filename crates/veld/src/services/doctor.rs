@@ -72,6 +72,14 @@ pub async fn run_diagnostics(state: &AppState) -> DoctorReport {
             .unwrap_or_default()
             .as_slice(),
     ));
+    checks.push(semantic_processing_jobs_check(
+        state
+            .storage
+            .processing_job_status_counts()
+            .await
+            .unwrap_or_default()
+            .as_slice(),
+    ));
     let backup = backup_trust(state)
         .await
         .unwrap_or_else(backup_trust_from_error);
@@ -232,6 +240,48 @@ fn semantic_index_profile_check(
 
     DoctorCheck {
         name: "semantic_index_profiles".to_string(),
+        status,
+        message: format!("{prefix} ({summary})"),
+    }
+}
+
+fn semantic_processing_jobs_check(counts: &[vel_storage::ProcessingJobStatusCount]) -> DoctorCheck {
+    let capture_counts = counts
+        .iter()
+        .filter(|count| count.job_type == "capture_ingest")
+        .collect::<Vec<_>>();
+
+    if capture_counts.is_empty() {
+        return DoctorCheck {
+            name: "semantic_processing_jobs".to_string(),
+            status: DoctorCheckStatus::Ok,
+            message: "ok (no capture ingest jobs recorded)".to_string(),
+        };
+    }
+
+    let failed_count = capture_counts
+        .iter()
+        .filter(|count| count.status == "failed")
+        .map(|count| count.job_count)
+        .sum::<i64>();
+    let status = if failed_count > 0 {
+        DoctorCheckStatus::Warn
+    } else {
+        DoctorCheckStatus::Ok
+    };
+    let summary = capture_counts
+        .iter()
+        .map(|count| format!("{}={}", count.status, count.job_count))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let prefix = if failed_count > 0 {
+        "failed capture ingest jobs"
+    } else {
+        "ok"
+    };
+
+    DoctorCheck {
+        name: "semantic_processing_jobs".to_string(),
         status,
         message: format!("{prefix} ({summary})"),
     }
@@ -428,5 +478,47 @@ mod tests {
         assert!(check.message.contains("mixed semantic index profiles"));
         assert!(check.message.contains("2026-03-18"));
         assert!(check.message.contains("2026-01-01"));
+    }
+
+    #[test]
+    fn semantic_processing_jobs_check_warns_for_failed_capture_ingest() {
+        let check = semantic_processing_jobs_check(&[
+            vel_storage::ProcessingJobStatusCount {
+                job_type: "capture_ingest".to_string(),
+                status: "failed".to_string(),
+                job_count: 2,
+            },
+            vel_storage::ProcessingJobStatusCount {
+                job_type: "capture_ingest".to_string(),
+                status: "pending".to_string(),
+                job_count: 1,
+            },
+            vel_storage::ProcessingJobStatusCount {
+                job_type: "artifact_extract".to_string(),
+                status: "failed".to_string(),
+                job_count: 9,
+            },
+        ]);
+
+        assert_eq!(check.name, "semantic_processing_jobs");
+        assert_eq!(check.status, DoctorCheckStatus::Warn);
+        assert!(check.message.contains("failed capture ingest jobs"));
+        assert!(check.message.contains("failed=2"));
+        assert!(check.message.contains("pending=1"));
+        assert!(!check.message.contains("artifact_extract"));
+    }
+
+    #[test]
+    fn semantic_processing_jobs_check_allows_pending_capture_ingest() {
+        let check = semantic_processing_jobs_check(&[vel_storage::ProcessingJobStatusCount {
+            job_type: "capture_ingest".to_string(),
+            status: "pending".to_string(),
+            job_count: 1,
+        }]);
+
+        assert_eq!(check.name, "semantic_processing_jobs");
+        assert_eq!(check.status, DoctorCheckStatus::Ok);
+        assert!(check.message.contains("ok"));
+        assert!(check.message.contains("pending=1"));
     }
 }

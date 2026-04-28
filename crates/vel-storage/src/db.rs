@@ -118,6 +118,13 @@ pub struct PendingJob {
     pub payload_json: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProcessingJobStatusCount {
+    pub job_type: String,
+    pub status: String,
+    pub job_count: i64,
+}
+
 #[derive(Debug, Clone)]
 pub struct ArtifactInsert {
     pub artifact_type: String,
@@ -2239,6 +2246,12 @@ impl Storage {
 
     pub async fn mark_job_failed(&self, job_id: &str, error: &str) -> Result<(), StorageError> {
         processing_jobs_repo::mark_job_failed(self.pool(), job_id, error).await
+    }
+
+    pub async fn processing_job_status_counts(
+        &self,
+    ) -> Result<Vec<ProcessingJobStatusCount>, StorageError> {
+        processing_jobs_repo::processing_job_status_counts(self.pool()).await
     }
 
     pub async fn create_artifact(&self, input: ArtifactInsert) -> Result<ArtifactId, StorageError> {

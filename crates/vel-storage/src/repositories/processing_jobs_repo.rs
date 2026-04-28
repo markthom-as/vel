@@ -2,7 +2,7 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use time::OffsetDateTime;
 use vel_core::{JobId, JobStatus};
 
-use crate::db::{PendingJob, StorageError};
+use crate::db::{PendingJob, ProcessingJobStatusCount, StorageError};
 
 /// Claims the next pending job of the given type.
 /// Returns `None` if no pending job exists.
@@ -224,6 +224,31 @@ pub(crate) async fn mark_job_failed(
     Ok(())
 }
 
+pub(crate) async fn processing_job_status_counts(
+    pool: &SqlitePool,
+) -> Result<Vec<ProcessingJobStatusCount>, StorageError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT job_type, status, COUNT(*) AS job_count
+        FROM processing_jobs
+        GROUP BY job_type, status
+        ORDER BY job_type ASC, status ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter()
+        .map(|row| {
+            Ok(ProcessingJobStatusCount {
+                job_type: row.try_get("job_type")?,
+                status: row.try_get("status")?,
+                job_count: row.try_get("job_count")?,
+            })
+        })
+        .collect()
+}
+
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) async fn mark_job_failed_in_tx(
     tx: &mut Transaction<'_, Sqlite>,
@@ -356,5 +381,32 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(status, JobStatus::Pending.to_string());
+    }
+
+    #[tokio::test]
+    async fn processing_job_status_counts_group_by_type_and_status() {
+        let pool = test_pool().await;
+        let capture_job = seed_pending_job(&pool, "capture_ingest").await;
+        let _other_job = seed_pending_job(&pool, "artifact_extract").await;
+        mark_job_failed(&pool, &capture_job, "boom").await.unwrap();
+        let _pending_capture = seed_pending_job(&pool, "capture_ingest").await;
+
+        let counts = processing_job_status_counts(&pool).await.unwrap();
+
+        assert!(counts.contains(&ProcessingJobStatusCount {
+            job_type: "artifact_extract".to_string(),
+            status: JobStatus::Pending.to_string(),
+            job_count: 1,
+        }));
+        assert!(counts.contains(&ProcessingJobStatusCount {
+            job_type: "capture_ingest".to_string(),
+            status: JobStatus::Failed.to_string(),
+            job_count: 1,
+        }));
+        assert!(counts.contains(&ProcessingJobStatusCount {
+            job_type: "capture_ingest".to_string(),
+            status: JobStatus::Pending.to_string(),
+            job_count: 1,
+        }));
     }
 }
