@@ -17,12 +17,16 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 
 ### Wave 1: Contract And Primitive Lock
 
-1. `040-sync-ordering-prerequisites.md`
-2. `041-semantic-memory-contract-lock.md`
+1. `040-sync-ordering-prerequisites.md` - complete
+2. `041-semantic-memory-contract-lock.md` - complete
+
+### Wave 2: First Proof Slices
+
+1. `042-todoist-ordering-conflict-proof.md`
 
 ### Future Waves
 
-Future tickets may add sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and diagnostics after Wave 1 acceptance criteria are satisfied.
+Future tickets may add broader sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and diagnostics after the first proof slices land.
 
 ## Release Gate
 

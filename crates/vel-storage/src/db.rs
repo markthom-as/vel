@@ -469,6 +469,12 @@ pub struct IntegrationConnectionInsert {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct WritebackOperationWithOrderingStamp {
+    pub operation: WritebackOperationRecord,
+    pub ordering_stamp: OrderingStamp,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct UpstreamObjectRefRecord {
     pub id: String,
     pub family: IntegrationFamily,
@@ -1750,6 +1756,19 @@ impl Storage {
     ) -> Result<Vec<WritebackOperationRecord>, StorageError> {
         writeback_operations_repo::list_writeback_operations(self.pool(), status_filter, limit)
             .await
+    }
+
+    pub async fn list_writeback_operations_with_ordering_stamp(
+        &self,
+        status_filter: Option<WritebackStatus>,
+        limit: u32,
+    ) -> Result<Vec<WritebackOperationWithOrderingStamp>, StorageError> {
+        writeback_operations_repo::list_writeback_operations_with_ordering_stamp(
+            self.pool(),
+            status_filter,
+            limit,
+        )
+        .await
     }
 
     pub async fn update_writeback_operation(

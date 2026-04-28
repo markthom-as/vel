@@ -24,6 +24,7 @@ pub use db::{
     SuggestionFeedbackInsert, SuggestionFeedbackRecord, SuggestionFeedbackSummary,
     SuggestionInsertV2, SuggestionRecord, UncertaintyRecord, UncertaintyRecordInsert,
     UpstreamObjectRefRecord, WorkAssignmentInsert, WorkAssignmentRecord, WorkAssignmentUpdate,
+    WritebackOperationWithOrderingStamp,
 };
 pub use migration_artifacts::{
     replay_migration_artifact, validate_migration_artifact, MigrationArtifactRecord,

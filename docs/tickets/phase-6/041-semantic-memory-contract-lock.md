@@ -1,6 +1,6 @@
 ---
 title: Semantic Memory Contract Lock
-status: in-progress
+status: complete
 owner: staff-eng
 type: architecture
 priority: high

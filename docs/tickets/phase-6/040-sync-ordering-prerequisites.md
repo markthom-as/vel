@@ -1,6 +1,6 @@
 ---
 title: Sync Ordering Prerequisites
-status: in-progress
+status: complete
 owner: staff-eng
 type: architecture
 priority: high

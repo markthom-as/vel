@@ -3,7 +3,7 @@ use sqlx::{Row, SqlitePool};
 use vel_core::{OrderingStamp, WritebackOperationRecord, WritebackStatus, WritebackTargetRef};
 
 use crate::{
-    db::StorageError,
+    db::{StorageError, WritebackOperationWithOrderingStamp},
     mapping::{parse_json_value, timestamp_to_datetime},
 };
 
@@ -118,6 +118,33 @@ pub(crate) async fn list_writeback_operations(
     rows.iter().map(map_writeback_operation_row).collect()
 }
 
+pub(crate) async fn list_writeback_operations_with_ordering_stamp(
+    pool: &SqlitePool,
+    status_filter: Option<WritebackStatus>,
+    limit: u32,
+) -> Result<Vec<WritebackOperationWithOrderingStamp>, StorageError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT id, kind, risk, status, family, provider_key, project_id, connection_id, external_id,
+               requested_payload_json, result_payload_json, provenance_json, conflict_case_id,
+               requested_by_node_id, ordering_stamp_json, requested_at, applied_at, updated_at
+        FROM writeback_operations
+        WHERE (? IS NULL OR status = ?)
+        ORDER BY updated_at DESC, requested_at DESC, id ASC
+        LIMIT ?
+        "#,
+    )
+    .bind(status_filter.map(|value| value.to_string()))
+    .bind(status_filter.map(|value| value.to_string()))
+    .bind(limit as i64)
+    .fetch_all(pool)
+    .await?;
+
+    rows.iter()
+        .map(map_writeback_operation_with_ordering_stamp_row)
+        .collect()
+}
+
 pub(crate) async fn update_writeback_operation(
     pool: &SqlitePool,
     record: &WritebackOperationRecord,
@@ -165,6 +192,15 @@ fn optional_json_from_default(raw: String) -> Result<Option<JsonValue>, StorageE
         JsonValue::Object(ref object) if object.is_empty() => None,
         JsonValue::Null => None,
         other => Some(other),
+    })
+}
+
+fn map_writeback_operation_with_ordering_stamp_row(
+    row: &sqlx::sqlite::SqliteRow,
+) -> Result<WritebackOperationWithOrderingStamp, StorageError> {
+    Ok(WritebackOperationWithOrderingStamp {
+        operation: map_writeback_operation_row(row)?,
+        ordering_stamp: serde_json::from_str(&row.try_get::<String, _>("ordering_stamp_json")?)?,
     })
 }
 
@@ -282,6 +318,14 @@ mod tests {
             .unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].id, record.id);
+
+        let listed_with_ordering =
+            list_writeback_operations_with_ordering_stamp(&pool, Some(WritebackStatus::Queued), 10)
+                .await
+                .unwrap();
+        assert_eq!(listed_with_ordering.len(), 1);
+        assert_eq!(listed_with_ordering[0].operation.id, record.id);
+        assert_eq!(listed_with_ordering[0].ordering_stamp, ordering);
 
         let mut applied = listed[0].clone();
         applied.status = WritebackStatus::Applied;
