@@ -182,6 +182,8 @@ mod tests {
                 source_kind: vel_core::SemanticSourceKind::Note,
                 source_id: "projects/tax/accountant.md".to_string(),
                 snippet: "Need accountant follow up on quarterly estimate.".to_string(),
+                embedding_model: "local_token_overlap_v1".to_string(),
+                embedding_revision: "2026-03-18".to_string(),
                 lexical_score: 0.4,
                 semantic_score: 0.9,
                 combined_score: 0.775,
@@ -196,6 +198,11 @@ mod tests {
         assert_eq!(value["query_text"], "accountant follow up");
         assert_eq!(value["hit_count"], 2);
         assert_eq!(value["source_counts"][0]["source_kind"], "note");
+        assert_eq!(
+            value["hits"][0]["embedding_model"],
+            "local_token_overlap_v1"
+        );
+        assert_eq!(value["hits"][0]["embedding_revision"], "2026-03-18");
         assert_eq!(value["hits"][0]["combined_score"], 0.775_f32 as f64);
     }
 
@@ -221,6 +228,8 @@ mod tests {
                     source_kind: vel_core::SemanticSourceKind::Note,
                     source_id: "projects/tax/accountant.md".to_string(),
                     snippet: "Need accountant follow up on quarterly estimate.".to_string(),
+                    embedding_model: "local_token_overlap_v1".to_string(),
+                    embedding_revision: "2026-03-18".to_string(),
                     lexical_score: 0.4,
                     semantic_score: 0.9,
                     combined_score: 0.775,

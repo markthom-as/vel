@@ -107,6 +107,8 @@ pub struct SemanticHit {
     pub source_kind: SemanticSourceKind,
     pub source_id: String,
     pub snippet: String,
+    pub embedding_model: String,
+    pub embedding_revision: String,
     pub lexical_score: f32,
     pub semantic_score: f32,
     pub combined_score: f32,
@@ -125,6 +127,8 @@ pub struct RecallContextHit {
     pub source_kind: SemanticSourceKind,
     pub source_id: String,
     pub snippet: String,
+    pub embedding_model: String,
+    pub embedding_revision: String,
     pub lexical_score: f32,
     pub semantic_score: f32,
     pub combined_score: f32,
@@ -138,6 +142,8 @@ impl From<SemanticHit> for RecallContextHit {
             source_kind: value.source_kind,
             source_id: value.source_id,
             snippet: value.snippet,
+            embedding_model: value.embedding_model,
+            embedding_revision: value.embedding_revision,
             lexical_score: value.lexical_score,
             semantic_score: value.semantic_score,
             combined_score: value.combined_score,
@@ -204,6 +210,8 @@ mod tests {
                 source_kind: SemanticSourceKind::Note,
                 source_id: "projects/tax/accountant.md".to_string(),
                 snippet: "Need accountant follow up on quarterly estimate.".to_string(),
+                embedding_model: "local_token_overlap_v1".to_string(),
+                embedding_revision: "2026-03-18".to_string(),
                 lexical_score: 0.4,
                 semantic_score: 0.9,
                 combined_score: 0.775,
@@ -218,6 +226,11 @@ mod tests {
         assert_eq!(value["query_text"], "accountant follow up");
         assert_eq!(value["hit_count"], 1);
         assert_eq!(value["source_counts"][0]["source_kind"], "note");
+        assert_eq!(
+            value["hits"][0]["embedding_model"],
+            "local_token_overlap_v1"
+        );
+        assert_eq!(value["hits"][0]["embedding_revision"], "2026-03-18");
         assert_eq!(
             value["hits"][0]["provenance"]["note_path"],
             "projects/tax/accountant.md"

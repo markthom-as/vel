@@ -45,6 +45,8 @@ struct SemanticRow {
     source_kind: String,
     source_id: String,
     content_text: String,
+    embedding_model: String,
+    embedding_revision: String,
     provenance_json: String,
 }
 
@@ -492,6 +494,8 @@ pub(crate) async fn semantic_query(
                 source_kind: parse_source_kind(&row.source_kind)?,
                 source_id: row.source_id,
                 snippet: backend.snippet(&row.content_text, &query.query_text),
+                embedding_model: row.embedding_model,
+                embedding_revision: row.embedding_revision,
                 lexical_score,
                 semantic_score,
                 combined_score,
@@ -686,7 +690,14 @@ async fn load_semantic_rows(
 ) -> Result<Vec<SemanticRow>, StorageError> {
     let mut builder = QueryBuilder::<Sqlite>::new(
         r#"
-        SELECT smr.record_id, smr.source_kind, smr.source_id, smr.content_text, smr.provenance_json
+        SELECT
+            smr.record_id,
+            smr.source_kind,
+            smr.source_id,
+            smr.content_text,
+            smr.embedding_model,
+            smr.embedding_revision,
+            smr.provenance_json
         FROM semantic_memory_records smr
         WHERE record_id IN (
         "#,
@@ -706,6 +717,8 @@ async fn load_semantic_rows(
                 source_kind: row.try_get("source_kind")?,
                 source_id: row.try_get("source_id")?,
                 content_text: row.try_get("content_text")?,
+                embedding_model: row.try_get("embedding_model")?,
+                embedding_revision: row.try_get("embedding_revision")?,
                 provenance_json: row.try_get("provenance_json")?,
             })
         })

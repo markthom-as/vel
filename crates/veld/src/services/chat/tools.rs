@@ -1384,6 +1384,14 @@ mod tests {
         assert_eq!(value["recall"]["query_text"], "accountant follow up");
         assert_eq!(value["recall"]["hit_count"], 1);
         assert_eq!(value["recall"]["source_counts"][0]["source_kind"], "note");
+        assert_eq!(
+            value["recall"]["hits"][0]["embedding_model"],
+            "local_token_overlap_v1"
+        );
+        assert_eq!(
+            value["recall"]["hits"][0]["embedding_revision"],
+            "2026-03-18"
+        );
         assert!(
             value["recall"]["hits"][0]["combined_score"]
                 .as_f64()

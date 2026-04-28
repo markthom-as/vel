@@ -27,7 +27,9 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 
 ### Future Waves
 
-Future tickets may add broader sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and diagnostics after the first proof slices land.
+1. `044-semantic-recall-profile-diagnostics.md` - complete
+
+Future tickets may add broader sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and additional diagnostics after the first proof slices land.
 
 ## Release Gate
 

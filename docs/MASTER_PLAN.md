@@ -256,6 +256,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `043-ordering-conflict-operator-evidence.md`
 *   *Status*: shipped — conflict action items surface local/upstream ordering stamp evidence when the conflict payload includes it.
 
+### 6.5 Semantic Recall Profile Diagnostics **[BASELINE SHIPPED]**
+*   *Ticket*: `044-semantic-recall-profile-diagnostics.md`
+*   *Status*: shipped — semantic hits and recall-context packs now carry persisted embedding model and revision for each hit.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
