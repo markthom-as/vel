@@ -31,8 +31,9 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 2. `045-semantic-index-profile-health.md` - complete
 3. `046-semantic-index-profile-diagnostics-api.md` - complete
 4. `047-semantic-processing-job-health.md` - complete
+5. `048-message-artifact-semantic-source-contract.md` - ready / not started
 
-Future tickets may add broader sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and additional diagnostics after the first proof slices land.
+Future tickets may add broader sync reconciliation, storage migrations, the `048` message/artifact indexing implementation, hybrid retrieval, and additional diagnostics after the current proof slices land.
 
 ## Release Gate
 
