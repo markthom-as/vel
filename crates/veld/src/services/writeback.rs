@@ -19,6 +19,7 @@ use crate::{
 
 const NOTES_PROVIDER_KEY: &str = "notes";
 const REMINDERS_PROVIDER_KEY: &str = "reminders";
+const TODOIST_PROVIDER_KEY: &str = "todoist";
 pub(crate) const SAFE_MODE_MESSAGE: &str =
     "writeback is disabled by default (safe mode). Enable writeback in Settings before applying external mutations";
 
@@ -145,6 +146,78 @@ pub async fn list_open_conflicts(
         .list_open_conflict_cases(limit)
         .await
         .map_err(Into::into)
+}
+
+pub(crate) async fn open_todoist_ordering_conflicts(
+    storage: &Storage,
+    limit: u32,
+) -> Result<Vec<ConflictCaseRecord>, AppError> {
+    let queued = storage
+        .list_writeback_operations_with_ordering_stamp(Some(WritebackStatus::Queued), limit)
+        .await?;
+    let mut conflicts = Vec::new();
+
+    for candidate in queued {
+        let operation = candidate.operation;
+        if operation.target.family != IntegrationFamily::Tasks
+            || operation.target.provider_key != TODOIST_PROVIDER_KEY
+        {
+            continue;
+        }
+        let Some(external_id) = operation.target.external_id.as_deref() else {
+            continue;
+        };
+        let Some(upstream_ref) = storage
+            .get_upstream_object_ref_by_external_target(
+                IntegrationFamily::Tasks,
+                TODOIST_PROVIDER_KEY,
+                external_id,
+            )
+            .await?
+        else {
+            continue;
+        };
+        if upstream_ref.ordering_stamp <= candidate.ordering_stamp {
+            continue;
+        }
+
+        let now = OffsetDateTime::now_utc();
+        let conflict = open_conflict_case(
+            storage,
+            ConflictCaseRecord {
+                id: vel_core::ConflictCaseId::new(),
+                kind: ConflictCaseKind::UpstreamVsLocal,
+                status: ConflictCaseStatus::Open,
+                target: operation.target.clone(),
+                summary: format!(
+                    "todoist writeback {} blocked because upstream task {} has a newer ordering stamp",
+                    operation.id, external_id
+                ),
+                local_payload: json!({
+                    "writeback_id": operation.id,
+                    "requested_payload": operation.requested_payload,
+                    "ordering_stamp": candidate.ordering_stamp,
+                }),
+                upstream_payload: Some(json!({
+                    "upstream_ref_id": upstream_ref.id,
+                    "local_object_kind": upstream_ref.local_object_kind,
+                    "local_object_id": upstream_ref.local_object_id,
+                    "external_id": upstream_ref.external_id,
+                    "metadata": upstream_ref.metadata_json,
+                    "ordering_stamp": upstream_ref.ordering_stamp,
+                })),
+                resolution_payload: None,
+                opened_at: now,
+                resolved_at: None,
+                updated_at: now,
+            },
+            Some(&operation.id),
+        )
+        .await?;
+        conflicts.push(conflict);
+    }
+
+    Ok(conflicts)
 }
 
 async fn ensure_writeback_enabled(storage: &Storage, config: &AppConfig) -> Result<(), AppError> {
@@ -825,7 +898,7 @@ mod tests {
         ConflictCaseKind, ConflictCaseStatus, IntegrationFamily, NodeIdentity,
         WritebackOperationKind, WritebackRisk, WritebackTargetRef,
     };
-    use vel_storage::Storage;
+    use vel_storage::{Storage, UpstreamObjectRefRecord};
 
     fn sample_writeback(now: OffsetDateTime) -> (WritebackOperationRecord, OrderingStamp) {
         (
@@ -893,6 +966,81 @@ mod tests {
             .expect("writeback should exist");
         assert_eq!(stored.status, WritebackStatus::Conflicted);
         assert_eq!(stored.conflict_case_id.as_deref(), Some("conf_service_1"));
+    }
+
+    #[tokio::test]
+    async fn todoist_ordering_conflict_opens_when_upstream_stamp_wins() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let now = OffsetDateTime::now_utc();
+        let record = WritebackOperationRecord {
+            id: "wb_ordering_1".to_string().into(),
+            kind: WritebackOperationKind::TodoistUpdateTask,
+            risk: WritebackRisk::Safe,
+            status: WritebackStatus::Queued,
+            target: WritebackTargetRef {
+                family: IntegrationFamily::Tasks,
+                provider_key: TODOIST_PROVIDER_KEY.to_string(),
+                project_id: Some("proj_service".to_string().into()),
+                connection_id: Some("icn_service".to_string().into()),
+                external_id: Some("todo_1".to_string()),
+            },
+            requested_payload: serde_json::json!({"content": "local edit"}),
+            result_payload: None,
+            provenance: vec![],
+            conflict_case_id: None,
+            requested_by_node_id: "node-alpha".to_string(),
+            requested_at: now,
+            applied_at: None,
+            updated_at: now,
+        };
+        queue_writeback_operation(
+            &storage,
+            record.clone(),
+            OrderingStamp::new(100, 1, NodeIdentity::from("node-alpha")),
+        )
+        .await
+        .unwrap();
+        storage
+            .upsert_upstream_object_ref(&UpstreamObjectRefRecord {
+                id: "uor_todoist_cmt_1".to_string(),
+                family: IntegrationFamily::Tasks,
+                provider_key: TODOIST_PROVIDER_KEY.to_string(),
+                project_id: Some("proj_service".to_string().into()),
+                local_object_kind: "commitment".to_string(),
+                local_object_id: "cmt_1".to_string(),
+                external_id: "todo_1".to_string(),
+                external_parent_id: Some("todo_proj".to_string()),
+                ordering_stamp: OrderingStamp::new(101, 0, NodeIdentity::from("todoist-sync")),
+                last_seen_at: now + Duration::minutes(1),
+                metadata_json: serde_json::json!({"content": "upstream edit"}),
+            })
+            .await
+            .unwrap();
+
+        let conflicts = open_todoist_ordering_conflicts(&storage, 16).await.unwrap();
+
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].kind, ConflictCaseKind::UpstreamVsLocal);
+        assert_eq!(conflicts[0].target.external_id.as_deref(), Some("todo_1"));
+        assert_eq!(
+            conflicts[0].local_payload["ordering_stamp"]["physical_ts"],
+            100
+        );
+        assert_eq!(
+            conflicts[0].upstream_payload.as_ref().unwrap()["ordering_stamp"]["physical_ts"],
+            101
+        );
+        let stored = storage
+            .get_writeback_operation(record.id.as_ref())
+            .await
+            .unwrap()
+            .expect("writeback should still exist");
+        assert_eq!(stored.status, WritebackStatus::Conflicted);
+        assert_eq!(
+            stored.conflict_case_id.as_deref(),
+            Some(conflicts[0].id.as_ref())
+        );
     }
 
     #[tokio::test]

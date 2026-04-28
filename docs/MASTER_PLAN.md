@@ -236,7 +236,7 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 ---
 
 ## Phase 6: Local Memory, Sync, And Recall Expansion
-**Current Status: [IN PROGRESS / WAVE 2 PROOF SLICES]**
+**Current Status: [IN PROGRESS / NEXT WAVE SELECTION]**
 
 Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 work: deterministic sync ordering, conflict visibility, and richer memory/recall. It must not introduce mandatory cloud dependencies or skip contract locks before schema/runtime changes.
 
@@ -248,9 +248,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `041-semantic-memory-contract-lock.md`
 *   *Status*: shipped — the local sparse-token semantic profile, source-object set, rebuild behavior, and retrieval diagnostics contract are locked for the current baseline.
 
-### 6.3 Todoist Ordering Conflict Proof **[IN PROGRESS]**
+### 6.3 Todoist Ordering Conflict Proof **[BASELINE SHIPPED]**
 *   *Ticket*: `042-todoist-ordering-conflict-proof.md`
-*   *Status*: in progress — expose queued writeback ordering stamps and prove deterministic comparison against upstream Todoist task observations before broad reconciliation work.
+*   *Status*: shipped — queued Todoist writeback ordering stamps are compared against latest upstream task observations, and upstream-wins cases open `UpstreamVsLocal` conflicts without network access or schema changes.
 
 ---
 

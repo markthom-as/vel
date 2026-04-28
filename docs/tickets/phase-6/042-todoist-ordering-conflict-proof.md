@@ -1,6 +1,6 @@
 ---
 title: Todoist Ordering Conflict Proof
-status: in-progress
+status: complete
 owner: staff-eng
 type: implementation
 priority: high
@@ -41,21 +41,25 @@ The goal is a replayable local proof for one sync flow, not broad multi-provider
 
 # Current Slice
 
-The first implementation slice is storage-only:
+The implementation landed in two narrow slices:
 
 - expose queued writebacks with ordering stamps.
 - verify inserted `ordering_stamp_json` round-trips unchanged.
-- leave service-level conflict comparison for the next commit.
+- expose latest upstream refs by same family/provider/external target.
+- compare queued Todoist writeback stamps against upstream observation stamps in `veld`.
+- open an `UpstreamVsLocal` conflict and mark the writeback `Conflicted` when upstream ordering wins.
 
 # Acceptance Criteria
 
-1. A queued Todoist writeback can be listed with its persisted `OrderingStamp`.
-2. Existing writeback list/get APIs remain unchanged for callers that do not need ordering metadata.
-3. Follow-on `veld` service work can consume ordering stamps without changing storage schema.
-4. Verification is local-first and does not require Todoist network access.
+1. A queued Todoist writeback can be listed with its persisted `OrderingStamp`. **Status: complete.**
+2. Existing writeback list/get APIs remain unchanged for callers that do not need ordering metadata. **Status: complete.**
+3. Follow-on `veld` service work can consume ordering stamps without changing storage schema. **Status: complete.**
+4. Verification is local-first and does not require Todoist network access. **Status: complete.**
 
 # Verification
 
 - `cargo test -p vel-storage writeback_operations`
+- `cargo test -p vel-storage upstream_refs_repo`
+- `cargo test -p veld todoist_ordering_conflict`
 - `cargo test -p vel-core ordering`
-- `git diff --check -- crates/vel-storage/src/repositories/writeback_operations_repo.rs crates/vel-storage/src/db.rs docs/tickets/phase-6/042-todoist-ordering-conflict-proof.md`
+- `git diff --check -- crates/vel-storage/src/repositories/writeback_operations_repo.rs crates/vel-storage/src/repositories/upstream_refs_repo.rs crates/vel-storage/src/db.rs crates/veld/src/services/writeback.rs docs/tickets/phase-6/042-todoist-ordering-conflict-proof.md`

@@ -1822,6 +1822,21 @@ impl Storage {
             .await
     }
 
+    pub async fn get_upstream_object_ref_by_external_target(
+        &self,
+        family: IntegrationFamily,
+        provider_key: &str,
+        external_id: &str,
+    ) -> Result<Option<UpstreamObjectRefRecord>, StorageError> {
+        upstream_refs_repo::get_upstream_object_ref_by_external_target(
+            self.pool(),
+            family,
+            provider_key,
+            external_id,
+        )
+        .await
+    }
+
     // --- Threads (thread graph) ---
 
     pub async fn insert_thread(

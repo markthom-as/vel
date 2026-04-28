@@ -71,6 +71,31 @@ pub(crate) async fn get_upstream_object_ref(
     row.as_ref().map(map_upstream_ref_row).transpose()
 }
 
+pub(crate) async fn get_upstream_object_ref_by_external_target(
+    pool: &SqlitePool,
+    family: vel_core::IntegrationFamily,
+    provider_key: &str,
+    external_id: &str,
+) -> Result<Option<UpstreamObjectRefRecord>, StorageError> {
+    let row = sqlx::query(
+        r#"
+        SELECT id, family, provider_key, project_id, local_object_kind, local_object_id,
+               external_id, external_parent_id, ordering_stamp_json, last_seen_at, metadata_json
+        FROM upstream_object_refs
+        WHERE family = ? AND provider_key = ? AND external_id = ?
+        ORDER BY last_seen_at DESC, id ASC
+        LIMIT 1
+        "#,
+    )
+    .bind(family.to_string())
+    .bind(provider_key)
+    .bind(external_id)
+    .fetch_optional(pool)
+    .await?;
+
+    row.as_ref().map(map_upstream_ref_row).transpose()
+}
+
 fn map_upstream_ref_row(
     row: &sqlx::sqlite::SqliteRow,
 ) -> Result<UpstreamObjectRefRecord, StorageError> {
@@ -138,5 +163,16 @@ mod tests {
             .expect("upstream ref should exist");
         assert_eq!(stored.external_id, "todo_1");
         assert_eq!(stored.provider_key, "todoist");
+
+        let by_external = get_upstream_object_ref_by_external_target(
+            &pool,
+            IntegrationFamily::Tasks,
+            "todoist",
+            "todo_1",
+        )
+        .await
+        .unwrap()
+        .expect("upstream ref should be queryable by external target");
+        assert_eq!(by_external.local_object_id, "cmt_1");
     }
 }
