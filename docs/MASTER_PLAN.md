@@ -304,6 +304,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `055-recall-focus-message-artifact-provenance.md`
 *   *Status*: shipped — assistant focus lines now prefer durable message and artifact provenance IDs for recalled message/artifact hits before falling back to generic source IDs.
 
+### 6.17 Semantic Contract Fixture Alignment **[BASELINE SHIPPED]**
+*   *Ticket*: `056-semantic-contract-fixture-alignment.md`
+*   *Status*: shipped — Phase 6 semantic contract docs and checked-in fixtures now reflect the shipped capture, message, and artifact semantic-record shapes.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

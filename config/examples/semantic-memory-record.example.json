@@ -4,7 +4,7 @@
   "source_id": "cap_example_01",
   "chunk_id": "chunk_0001",
   "content_text": "Need to follow up on the budget review before tomorrow morning.",
-  "embedding_model": "local-mini-embed",
+  "embedding_model": "local_token_overlap_v1",
   "embedding_revision": "2026-03-18",
   "token_count": 12,
   "metadata_json": {

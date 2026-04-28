@@ -185,15 +185,40 @@ mod tests {
     }
 
     #[test]
-    fn semantic_memory_record_example_parses() {
-        let raw = repo_file("config/examples/semantic-memory-record.example.json");
-        let record: SemanticMemoryRecord =
-            serde_json::from_str(&raw).expect("semantic record should parse");
-        assert_eq!(record.source_kind, SemanticSourceKind::Capture);
-        assert_eq!(
-            record.provenance.capture_id.as_deref(),
-            Some("cap_example_01")
-        );
+    fn semantic_memory_record_examples_parse() {
+        let examples = [
+            (
+                "config/examples/semantic-memory-record.example.json",
+                SemanticSourceKind::Capture,
+                Some("cap_example_01"),
+                None,
+                None,
+            ),
+            (
+                "config/examples/semantic-memory-message-record.example.json",
+                SemanticSourceKind::Message,
+                None,
+                Some("msg_example_01"),
+                None,
+            ),
+            (
+                "config/examples/semantic-memory-artifact-record.example.json",
+                SemanticSourceKind::Artifact,
+                None,
+                None,
+                Some("art_example_01"),
+            ),
+        ];
+
+        for (path, source_kind, capture_id, message_id, artifact_id) in examples {
+            let raw = repo_file(path);
+            let record: SemanticMemoryRecord =
+                serde_json::from_str(&raw).expect("semantic record should parse");
+            assert_eq!(record.source_kind, source_kind);
+            assert_eq!(record.provenance.capture_id.as_deref(), capture_id);
+            assert_eq!(record.provenance.message_id.as_deref(), message_id);
+            assert_eq!(record.provenance.artifact_id.as_deref(), artifact_id);
+        }
     }
 
     #[test]

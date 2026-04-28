@@ -36,16 +36,18 @@ The current backend is `local_token_overlap_v1` with revision `2026-03-18`. It i
 
 ## Source-Object Set
 
-The first Phase 6 source-object set is:
+The Phase 6 source-object set is:
 
 - `Capture`
+- `Artifact`
 - `Project`
 - `Note`
 - `TranscriptNote`
 - `Thread`
+- `Message`
 - `Person`
 
-`Artifact` and `Message` remain defined `SemanticSourceKind` variants but are not in the first Phase 6 indexing set until a follow-on ticket names exact storage ownership and provenance fields.
+`Artifact` and `Message` were intentionally excluded from the first contract lock until a follow-on ticket named exact storage ownership and provenance fields. That follow-on is complete in `048-message-artifact-semantic-source-contract.md`, with recall inclusion and focus-line provenance closed by tickets `054` and `055`.
 
 ## Embedding Profile
 
@@ -97,7 +99,7 @@ The current `SemanticHit` includes scores and provenance. Follow-on diagnostics 
 
 # Technical Requirements
 
-- Preserve the first Phase 6 source-object set as captures, projects, notes, transcript notes, threads, and people.
+- Preserve the Phase 6 source-object set as captures, artifacts, projects, notes, transcript notes, threads, messages, and people.
 - Preserve the current local sparse-token profile as the local-first fallback.
 - Define any future vector backend with explicit backend family and vector dimension before migration.
 - Keep rebuild/refresh behavior idempotent and keyed by source object plus embedding revision.
@@ -113,9 +115,9 @@ The current `SemanticHit` includes scores and provenance. Follow-on diagnostics 
 
 # Implementation Steps
 
-1. Audit existing search, artifact, capture, and thread identifiers and choose the first source-object set. **Status: complete for the current baseline.**
+1. Audit existing search, artifact, capture, and thread identifiers and choose the source-object set. **Status: complete for the current baseline; message and artifact follow-on is complete.**
 2. Draft or update contract docs for semantic records, embedding profiles, rebuild jobs, and retrieval diagnostics. **Status: complete for the current baseline.**
-3. Add fixture examples for one indexable object and one hybrid retrieval result. **Status: already covered by existing checked-in examples for semantic records and queries.**
+3. Add fixture examples for one indexable object and one hybrid retrieval result. **Status: complete; checked-in examples now include capture, message, and artifact semantic records plus a semantic query.**
 4. Identify the first storage migration and service entrypoint that a follow-on implementation ticket would own. **Status: no migration is required for the current sparse fallback; future vector backends need a separate migration ticket.**
 5. Update historical ticket `009` only if needed to point to this Phase 6 contract lock as the active prerequisite.
 

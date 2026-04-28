@@ -1,0 +1,20 @@
+{
+  "record_id": "sem_msg_example_01",
+  "source_kind": "message",
+  "source_id": "msg_example_01",
+  "chunk_id": "msg_example_01",
+  "content_text": "Release notes follow-up from the planning thread.",
+  "embedding_model": "local_token_overlap_v1",
+  "embedding_revision": "2026-03-18",
+  "token_count": 7,
+  "metadata_json": {
+    "conversation_id": "conv_example_01",
+    "role": "user",
+    "kind": "text",
+    "status": "sent",
+    "importance": "normal"
+  },
+  "provenance": {
+    "message_id": "msg_example_01"
+  }
+}

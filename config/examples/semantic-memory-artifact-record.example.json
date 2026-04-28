@@ -1,0 +1,22 @@
+{
+  "record_id": "sem_artifact_example_01",
+  "source_kind": "artifact",
+  "source_id": "art_example_01",
+  "chunk_id": "art_example_01",
+  "content_text": "release notes markdown text document synced local artifact",
+  "embedding_model": "local_token_overlap_v1",
+  "embedding_revision": "2026-03-18",
+  "token_count": 8,
+  "metadata_json": {
+    "artifact_type": "document",
+    "mime_type": "text/markdown",
+    "storage_kind": "local_file",
+    "privacy_class": "private",
+    "sync_class": "local_only",
+    "has_content_hash": true,
+    "size_bytes": 2048
+  },
+  "provenance": {
+    "artifact_id": "art_example_01"
+  }
+}

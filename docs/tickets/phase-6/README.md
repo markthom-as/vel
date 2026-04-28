@@ -39,6 +39,7 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 10. `053-system-diagnostics-surface.md` - complete
 11. `054-recall-context-message-artifact-filter.md` - complete
 12. `055-recall-focus-message-artifact-provenance.md` - complete
+13. `056-semantic-contract-fixture-alignment.md` - complete
 
 Future tickets may add broader sync reconciliation, storage migrations, hybrid retrieval, and additional diagnostics after the current proof slices land.
 
