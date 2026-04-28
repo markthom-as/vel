@@ -87,6 +87,30 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 - [036-explainability-history-commands.md](phase-5/036-explainability-history-commands.md) `[complete]` `vel explain`, `vel runs`, and `vel artifacts` trust surfaces
 - [037-security-observability-hardening.md](phase-5/037-security-observability-hardening.md) `[complete]` v0.1 hardening for redaction, write scope, and observability
 - [038-standup-overdue-workflow-slice.md](phase-5/038-standup-overdue-workflow-slice.md) `[baseline shipped]` Morning standup overdue-task action workflow (`menu -> confirm -> apply -> undo`)
+- [039-webui-ios-ipados-watch-plan.md](phase-5/039-webui-ios-ipados-watch-plan.md) `[baseline shipped]` Responsive iOS/iPadOS web surface and reduced watch edge-client scope
+
+## Phase 6: Local Memory, Sync, And Recall Expansion
+
+Ticket pack: [phase-6/README.md](phase-6/README.md)
+
+- [040-sync-ordering-prerequisites.md](phase-6/040-sync-ordering-prerequisites.md) `[planned]` Node identity, ordering primitive, and conflict-proof prerequisites before sync reconciliation widens
+- [041-semantic-memory-contract-lock.md](phase-6/041-semantic-memory-contract-lock.md) `[planned]` Semantic-memory contracts for embeddings, source objects, rebuilds, ranking, and diagnostics before migrations
+
+## Phase 7: Hybrid Duplex Voice Runtime
+
+Ticket pack: [phase-7/README.md](phase-7/README.md)
+
+- [045-duplex-architecture-reconfirmation.md](phase-7/045-duplex-architecture-reconfirmation.md) `[planned]` Reconfirm hybrid Apple/Rust ownership, proof surfaces, and validation gates before implementation resumes
+- [046-rust-speech-engine-spine.md](phase-7/046-rust-speech-engine-spine.md) `[planned]` Portable Rust speech-engine seam for buffers, VAD, turn state, cancellation, and orchestration
+- [047-proving-adapter-duplex-loop.md](phase-7/047-proving-adapter-duplex-loop.md) `[planned]` Harness or desktop-adapter duplex proof before iOS-specific closeout claims
+
+## Phase 8: Supervised External Runtime And SDK Closure
+
+Ticket pack: [phase-8/README.md](phase-8/README.md)
+
+- [050-connect-activation-contract.md](phase-8/050-connect-activation-contract.md) `[planned]` Authenticated connect lifecycle contract and fixtures before route activation
+- [051-wasm-host-abi-contract.md](phase-8/051-wasm-host-abi-contract.md) `[delayed]` Component Model host ABI and deny-by-default sandbox contract, retained but lower priority than duplex voice
+- [052-external-sdk-protocol-fixtures.md](phase-8/052-external-sdk-protocol-fixtures.md) `[planned]` Versioned external SDK protocol fixtures and acceptance gates before SDK/transport expansion
 
 ## Queue Maintenance Rules
 

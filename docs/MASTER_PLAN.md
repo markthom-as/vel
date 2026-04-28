@@ -228,3 +228,62 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 
 ### 5.5 Morning Standup Overdue-Task Workflow **[BASELINE SHIPPED]**
 *   *Ticket*: `038-standup-overdue-workflow-slice.md`
+
+### 5.6 Responsive Platform Surface Baseline **[BASELINE SHIPPED]**
+*   *Ticket*: `039-webui-ios-ipados-watch-plan.md`
+*   *Status*: baseline shipped — iOS/iPadOS responsive web work, reduced watch edge-client scope, and related checklist evidence are recorded in the Phase 5 ticket pack. Further platform expansion remains future scheduled work, not implicit active scope.
+
+---
+
+## Phase 6: Local Memory, Sync, And Recall Expansion
+**Current Status: [PLANNED / TICKET SHAPING]**
+
+Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 work: deterministic sync ordering, conflict visibility, and richer memory/recall. It must not introduce mandatory cloud dependencies or skip contract locks before schema/runtime changes.
+
+### 6.1 Sync Ordering And Conflict Prerequisites **[PLANNED]**
+*   *Ticket*: `040-sync-ordering-prerequisites.md`
+*   *Status*: planned — define the `NodeIdentity`/ordering primitive prerequisite and deterministic conflict proof boundary before widening sync reconciliation.
+
+### 6.2 Semantic Memory Contract Lock **[PLANNED]**
+*   *Ticket*: `041-semantic-memory-contract-lock.md`
+*   *Status*: planned — lock embedding profile, source-object, rebuild, ranking, and diagnostics contracts before storage migrations or retrieval services widen.
+
+---
+
+## Phase 7: Hybrid Duplex Voice Runtime
+**Current Status: [PLANNED / TICKET SHAPING]**
+
+Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work. It owns the local-first voice/call runtime path while preserving the hybrid ownership split: native Apple shells own audio session policy and permissions, while the portable Rust core owns speech-engine state, buffering, turn orchestration, cancellation, and conversation policy. The archived `v0.5.7` packet and `docs/future/hybrid-duplex-voice-runtime-spec.md` are source material, not proof of shipped behavior.
+
+### 7.1 Duplex Architecture Reconfirmation **[PLANNED]**
+*   *Ticket*: `045-duplex-architecture-reconfirmation.md`
+*   *Status*: planned — reconfirm ownership boundaries, proof surfaces, and validation gates against the current Apple/Rust architecture before implementation resumes.
+
+### 7.2 Rust Speech Engine Spine **[PLANNED]**
+*   *Ticket*: `046-rust-speech-engine-spine.md`
+*   *Status*: planned — define and implement the portable Rust speech-engine seam before iOS-specific bridge claims.
+
+### 7.3 Proving Adapter And Duplex Loop **[PLANNED]**
+*   *Ticket*: `047-proving-adapter-duplex-loop.md`
+*   *Status*: planned — prove turn state, interruption, cancellation, and recovery through a harness or desktop adapter before real-device closeout.
+
+---
+
+## Phase 8: Supervised External Runtime And SDK Closure
+**Current Status: [PLANNED / TICKET SHAPING]**
+
+Phase 8 owns the delegated-runtime follow-through from re-scoped connect and SDK work. It must remain supervised, capability-mediated, traceable, and local-first by default. Hosted/cloud control-plane work remains future-only unless a separate local-first boundary decision schedules it. Direct WASM sandbox runtime work is deliberately delayed behind the duplex voice line and should not be treated as the next implementation priority.
+
+Longer-term direction: Vel should be able to integrate with Idvisor as its supervised agent surface, likely through an embedded Zellij workspace presented in a browser surface. Idvisor remains a standalone system of record for that agent workspace; Vel may integrate with selected Idvisor crates, protocols, or surfaces when contracts are explicit, but Idvisor must not depend on Vel.
+
+### 8.1 Connect Activation Contract **[PLANNED]**
+*   *Ticket*: `050-connect-activation-contract.md`
+*   *Status*: planned — replace stale broad connect promises with an authenticated, deny-by-default launch/heartbeat/termination contract and fixture set before route activation.
+
+### 8.2 WASM Host ABI Contract **[DELAYED]**
+*   *Ticket*: `051-wasm-host-abi-contract.md`
+*   *Status*: delayed — preserve as a future contract-shaping ticket, but do not prioritize over Phase 7 duplex voice.
+
+### 8.3 External SDK Protocol Fixtures **[PLANNED]**
+*   *Ticket*: `052-external-sdk-protocol-fixtures.md`
+*   *Status*: planned — define versioned protocol fixtures and SDK acceptance gates before expanding `vel-agent-sdk` or exposing external transport.

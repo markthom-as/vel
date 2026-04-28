@@ -1,5 +1,7 @@
 # Ticket 039A: Per-file implementation checklist (iOS/iPadOS/watch surface)
 
+Status: historical verification evidence for the baseline-shipped Ticket 039 platform-surface work.
+
 ## Scope mapping
 - Wave 1 (required): iOS-first web responsive foundation
 - Wave 2 (conditional): iPad split + desktop polish
@@ -217,5 +219,5 @@
 7. Wave 3 Apple watch and API bridge files
 
 ## Sprint board format
-For implementation planning with estimates and ownership, use:
-- [phase-5/039-sprint-board-ios-ipados-watch.md](/home/jove/code/vel/docs/tickets/phase-5/039-webui-ios-ipados-watch-sprint-plan.md)
+For the historical implementation plan with estimates and ownership, see:
+- [039-webui-ios-ipados-watch-sprint-plan.md](/home/jove/code/vel/docs/tickets/phase-5/039-webui-ios-ipados-watch-sprint-plan.md)

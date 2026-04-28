@@ -218,6 +218,7 @@ The existing ticket files in `docs/tickets/phase-{2,3,4}/` are historical implem
 | `Now` top-area content must be containerless micro-rows while tasks remain the only dominant container | Restores the execution-first operating-surface feel and removes dashboard drift from the primary daily-use entry point | Accepted |
 | Inbox and `Now` must share the same actionable objects, with Inbox as the superset queue | Treats empty-inbox-with-actionable-now as a product/data bug rather than a cosmetic UI inconsistency | Accepted |
 | Documentation should be top-level navigation, not buried inside Settings | Keeps Settings focused on profile, device/sync, state, and backups while reducing shell noise and route confusion | Accepted |
+| Vel should eventually integrate with Idvisor as its supervised agent surface, likely via embedded Zellij in a browser | Keeps Vel focused on cognition/runtime truth while letting Idvisor own the agent workspace substrate; integration must preserve Idvisor as standalone and avoid making Idvisor depend on Vel | Accepted |
 
 ## Evolution
 

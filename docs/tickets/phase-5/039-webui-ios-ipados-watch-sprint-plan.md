@@ -1,5 +1,7 @@
 # Ticket 039B: Sprint Board — iOS/iPadOS/watch surface work
 
+Status: historical execution plan for the baseline-shipped Ticket 039 platform-surface work. Do not treat this board as newly active scope without a fresh roadmap slice.
+
 ## Sprint 1 — Wave 1 foundation (mandatory)
 
 |Item|Task|Files|Estimate (SP)|Definition of Done|

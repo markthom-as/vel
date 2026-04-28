@@ -4,7 +4,8 @@
 - TBD
 
 ## Status
-- Proposed; `VEL-UI-601` through `VEL-UI-610` verified; web chrome token reconciliation, nudge presentation fallback mapping, MessageComposer mobile surface context, mobile thread append routing, ConversationList overflow and split-compact actions, iPad split thread rail actions, Wave 3 watch reduced-surface docs, existing watch entry routes, VelAPI watch action contract tests, and shared watch append/nudge service mappings verified in the current tree.
+- Baseline shipped; `VEL-UI-601` through `VEL-UI-610` verified. Web chrome token reconciliation, nudge presentation fallback mapping, MessageComposer mobile surface context, mobile thread append routing, ConversationList overflow and split-compact actions, iPad split thread rail actions, Wave 3 watch reduced-surface docs, existing watch entry routes, VelAPI watch action contract tests, and shared watch append/nudge service mappings are verified in the current tree.
+- This ticket is now a historical Phase 5 platform-surface baseline record. Further iOS/iPadOS/watch expansion requires a new scheduled ticket or milestone slice.
 - File-level checklist: [039-webui-ios-ipados-watch-checklist.md](039-webui-ios-ipados-watch-checklist.md)
 
 ## Context

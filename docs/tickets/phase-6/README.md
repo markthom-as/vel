@@ -1,0 +1,31 @@
+# Phase 6 Ticket Pack: Local Memory, Sync, And Recall Expansion
+
+This directory owns the local-first Phase 6 follow-through for re-scoped sync ordering and semantic-memory work.
+
+## Scope
+
+Phase 6 is allowed to shape and implement:
+
+1. deterministic node identity and ordering primitives
+2. bounded conflict policy and replay proof
+3. semantic-memory contracts, indexing, and retrieval over local durable inputs
+4. operator-readable diagnostics for sync and recall outcomes
+
+Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane assumptions, delegated-runtime launch behavior, or duplex voice implementation.
+
+## Execution Order
+
+### Wave 1: Contract And Primitive Lock
+
+1. `040-sync-ordering-prerequisites.md`
+2. `041-semantic-memory-contract-lock.md`
+
+### Future Waves
+
+Future tickets may add sync reconciliation, storage migrations, semantic indexing, hybrid retrieval, and diagnostics after Wave 1 acceptance criteria are satisfied.
+
+## Release Gate
+
+1. Ordering and semantic-memory contracts are explicit enough that implementation agents do not invent tie-breakers, embedding provenance, ranking rules, or source-object semantics.
+2. Verification commands are listed on each ticket and remain local-first.
+3. Any schema-bearing follow-on ticket includes owner docs, templates/examples where applicable, machine-readable schema/manifest changes where applicable, and parse/build verification.

@@ -32,6 +32,12 @@ This directory defines the v0.1 harness ticket pack for single-operator local-fi
 
 1. `038-standup-overdue-workflow-slice.md` `[baseline shipped]`
 
+### Wave 6: Platform Surface Baseline
+
+1. `039-webui-ios-ipados-watch-plan.md` `[baseline shipped]`
+2. `039-webui-ios-ipados-watch-checklist.md` `[historical verification evidence]`
+3. `039-webui-ios-ipados-watch-sprint-plan.md` `[historical execution plan]`
+
 ## Release Gate (v0.1)
 
 1. All ticket acceptance criteria pass.
