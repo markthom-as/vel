@@ -122,6 +122,60 @@ async fn upsert_message_record_in_tx(
     Ok(true)
 }
 
+async fn upsert_artifact_record_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    artifact_id: &str,
+    artifact_type: &str,
+    title: Option<String>,
+    mime_type: Option<String>,
+    storage_kind: &str,
+    privacy_class: &str,
+    sync_class: &str,
+    content_hash: Option<String>,
+    size_bytes: Option<i64>,
+    metadata_json: &str,
+    occurred_at: i64,
+) -> Result<bool, StorageError> {
+    let metadata = serde_json::from_str::<Value>(metadata_json)?;
+    let Some(content_text) = artifact_index_text(
+        artifact_type,
+        title.as_deref(),
+        mime_type.as_deref(),
+        storage_kind,
+        &metadata,
+    ) else {
+        return Ok(false);
+    };
+
+    upsert_record_in_tx(
+        tx,
+        SemanticRecordUpsert {
+            record_id: stable_record_id("artifact", artifact_id),
+            source_kind: SemanticSourceKind::Artifact,
+            source_id: artifact_id.to_string(),
+            chunk_id: artifact_id.to_string(),
+            content_text,
+            metadata_json: json!({
+                "artifact_type": artifact_type,
+                "mime_type": mime_type,
+                "storage_kind": storage_kind,
+                "privacy_class": privacy_class,
+                "sync_class": sync_class,
+                "has_content_hash": content_hash.is_some(),
+                "size_bytes": size_bytes,
+            }),
+            provenance: serde_json::to_value(SemanticProvenance {
+                artifact_id: Some(artifact_id.to_string()),
+                ..Default::default()
+            })?,
+            occurred_at,
+        },
+    )
+    .await?;
+
+    Ok(true)
+}
+
 pub(crate) async fn upsert_project_record_in_tx(
     tx: &mut Transaction<'_, Sqlite>,
     project: &ProjectRecord,
@@ -317,7 +371,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         WHERE record_id IN (
             SELECT record_id
             FROM semantic_memory_records
-            WHERE source_kind IN ('project', 'note', 'transcript_note', 'thread', 'message', 'person')
+            WHERE source_kind IN ('artifact', 'project', 'note', 'transcript_note', 'thread', 'message', 'person')
         )
         "#,
     )
@@ -326,7 +380,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     sqlx::query(
         r#"
         DELETE FROM semantic_memory_records
-        WHERE source_kind IN ('capture', 'project', 'note', 'transcript_note', 'thread', 'message', 'person')
+        WHERE source_kind IN ('capture', 'artifact', 'project', 'note', 'transcript_note', 'thread', 'message', 'person')
         "#,
     )
     .execute(&mut *tx)
@@ -512,6 +566,48 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         }
     }
 
+    let artifacts = sqlx::query(
+        r#"
+        SELECT
+            artifact_id,
+            artifact_type,
+            title,
+            mime_type,
+            storage_kind,
+            privacy_class,
+            sync_class,
+            content_hash,
+            size_bytes,
+            metadata_json,
+            updated_at
+        FROM artifacts
+        ORDER BY updated_at ASC, created_at ASC
+        "#,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let mut artifacts_len = 0usize;
+    for row in artifacts {
+        if upsert_artifact_record_in_tx(
+            &mut tx,
+            &row.try_get::<String, _>("artifact_id")?,
+            &row.try_get::<String, _>("artifact_type")?,
+            row.try_get("title")?,
+            row.try_get("mime_type")?,
+            &row.try_get::<String, _>("storage_kind")?,
+            &row.try_get::<String, _>("privacy_class")?,
+            &row.try_get::<String, _>("sync_class")?,
+            row.try_get("content_hash")?,
+            row.try_get("size_bytes")?,
+            &row.try_get::<String, _>("metadata_json")?,
+            row.try_get("updated_at")?,
+        )
+        .await?
+        {
+            artifacts_len += 1;
+        }
+    }
+
     for person in &people {
         upsert_person_record_in_tx(&mut tx, person).await?;
     }
@@ -523,6 +619,7 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
         + transcripts_len
         + threads_len
         + messages_len
+        + artifacts_len
         + people_len) as u64)
 }
 
@@ -1004,6 +1101,47 @@ fn push_nonempty_text(parts: &mut Vec<String>, value: &str) {
     }
 }
 
+fn artifact_index_text(
+    artifact_type: &str,
+    title: Option<&str>,
+    mime_type: Option<&str>,
+    storage_kind: &str,
+    metadata: &Value,
+) -> Option<String> {
+    let mut parts = Vec::new();
+    push_nonempty_text(&mut parts, artifact_type);
+    if let Some(title) = title {
+        push_nonempty_text(&mut parts, title);
+    }
+    if let Some(mime_type) = mime_type {
+        push_nonempty_text(&mut parts, mime_type);
+    }
+    push_nonempty_text(&mut parts, storage_kind);
+    parts.extend(artifact_metadata_text(metadata));
+
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+fn artifact_metadata_text(metadata: &Value) -> Vec<String> {
+    const ALLOWED_TEXT_FIELDS: &[&str] = &["title", "label", "description", "summary", "text"];
+    let Some(object) = metadata.as_object() else {
+        return Vec::new();
+    };
+
+    ALLOWED_TEXT_FIELDS
+        .iter()
+        .filter_map(|field| object.get(*field).and_then(Value::as_str))
+        .filter_map(|value| {
+            let trimmed = value.trim();
+            if trimmed.is_empty() || trimmed.len() > 1_000 {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        })
+        .collect()
+}
+
 fn stopwords() -> HashSet<&'static str> {
     [
         "about", "after", "again", "also", "been", "from", "have", "into", "just", "memo", "more",
@@ -1340,15 +1478,16 @@ fn root_label(path: &str) -> String {
 mod tests {
     use super::*;
     use crate::db::{
-        AssistantTranscriptInsert, CaptureInsert, ConversationInsert, MessageInsert, Storage,
+        ArtifactInsert, AssistantTranscriptInsert, CaptureInsert, ConversationInsert,
+        MessageInsert, Storage,
     };
     use std::collections::BTreeMap;
     use time::OffsetDateTime;
     use vel_core::{
-        HybridRetrievalPolicy, IntegrationConnectionId, IntegrationFamily, IntegrationSourceRef,
-        PersonAlias, PersonId, PersonRecord, PrivacyClass, ProjectFamily, ProjectId,
-        ProjectProvisionRequest, ProjectRecord, ProjectRootRef, ProjectStatus, RetrievalStrategy,
-        SemanticQueryFilters,
+        ArtifactStorageKind, HybridRetrievalPolicy, IntegrationConnectionId, IntegrationFamily,
+        IntegrationSourceRef, PersonAlias, PersonId, PersonRecord, PrivacyClass, ProjectFamily,
+        ProjectId, ProjectProvisionRequest, ProjectRecord, ProjectRootRef, ProjectStatus,
+        RetrievalStrategy, SemanticQueryFilters, SyncClass,
     };
 
     #[tokio::test]
@@ -1510,6 +1649,34 @@ mod tests {
             message_content_text("text", r#"{"items":["do not index arrays"]}"#).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn semantic_artifact_metadata_text_uses_allowlist() {
+        let metadata = json!({
+            "title": "Renewal packet",
+            "description": "Vendor renewal PDF",
+            "secret": "do not index",
+            "path": "/Users/jove/private/vendor-renewal.pdf",
+            "nested": { "text": "do not index nested values" }
+        });
+
+        let text = artifact_index_text(
+            "document",
+            Some("Quarterly renewal"),
+            Some("application/pdf"),
+            "external",
+            &metadata,
+        )
+        .expect("artifact text");
+
+        assert!(text.contains("document"));
+        assert!(text.contains("Quarterly renewal"));
+        assert!(text.contains("application/pdf"));
+        assert!(text.contains("Renewal packet"));
+        assert!(text.contains("Vendor renewal PDF"));
+        assert!(!text.contains("do not index"));
+        assert!(!text.contains("/Users/jove"));
     }
 
     #[tokio::test]
@@ -1812,6 +1979,65 @@ mod tests {
             hits[0].provenance.message_id.as_deref(),
             Some("msg_semantic_phase6")
         );
+        assert_eq!(hits[0].embedding_model, "local_token_overlap_v1");
+        assert_eq!(hits[0].embedding_revision, "2026-03-18");
+    }
+
+    #[tokio::test]
+    async fn semantic_memory_repo_indexes_phase6_artifact_source() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let artifact_id = storage
+            .create_artifact(ArtifactInsert {
+                artifact_type: "document".to_string(),
+                title: Some("Vendor renewal packet".to_string()),
+                mime_type: Some("application/pdf".to_string()),
+                storage_uri: "file:///Users/jove/private/vendor-renewal.pdf".to_string(),
+                storage_kind: ArtifactStorageKind::External,
+                privacy_class: PrivacyClass::Private,
+                sync_class: SyncClass::Warm,
+                content_hash: Some("sha256:test".to_string()),
+                size_bytes: Some(4096),
+                metadata_json: Some(json!({
+                    "summary": "Quarterly renewal planning packet",
+                    "secret": "do not index",
+                    "path": "/Users/jove/private/vendor-renewal.pdf"
+                })),
+            })
+            .await
+            .unwrap();
+
+        let rebuilt = storage.rebuild_semantic_memory_index().await.unwrap();
+        assert_eq!(rebuilt, 1);
+
+        let hits = storage
+            .semantic_query(&SemanticQuery {
+                query_text: "quarterly renewal packet".to_string(),
+                top_k: 3,
+                strategy: RetrievalStrategy::Hybrid,
+                include_provenance: true,
+                filters: SemanticQueryFilters {
+                    source_kinds: vec![SemanticSourceKind::Artifact],
+                    ..Default::default()
+                },
+                policy: Some(HybridRetrievalPolicy {
+                    lexical_weight: 0.25,
+                    semantic_weight: 0.75,
+                    rerank_window: 8,
+                    min_combined_score: 0.01,
+                }),
+            })
+            .await
+            .unwrap();
+
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].source_kind, SemanticSourceKind::Artifact);
+        assert_eq!(
+            hits[0].provenance.artifact_id.as_deref(),
+            Some(artifact_id.as_ref())
+        );
+        assert!(hits[0].snippet.contains("renewal") || hits[0].snippet.contains("Renewal"));
+        assert!(!hits[0].snippet.contains("/Users/jove"));
         assert_eq!(hits[0].embedding_model, "local_token_overlap_v1");
         assert_eq!(hits[0].embedding_revision, "2026-03-18");
     }

@@ -1,6 +1,6 @@
 # 048: Message And Artifact Semantic Source Contract
 
-Status: in progress
+Status: complete
 
 ## Dependencies
 
@@ -12,7 +12,7 @@ Status: in progress
 
 `SemanticSourceKind::Message` and `SemanticSourceKind::Artifact` are already domain variants, but ticket 041 intentionally kept them out of the first Phase 6 indexing set until a follow-on ticket named exact storage ownership and provenance fields.
 
-This ticket is that follow-on contract. Message indexing is implemented for storage rebuilds. Artifact indexing remains pending.
+This ticket is that follow-on contract. Message indexing and artifact metadata indexing are implemented for storage rebuilds.
 
 ## Non-Goals
 
@@ -65,23 +65,24 @@ Metadata text extraction must use an allowlist. It must not index secrets, full 
 
 1. Add storage-only helper tests for message content extraction from supported `content_json` shapes. **Status: complete.**
 2. Add `upsert_message_record_in_tx` and include messages in `rebuild_semantic_memory_index`. **Status: complete.**
-3. Add storage-only helper tests for artifact metadata text allowlisting.
-4. Add `upsert_artifact_record_in_tx` and include artifacts in `rebuild_semantic_memory_index`.
-5. Extend the Phase 6 semantic repository coverage test so recall can retrieve one `Message` hit and one `Artifact` hit with provenance.
+3. Add storage-only helper tests for artifact metadata text allowlisting. **Status: complete.**
+4. Add `upsert_artifact_record_in_tx` and include artifacts in `rebuild_semantic_memory_index`. **Status: complete.**
+5. Extend the Phase 6 semantic repository coverage test so recall can retrieve one `Message` hit and one `Artifact` hit with provenance. **Status: complete.**
 
 ## Acceptance Criteria
 
 1. Message indexing skips unsupported content shapes without failing rebuilds. **Status: complete.**
-2. Artifact indexing never reads artifact bytes or follows storage URIs.
-3. Message and artifact hits include persisted embedding profile fields through the existing recall diagnostics path. **Status: complete for message hits.**
-4. Rebuild remains idempotent by source object and embedding revision.
-5. Tests prove both source kinds can be queried by semantic and lexical terms. **Status: complete for message hits.**
+2. Artifact indexing never reads artifact bytes or follows storage URIs. **Status: complete.**
+3. Message and artifact hits include persisted embedding profile fields through the existing recall diagnostics path. **Status: complete.**
+4. Rebuild remains idempotent by source object and embedding revision. **Status: complete.**
+5. Tests prove both source kinds can be queried by semantic and lexical terms. **Status: complete.**
 
 ## Verification
 
 - `cargo test -p vel-storage semantic_message_content_text`
 - `cargo test -p vel-storage semantic_artifact_metadata_text`
-- `cargo test -p vel-storage semantic_memory_repo_indexes_phase6_message_and_artifact_sources`
+- `cargo test -p vel-storage semantic_memory_repo_indexes_phase6_message_source`
+- `cargo test -p vel-storage semantic_memory_repo_indexes_phase6_artifact_source`
 - `cargo test -p veld semantic`
 - `cargo fmt --all --check`
 - `git diff --check -- crates/vel-storage/src/repositories/semantic_memory_repo.rs docs/tickets/phase-6/048-message-artifact-semantic-source-contract.md docs/tickets/phase-6/README.md docs/MASTER_PLAN.md`
