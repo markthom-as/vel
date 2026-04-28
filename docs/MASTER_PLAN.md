@@ -264,6 +264,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `045-semantic-index-profile-health.md`
 *   *Status*: shipped — storage reports semantic index profile counts and `vel doctor` warns when multiple embedding model/revision profiles are present.
 
+### 6.7 Semantic Index Profile Diagnostics API **[BASELINE SHIPPED]**
+*   *Ticket*: `046-semantic-index-profile-diagnostics-api.md`
+*   *Status*: shipped — operator diagnostics include semantic index profile counts for browser/client inspection.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

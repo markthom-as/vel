@@ -12,6 +12,12 @@ export interface FreshnessEntryData {
   status: 'fresh' | 'stale' | 'missing';
 }
 
+export interface SemanticIndexProfileData {
+  embedding_model: string;
+  embedding_revision: string;
+  record_count: number;
+}
+
 export interface DiagnosticsData {
   node_id: string;
   node_display_name: string;
@@ -20,6 +26,7 @@ export interface DiagnosticsData {
   active_workers: number;
   capability_summary: string[];
   freshness_entries: FreshnessEntryData[];
+  semantic_index_profiles: SemanticIndexProfileData[];
 }
 
 export function decodeFreshnessEntryData(value: unknown): FreshnessEntryData {
@@ -28,6 +35,15 @@ export function decodeFreshnessEntryData(value: unknown): FreshnessEntryData {
     source: expectString(record.source, 'freshness entry.source'),
     last_seen_at: expectNullableUnixSeconds(record.last_seen_at, 'freshness entry.last_seen_at'),
     status: expectEnumString(record.status, 'freshness entry.status', ['fresh', 'stale', 'missing']),
+  };
+}
+
+export function decodeSemanticIndexProfileData(value: unknown): SemanticIndexProfileData {
+  const record = expectRecord(value, 'semantic index profile');
+  return {
+    embedding_model: expectString(record.embedding_model, 'semantic index profile.embedding_model'),
+    embedding_revision: expectString(record.embedding_revision, 'semantic index profile.embedding_revision'),
+    record_count: expectNumber(record.record_count, 'semantic index profile.record_count'),
   };
 }
 
@@ -46,6 +62,10 @@ export function decodeDiagnosticsData(value: unknown): DiagnosticsData {
     freshness_entries: decodeArray(
       record.freshness_entries ?? [],
       decodeFreshnessEntryData,
+    ),
+    semantic_index_profiles: decodeArray(
+      record.semantic_index_profiles ?? [],
+      decodeSemanticIndexProfileData,
     ),
   };
 }

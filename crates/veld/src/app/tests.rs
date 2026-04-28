@@ -12071,6 +12071,56 @@ async fn exposure_matrix_enforcement() {
 }
 
 #[tokio::test]
+async fn diagnostics_endpoint_includes_semantic_index_profiles() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    storage
+        .insert_capture(vel_storage::CaptureInsert {
+            content_text: "Semantic diagnostics profile coverage".to_string(),
+            capture_type: "quick_note".to_string(),
+            source_device: None,
+            privacy_class: vel_core::PrivacyClass::Private,
+        })
+        .await
+        .unwrap();
+    let app = build_app(
+        storage,
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/diagnostics")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["data"]["semantic_index_profiles"][0]["embedding_model"],
+        "local_token_overlap_v1"
+    );
+    assert_eq!(
+        json["data"]["semantic_index_profiles"][0]["embedding_revision"],
+        "2026-03-18"
+    );
+    assert_eq!(
+        json["data"]["semantic_index_profiles"][0]["record_count"],
+        1
+    );
+}
+
+#[tokio::test]
 async fn project_routes_create_list_and_get_records() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();

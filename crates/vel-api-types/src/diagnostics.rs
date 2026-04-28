@@ -13,6 +13,14 @@ pub struct FreshnessEntryData {
     pub status: String,
 }
 
+/// Count of semantic memory records for one persisted embedding profile.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemanticIndexProfileData {
+    pub embedding_model: String,
+    pub embedding_revision: String,
+    pub record_count: u64,
+}
+
 /// Operator diagnostics payload — surfaces currently available sync/capability state.
 /// Returned by GET /api/diagnostics (operator-authenticated).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,4 +39,7 @@ pub struct DiagnosticsData {
     pub capability_summary: Vec<String>,
     /// Per-source freshness entries derived from active worker heartbeat data.
     pub freshness_entries: Vec<FreshnessEntryData>,
+    /// Semantic-memory records grouped by persisted embedding model/revision.
+    #[serde(default)]
+    pub semantic_index_profiles: Vec<SemanticIndexProfileData>,
 }
