@@ -72,6 +72,14 @@ pub async fn run_diagnostics(state: &AppState) -> DoctorReport {
             .unwrap_or_default()
             .as_slice(),
     ));
+    checks.push(semantic_source_counts_check(
+        state
+            .storage
+            .semantic_source_kind_counts()
+            .await
+            .unwrap_or_default()
+            .as_slice(),
+    ));
     checks.push(semantic_processing_jobs_check(
         state
             .storage
@@ -242,6 +250,29 @@ fn semantic_index_profile_check(
         name: "semantic_index_profiles".to_string(),
         status,
         message: format!("{prefix} ({summary})"),
+    }
+}
+
+fn semantic_source_counts_check(counts: &[vel_storage::SemanticSourceKindCount]) -> DoctorCheck {
+    if counts.is_empty() {
+        return DoctorCheck {
+            name: "semantic_source_counts".to_string(),
+            status: DoctorCheckStatus::Ok,
+            message: "ok (no indexed semantic records)".to_string(),
+        };
+    }
+
+    let total = counts.iter().map(|count| count.record_count).sum::<u64>();
+    let summary = counts
+        .iter()
+        .map(|count| format!("{}={}", count.source_kind, count.record_count))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    DoctorCheck {
+        name: "semantic_source_counts".to_string(),
+        status: DoctorCheckStatus::Ok,
+        message: format!("ok (total={total}; {summary})"),
     }
 }
 
@@ -478,6 +509,35 @@ mod tests {
         assert!(check.message.contains("mixed semantic index profiles"));
         assert!(check.message.contains("2026-03-18"));
         assert!(check.message.contains("2026-01-01"));
+    }
+
+    #[test]
+    fn semantic_source_counts_check_reports_grouped_counts() {
+        let check = semantic_source_counts_check(&[
+            vel_storage::SemanticSourceKindCount {
+                source_kind: "capture".to_string(),
+                record_count: 2,
+            },
+            vel_storage::SemanticSourceKindCount {
+                source_kind: "message".to_string(),
+                record_count: 1,
+            },
+        ]);
+
+        assert_eq!(check.name, "semantic_source_counts");
+        assert_eq!(check.status, DoctorCheckStatus::Ok);
+        assert!(check.message.contains("total=3"));
+        assert!(check.message.contains("capture=2"));
+        assert!(check.message.contains("message=1"));
+    }
+
+    #[test]
+    fn semantic_source_counts_check_allows_empty_index() {
+        let check = semantic_source_counts_check(&[]);
+
+        assert_eq!(check.name, "semantic_source_counts");
+        assert_eq!(check.status, DoctorCheckStatus::Ok);
+        assert!(check.message.contains("no indexed semantic records"));
     }
 
     #[test]

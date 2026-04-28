@@ -316,6 +316,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `058-phase-6-ticket-index-alignment.md`
 *   *Status*: shipped — the top-level ticket index now reflects the shipped Phase 6 packet through ticket 058 instead of only the original planned 040/041 entries.
 
+### 6.20 Semantic Source Doctor Check **[BASELINE SHIPPED]**
+*   *Ticket*: `059-semantic-source-doctor-check.md`
+*   *Status*: shipped — `vel doctor` now reports semantic-memory source-kind counts using the existing read-only storage grouping.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

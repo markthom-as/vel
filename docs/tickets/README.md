@@ -112,6 +112,7 @@ Ticket pack: [phase-6/README.md](phase-6/README.md)
 - [056-semantic-contract-fixture-alignment.md](phase-6/056-semantic-contract-fixture-alignment.md) `[baseline shipped]` Semantic contract fixture alignment
 - [057-system-semantic-source-breakdown.md](phase-6/057-system-semantic-source-breakdown.md) `[baseline shipped]` Web System semantic source breakdown
 - [058-phase-6-ticket-index-alignment.md](phase-6/058-phase-6-ticket-index-alignment.md) `[baseline shipped]` Top-level Phase 6 ticket index alignment
+- [059-semantic-source-doctor-check.md](phase-6/059-semantic-source-doctor-check.md) `[baseline shipped]` CLI doctor semantic source-kind counts
 
 ## Phase 7: Hybrid Duplex Voice Runtime
 
