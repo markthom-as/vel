@@ -12083,6 +12083,29 @@ async fn diagnostics_endpoint_includes_semantic_index_profiles() {
         })
         .await
         .unwrap();
+    let now = OffsetDateTime::now_utc();
+    storage
+        .insert_conflict_case(&vel_core::ConflictCaseRecord {
+            id: "conf_diagnostics_summary".to_string().into(),
+            kind: vel_core::ConflictCaseKind::ExecutorUnavailable,
+            status: vel_core::ConflictCaseStatus::Open,
+            target: vel_core::WritebackTargetRef {
+                family: vel_core::IntegrationFamily::Tasks,
+                provider_key: "reminders".to_string(),
+                project_id: None,
+                connection_id: Some("icn_reminders".to_string().into()),
+                external_id: Some("reminder-1".to_string()),
+            },
+            summary: "reminder executor unavailable".to_string(),
+            local_payload: serde_json::json!({"operation_id": "wb_reminder"}),
+            upstream_payload: None,
+            resolution_payload: None,
+            opened_at: now,
+            resolved_at: None,
+            updated_at: now,
+        })
+        .await
+        .unwrap();
     let app = build_app(
         storage,
         AppConfig::default(),
@@ -12123,6 +12146,20 @@ async fn diagnostics_endpoint_includes_semantic_index_profiles() {
         "capture"
     );
     assert_eq!(json["data"]["semantic_source_counts"][0]["record_count"], 1);
+    assert_eq!(
+        json["data"]["conflict_summary_counts"][0]["kind"],
+        "executor_unavailable"
+    );
+    assert_eq!(json["data"]["conflict_summary_counts"][0]["status"], "open");
+    assert_eq!(
+        json["data"]["conflict_summary_counts"][0]["family"],
+        "tasks"
+    );
+    assert_eq!(
+        json["data"]["conflict_summary_counts"][0]["provider_key"],
+        "reminders"
+    );
+    assert_eq!(json["data"]["conflict_summary_counts"][0]["case_count"], 1);
 }
 
 #[tokio::test]

@@ -3,7 +3,7 @@ use sqlx::{Row, SqlitePool};
 use vel_core::{ConflictCaseRecord, WritebackTargetRef};
 
 use crate::{
-    db::StorageError,
+    db::{ConflictCaseSummaryCount, StorageError},
     mapping::{parse_json_value, timestamp_to_datetime},
 };
 
@@ -106,6 +106,34 @@ pub(crate) async fn list_open_conflict_cases(
     .await?;
 
     rows.iter().map(map_conflict_case_row).collect()
+}
+
+pub(crate) async fn open_conflict_case_summary_counts(
+    pool: &SqlitePool,
+) -> Result<Vec<ConflictCaseSummaryCount>, StorageError> {
+    let rows = sqlx::query(
+        r#"
+        SELECT kind, status, family, provider_key, COUNT(*) AS case_count
+        FROM conflict_cases
+        WHERE status IN ('open', 'acknowledged')
+        GROUP BY kind, status, family, provider_key
+        ORDER BY case_count DESC, kind ASC, status ASC, family ASC, provider_key ASC
+        "#,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter()
+        .map(|row| {
+            Ok(ConflictCaseSummaryCount {
+                kind: row.try_get("kind")?,
+                status: row.try_get("status")?,
+                family: row.try_get("family")?,
+                provider_key: row.try_get("provider_key")?,
+                case_count: row.try_get::<i64, _>("case_count")? as u64,
+            })
+        })
+        .collect()
 }
 
 pub(crate) async fn update_conflict_case(
@@ -247,5 +275,47 @@ mod tests {
             .expect("conflict should exist");
         assert_eq!(stored.status, ConflictCaseStatus::Resolved);
         assert!(stored.resolution_payload.is_some());
+    }
+
+    #[tokio::test]
+    async fn conflict_case_summary_counts_group_open_cases() {
+        let pool = test_pool().await;
+        let mut open = sample_record();
+        open.id = "conf_open".to_string().into();
+        open.status = ConflictCaseStatus::Open;
+        insert_conflict_case(&pool, &open).await.unwrap();
+
+        let mut acknowledged = sample_record();
+        acknowledged.id = "conf_acknowledged".to_string().into();
+        acknowledged.status = ConflictCaseStatus::Acknowledged;
+        insert_conflict_case(&pool, &acknowledged).await.unwrap();
+
+        let mut resolved = sample_record();
+        resolved.id = "conf_resolved".to_string().into();
+        resolved.status = ConflictCaseStatus::Resolved;
+        resolved.resolved_at = Some(resolved.updated_at);
+        insert_conflict_case(&pool, &resolved).await.unwrap();
+
+        let counts = open_conflict_case_summary_counts(&pool).await.unwrap();
+
+        assert_eq!(
+            counts,
+            vec![
+                ConflictCaseSummaryCount {
+                    kind: "upstream_vs_local".to_string(),
+                    status: "acknowledged".to_string(),
+                    family: "tasks".to_string(),
+                    provider_key: "todoist".to_string(),
+                    case_count: 1,
+                },
+                ConflictCaseSummaryCount {
+                    kind: "upstream_vs_local".to_string(),
+                    status: "open".to_string(),
+                    family: "tasks".to_string(),
+                    provider_key: "todoist".to_string(),
+                    case_count: 1,
+                },
+            ]
+        );
     }
 }

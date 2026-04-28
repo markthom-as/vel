@@ -288,6 +288,10 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `051-semantic-source-kind-diagnostics.md`
 *   *Status*: shipped — diagnostics now expose semantic-memory record counts grouped by source kind, so operators can verify source coverage without inspecting storage directly.
 
+### 6.13 Conflict Summary Diagnostics **[BASELINE SHIPPED]**
+*   *Ticket*: `052-conflict-summary-diagnostics.md`
+*   *Status*: shipped — diagnostics now expose active conflict-case counts grouped by kind, status, integration family, and provider without leaking local or upstream conflict payloads.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

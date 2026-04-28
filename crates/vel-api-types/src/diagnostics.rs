@@ -28,6 +28,16 @@ pub struct SemanticSourceKindCountData {
     pub record_count: u64,
 }
 
+/// Count of currently open or acknowledged conflict cases for one provider grouping.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConflictCaseSummaryCountData {
+    pub kind: String,
+    pub status: String,
+    pub family: String,
+    pub provider_key: String,
+    pub case_count: u64,
+}
+
 /// Operator diagnostics payload — surfaces currently available sync/capability state.
 /// Returned by GET /api/diagnostics (operator-authenticated).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -52,4 +62,7 @@ pub struct DiagnosticsData {
     /// Semantic-memory records grouped by source kind.
     #[serde(default)]
     pub semantic_source_counts: Vec<SemanticSourceKindCountData>,
+    /// Open or acknowledged conflict cases grouped by kind/status/provider.
+    #[serde(default)]
+    pub conflict_summary_counts: Vec<ConflictCaseSummaryCountData>,
 }

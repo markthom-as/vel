@@ -23,6 +23,14 @@ export interface SemanticSourceKindCountData {
   record_count: number;
 }
 
+export interface ConflictCaseSummaryCountData {
+  kind: string;
+  status: string;
+  family: string;
+  provider_key: string;
+  case_count: number;
+}
+
 export interface DiagnosticsData {
   node_id: string;
   node_display_name: string;
@@ -33,6 +41,7 @@ export interface DiagnosticsData {
   freshness_entries: FreshnessEntryData[];
   semantic_index_profiles: SemanticIndexProfileData[];
   semantic_source_counts: SemanticSourceKindCountData[];
+  conflict_summary_counts: ConflictCaseSummaryCountData[];
 }
 
 export function decodeFreshnessEntryData(value: unknown): FreshnessEntryData {
@@ -61,6 +70,17 @@ export function decodeSemanticSourceKindCountData(value: unknown): SemanticSourc
   };
 }
 
+export function decodeConflictCaseSummaryCountData(value: unknown): ConflictCaseSummaryCountData {
+  const record = expectRecord(value, 'conflict summary count');
+  return {
+    kind: expectString(record.kind, 'conflict summary count.kind'),
+    status: expectString(record.status, 'conflict summary count.status'),
+    family: expectString(record.family, 'conflict summary count.family'),
+    provider_key: expectString(record.provider_key, 'conflict summary count.provider_key'),
+    case_count: expectNumber(record.case_count, 'conflict summary count.case_count'),
+  };
+}
+
 export function decodeDiagnosticsData(value: unknown): DiagnosticsData {
   const record = expectRecord(value, 'diagnostics');
   return {
@@ -84,6 +104,10 @@ export function decodeDiagnosticsData(value: unknown): DiagnosticsData {
     semantic_source_counts: decodeArray(
       record.semantic_source_counts ?? [],
       decodeSemanticSourceKindCountData,
+    ),
+    conflict_summary_counts: decodeArray(
+      record.conflict_summary_counts ?? [],
+      decodeConflictCaseSummaryCountData,
     ),
   };
 }

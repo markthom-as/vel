@@ -125,6 +125,15 @@ pub struct ProcessingJobStatusCount {
     pub job_count: i64,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictCaseSummaryCount {
+    pub kind: String,
+    pub status: String,
+    pub family: String,
+    pub provider_key: String,
+    pub case_count: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct ArtifactInsert {
     pub artifact_type: String,
@@ -1817,6 +1826,12 @@ impl Storage {
         limit: u32,
     ) -> Result<Vec<ConflictCaseRecord>, StorageError> {
         conflict_cases_repo::list_open_conflict_cases(self.pool(), limit).await
+    }
+
+    pub async fn open_conflict_case_summary_counts(
+        &self,
+    ) -> Result<Vec<ConflictCaseSummaryCount>, StorageError> {
+        conflict_cases_repo::open_conflict_case_summary_counts(self.pool()).await
     }
 
     pub async fn update_conflict_case(

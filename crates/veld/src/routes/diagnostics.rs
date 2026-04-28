@@ -1,8 +1,8 @@
 use axum::extract::State;
 use axum::Json;
 use vel_api_types::{
-    ApiResponse, DiagnosticsData, FreshnessEntryData, SemanticIndexProfileData,
-    SemanticSourceKindCountData,
+    ApiResponse, ConflictCaseSummaryCountData, DiagnosticsData, FreshnessEntryData,
+    SemanticIndexProfileData, SemanticSourceKindCountData,
 };
 
 use crate::{errors::AppError, routes::response, services, state::AppState};
@@ -93,6 +93,19 @@ pub async fn get_diagnostics(
             record_count: count.record_count,
         })
         .collect();
+    let conflict_summary_counts = state
+        .storage
+        .open_conflict_case_summary_counts()
+        .await?
+        .into_iter()
+        .map(|count| ConflictCaseSummaryCountData {
+            kind: count.kind,
+            status: count.status,
+            family: count.family,
+            provider_key: count.provider_key,
+            case_count: count.case_count,
+        })
+        .collect();
 
     let diagnostics = DiagnosticsData {
         node_id: bootstrap.node_id,
@@ -104,6 +117,7 @@ pub async fn get_diagnostics(
         freshness_entries,
         semantic_index_profiles,
         semantic_source_counts,
+        conflict_summary_counts,
     };
 
     Ok(response::success(diagnostics))
