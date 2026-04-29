@@ -116,6 +116,11 @@ final class VelClientStore: ObservableObject {
         var attemptedCandidates: [URL] = []
         let trustedCandidates = trustedAuthorityBaseURLs()
         let initialCandidates = trustedCandidates.isEmpty ? VelEndpointResolver.candidateBaseURLs() : trustedCandidates
+        if trustedCandidates.isEmpty {
+            print("Vel refresh: using configured/discovered routes: \(initialCandidates.map(\.absoluteString).joined(separator: ", "))")
+        } else {
+            print("Vel refresh: using trusted authority routes: \(trustedCandidates.map(\.absoluteString).joined(separator: ", "))")
+        }
 
         if let lastError = await refresh(using: initialCandidates, attemptedCandidates: &attemptedCandidates) {
             if !trustedCandidates.isEmpty {
@@ -161,9 +166,11 @@ final class VelClientStore: ObservableObject {
             client.baseURL = candidate
             do {
                 _ = try await client.health()
-                _ = await offlineStore.drainQueuedActions(using: client)
 
                 let (bootstrap, companionAccessUsed) = try await loadSyncBootstrapForActiveCandidate()
+                if !companionAccessUsed {
+                    _ = await offlineStore.drainQueuedActions(using: client)
+                }
                 let workersResult = await loadClusterWorkers(
                     activeCandidate: candidate,
                     localBootstrap: bootstrap.cluster
