@@ -48,7 +48,7 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 
 # Implementation Steps
 
-1. Audit current VelWatch quick capture and voice code against the Phase 7 speech-event boundary. **Status: in progress; current VelWatch owns native speech capture, haptics, transcript display, quick thread append, watch capture, and overdue shortcut submission.**
+1. Audit current VelWatch quick capture and voice code against the Phase 7 speech-event boundary. **Status: in progress; current VelWatch owns native speech capture, haptics, transcript display, quick thread append, watch capture, overdue shortcut submission, and deduplicated partial/final duplex transcript events.**
 2. Choose the smallest proxy path: direct backend submission from watch, paired-phone relay, or a documented split if platform constraints require it. **Status: in progress; the first implementation uses direct backend submission through the existing shared `VelClient` because there is no accepted paired-phone relay seam yet.**
 3. Add focused Swift tests for watch request packaging or proxy client helpers where practical. **Status: in progress; the shared `VelAPI` duplex event client helper is already covered by `AppleDuplexVoiceEventsTests`, and VelWatch reuses that helper rather than adding a watch-only wire shape.**
 4. Add focused Rust tests only if the proxy path introduces backend DTO or service behavior.
@@ -69,6 +69,6 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 - `cargo test -p veld --test duplex_speech_engine`
 - `swift test --package-path clients/apple/VelAPI` **(passing for the shared Swift client helper; does not compile the watch app target)**
 - `xcodebuild -checkFirstLaunchStatus` **(passing after local Xcode setup was completed)**
-- `make apple-build-watch-sim` **(passing for the watch simulator app target; physical watch or accepted paired-device proof remains required before closeout)**
+- `make apple-build-watch-sim` **(passing for the watch simulator app target, including the deduplicated proxy transcript bridge; physical watch or accepted paired-device proof remains required before closeout)**
 - physical watch or accepted paired-device run, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/049-watch-duplex-proxy-companion-proof.md`

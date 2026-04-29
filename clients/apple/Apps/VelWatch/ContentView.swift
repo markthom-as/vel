@@ -475,6 +475,8 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
     private var duplexEvents: [SpeechClientEventData] = []
     private var duplexConversationID: String?
     private var duplexAudioSequenceID = 0
+    private var lastDuplexPartialTranscript = ""
+    private var lastDuplexFinalTranscript = ""
 
     func ensurePermissionsKnown() async {
 #if canImport(Speech)
@@ -581,10 +583,12 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
                     if let result {
                         let text = result.bestTranscription.formattedString
                         self.transcript = text
-                        self.appendDuplexEvent(.partialTranscript(text))
                         if result.isFinal {
-                            self.appendDuplexEvent(.finalTranscript(text))
+                            self.appendDuplexFinalTranscript(text)
                             self.stopRecording(save: true)
+                            await self.submitDuplexEventsIfReachable(using: store)
+                        } else {
+                            self.appendDuplexPartialTranscript(text)
                             await self.submitDuplexEventsIfReachable(using: store)
                         }
                     }
@@ -628,6 +632,8 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
         duplexEvents = []
         duplexConversationID = "conv_watch_voice_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())"
         duplexAudioSequenceID = 0
+        lastDuplexPartialTranscript = ""
+        lastDuplexFinalTranscript = ""
     }
 
     private func currentDuplexConversationID() -> String {
@@ -641,6 +647,21 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
 
     private func appendDuplexEvent(_ event: SpeechClientEventData) {
         duplexEvents.append(event)
+    }
+
+    private func appendDuplexPartialTranscript(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != lastDuplexPartialTranscript else { return }
+        lastDuplexPartialTranscript = trimmed
+        appendDuplexEvent(.partialTranscript(trimmed))
+    }
+
+    private func appendDuplexFinalTranscript(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != lastDuplexFinalTranscript else { return }
+        lastDuplexFinalTranscript = trimmed
+        lastDuplexPartialTranscript = ""
+        appendDuplexEvent(.finalTranscript(trimmed))
     }
 
     private func appendDuplexAudioInput(format: AVAudioFormat) {
