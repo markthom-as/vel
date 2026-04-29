@@ -28,7 +28,7 @@ Treat those artifacts as source material, not shipped behavior.
 
 ### Wave 1: Reconfirm And Lock
 
-1. `045-duplex-architecture-reconfirmation.md`
+1. `045-duplex-architecture-reconfirmation.md` - complete
 
 ### Wave 2: Portable Engine
 

@@ -329,7 +329,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 
 ### 7.1 Duplex Architecture Reconfirmation **[PLANNED]**
 *   *Ticket*: `045-duplex-architecture-reconfirmation.md`
-*   *Status*: planned — reconfirm ownership boundaries, proof surfaces, and validation gates against the current Apple/Rust architecture before implementation resumes.
+*   *Status*: shipped — current Apple/Rust ownership, first Rust speech-engine files, fake-audio proving adapter target, and iOS/watch closeout proof gates are locked before implementation resumes.
 
 ### 7.2 Rust Speech Engine Spine **[PLANNED]**
 *   *Ticket*: `046-rust-speech-engine-spine.md`

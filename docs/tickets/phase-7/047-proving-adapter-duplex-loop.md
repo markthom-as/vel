@@ -20,13 +20,14 @@ This ticket proves the portable duplex loop before iOS/watch bridge work claims 
 
 # Ownership
 
-- Proving adapter/harness owns deterministic input/output fixtures and manual smoke surface.
+- `crates/veld/tests/duplex_speech_engine.rs`: owns deterministic input/output fixtures for the first proving adapter.
+- A future CLI or daemon harness command may own the manual smoke surface after the service proof exists.
 - Rust speech engine owns turn state, interruption, cancellation, and recovery behavior.
 - Apple bridge work, including iOS on-device speech and watch proxy/companion surfaces, remains a follow-on after this proof.
 
 # Technical Requirements
 
-- Drive the speech-engine spine with typed fake or real PCM events.
+- Drive the speech-engine spine with typed fake PCM/control events.
 - Exercise listening, partial speech, interruption, cancellation, recovery, and terminal paths.
 - Preserve thread/conversation continuity through existing durable thread state.
 - Record enough evidence to distinguish engine proof from iOS real-device proof.
@@ -41,7 +42,7 @@ This ticket proves the portable duplex loop before iOS/watch bridge work claims 
 
 # Implementation Steps
 
-1. Choose harness or desktop proving adapter target.
+1. Use the `veld` fake-audio harness/integration test as the first proving adapter target.
 2. Add deterministic fixtures for duplex turn scenarios.
 3. Drive the Rust speech engine through the proving adapter.
 4. Add automated tests and one manual execution-backed smoke command.
@@ -58,5 +59,5 @@ This ticket proves the portable duplex loop before iOS/watch bridge work claims 
 
 - `cargo test -p veld duplex`
 - `cargo test -p veld speech`
-- manual harness command selected by implementation ticket
+- manual harness command selected by implementation ticket, if a CLI/daemon smoke surface is added
 - `git diff --check -- docs/tickets/phase-7/047-proving-adapter-duplex-loop.md`

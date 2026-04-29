@@ -118,7 +118,7 @@ Ticket pack: [phase-6/README.md](phase-6/README.md)
 
 Ticket pack: [phase-7/README.md](phase-7/README.md)
 
-- [045-duplex-architecture-reconfirmation.md](phase-7/045-duplex-architecture-reconfirmation.md) `[planned]` Reconfirm hybrid Apple/Rust ownership, proof surfaces, and validation gates before implementation resumes
+- [045-duplex-architecture-reconfirmation.md](phase-7/045-duplex-architecture-reconfirmation.md) `[baseline shipped]` Reconfirmed hybrid Apple/Rust ownership, first implementation files, proof surfaces, and iOS/watch validation gates
 - [046-rust-speech-engine-spine.md](phase-7/046-rust-speech-engine-spine.md) `[planned]` Portable Rust speech-engine seam for buffers, VAD, turn state, cancellation, and orchestration
 - [047-proving-adapter-duplex-loop.md](phase-7/047-proving-adapter-duplex-loop.md) `[planned]` Harness or desktop-adapter duplex proof before iOS-specific closeout claims
 

@@ -20,7 +20,9 @@ After the duplex architecture is reconfirmed, this ticket owns the portable Rust
 
 # Ownership
 
-- Rust core/backend implementation owns typed audio buffers, resampling/VAD seams, turn state, cancellation, and orchestration state.
+- `crates/vel-core/src/speech.rs`: owns typed audio buffers, client event enums, turn state, cancellation/barge-in commands, terminal state, and deterministic transition tests.
+- `crates/veld/src/services/speech_engine.rs`: owns the application-service wrapper, fake VAD/STT/TTS/provider seams for proof, transition event collection, and service tests.
+- `crates/veld/tests/duplex_speech_engine.rs`: owns an integration-style proof that `veld` can drive the portable engine without Apple audio-session code.
 - Apple clients continue to own native session policy and platform I/O, including iOS speech capture/playback and watch proxy/companion capture/control surfaces.
 - Transport DTOs change only if an accepted boundary requires it in the same slice.
 
@@ -37,15 +39,16 @@ After the duplex architecture is reconfirmed, this ticket owns the portable Rust
 
 - No direct iOS audio-session implementation.
 - No direct watch bridge implementation in this Rust spine ticket.
+- No changes to `POST /v1/apple/voice/turn` unless the transition test proves an unavoidable shared contract need.
 - No mandatory hosted STT/TTS provider.
 - No real-device closeout claim from this ticket alone.
 
 # Implementation Steps
 
-1. Add or update the Rust module skeleton selected by `045`.
+1. Add `crates/vel-core/src/speech.rs` and re-export its public domain types from `crates/vel-core/src/lib.rs`.
 2. Implement typed engine state and deterministic transition tests before provider integration.
-3. Add buffer/VAD interface seams with fakes suitable for harness proof.
-4. Add focused tests for interruption, cancellation, and recovery state.
+3. Add `crates/veld/src/services/speech_engine.rs` with fake VAD/STT/TTS seams suitable for harness proof, and register it in `crates/veld/src/services/mod.rs`.
+4. Add focused tests for listening, partial speech, assistant speaking, interruption/barge-in, cancellation, recovery, and terminal state.
 5. Document any provider, iOS bridge, or watch proxy event boundary needed by the proving adapter.
 
 # Acceptance Criteria
@@ -57,7 +60,7 @@ After the duplex architecture is reconfirmed, this ticket owns the portable Rust
 
 # Verification
 
-- `cargo test -p veld speech`
 - `cargo test -p vel-core speech`
+- `cargo test -p veld speech`
 - `rg -n "speech|duplex|turn state|barge|cancel" crates clients/apple docs/tickets/phase-7`
 - `git diff --check -- docs/tickets/phase-7/046-rust-speech-engine-spine.md`
