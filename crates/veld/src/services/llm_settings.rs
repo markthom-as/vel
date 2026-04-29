@@ -11,6 +11,7 @@ use crate::errors::AppError;
 
 const DEFAULT_MODELS_DIR: &str = "configs/models";
 pub(crate) const OPENAI_API_SECRET_SETTINGS_PREFIX: &str = "llm_openai_api_secret_";
+const OPENAI_API_ENV_KEYS: &[&str] = &["VEL_OPENAI_API_KEY", "OPENAI_API_KEY"];
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LlmProfileSettingsData {
@@ -23,6 +24,8 @@ pub struct LlmProfileSettingsData {
     pub editable: bool,
     #[serde(default)]
     pub has_api_key: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_key_source: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -30,6 +33,8 @@ pub struct LlmSettingsData {
     pub models_dir: String,
     pub default_chat_profile_id: Option<String>,
     pub fallback_chat_profile_id: Option<String>,
+    #[serde(default)]
+    pub openai_api_env_token_available: bool,
     pub profiles: Vec<LlmProfileSettingsData>,
 }
 
@@ -158,6 +163,68 @@ fn profile_file_path(models_dir: &Path, profile_id: &str) -> PathBuf {
 
 fn openai_api_secret_settings_key(profile_id: &str) -> String {
     format!("{OPENAI_API_SECRET_SETTINGS_PREFIX}{profile_id}")
+}
+
+fn openai_api_profile_env_suffix(profile_id: &str) -> String {
+    profile_id
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_uppercase()
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .trim_matches('_')
+        .to_string()
+}
+
+pub(crate) fn openai_api_env_keys_for_profile(profile_id: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let suffix = openai_api_profile_env_suffix(profile_id);
+    if !suffix.is_empty() {
+        keys.push(format!("VEL_LLM_OPENAI_API_KEY_{suffix}"));
+    }
+    keys.extend(OPENAI_API_ENV_KEYS.iter().map(|key| (*key).to_string()));
+    keys
+}
+
+fn env_value(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub(crate) fn openai_api_key_from_env(profile_id: &str) -> Option<String> {
+    openai_api_env_keys_for_profile(profile_id)
+        .into_iter()
+        .find_map(|key| env_value(&key))
+}
+
+fn openai_api_env_token_available() -> bool {
+    OPENAI_API_ENV_KEYS
+        .iter()
+        .any(|key| env_value(key).is_some())
+}
+
+fn openai_api_key_source(
+    settings: Option<&HashMap<String, serde_json::Value>>,
+    profile_id: &str,
+) -> Result<Option<String>, AppError> {
+    let saved = settings
+        .map(|value| load_openai_api_secrets_from_map(value, profile_id))
+        .transpose()?
+        .and_then(|secrets| secrets.api_key)
+        .is_some();
+    if saved {
+        return Ok(Some("saved".to_string()));
+    }
+    if openai_api_key_from_env(profile_id).is_some() {
+        return Ok(Some("env".to_string()));
+    }
+    Ok(None)
 }
 
 fn load_openai_api_secrets_from_map(
@@ -371,14 +438,10 @@ fn load_llm_settings_from_map(
     let mut profiles = profile_sources
         .into_iter()
         .map(|source| {
-            let has_api_key = if source.profile.provider == "openai_api" {
-                settings
-                    .map(|value| load_openai_api_secrets_from_map(value, &source.profile.id))
-                    .transpose()?
-                    .and_then(|secrets| secrets.api_key)
-                    .is_some()
+            let api_key_source = if source.profile.provider == "openai_api" {
+                openai_api_key_source(settings, &source.profile.id)?
             } else {
-                false
+                None
             };
             Ok(LlmProfileSettingsData {
                 id: source.profile.id,
@@ -389,7 +452,8 @@ fn load_llm_settings_from_map(
                 enabled: source.profile.enabled,
                 editable: source.profile.provider == "openai_oauth"
                     || source.profile.provider == "openai_api",
-                has_api_key,
+                has_api_key: api_key_source.is_some(),
+                api_key_source,
             })
         })
         .collect::<Result<Vec<_>, AppError>>()?;
@@ -399,6 +463,7 @@ fn load_llm_settings_from_map(
         models_dir: models_dir.to_string_lossy().to_string(),
         default_chat_profile_id: routing.profile_for_task("chat").map(ToString::to_string),
         fallback_chat_profile_id: routing.fallback_remote_profile().map(ToString::to_string),
+        openai_api_env_token_available: openai_api_env_token_available(),
         profiles,
     })
 }
@@ -697,8 +762,40 @@ mod tests {
             .find(|profile| profile.id == "openai-api")
             .expect("openai api profile");
         assert!(profile.has_api_key);
+        assert_eq!(profile.api_key_source.as_deref(), Some("saved"));
         let profile_body = fs::read_to_string(dir.join("openai-api.toml")).unwrap();
         assert!(profile_body.contains("provider = \"openai_api\""));
         assert!(!profile_body.contains("sk-test-secret"));
+    }
+
+    #[test]
+    fn load_llm_settings_marks_openai_api_env_token_without_exposing_it() {
+        let dir = temp_models_dir("openai_api_env");
+        fs::write(
+            dir.join("routing.toml"),
+            "[default]\nchat = \"openai-api\"\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("openai-api.toml"),
+            "id = \"openai-api\"\nprovider = \"openai_api\"\nbase_url = \"https://api.openai.com/v1\"\nmodel = \"gpt-5.4\"\nenabled = true\nsupports_tools = true\nsupports_json = true\n",
+        )
+        .unwrap();
+
+        std::env::set_var("VEL_MODELS_DIR", &dir);
+        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
+        let settings = load_llm_settings_from_disk().unwrap();
+        std::env::remove_var("OPENAI_API_KEY");
+
+        assert!(settings.openai_api_env_token_available);
+        let profile = settings
+            .profiles
+            .iter()
+            .find(|profile| profile.id == "openai-api")
+            .expect("openai api profile");
+        assert!(profile.has_api_key);
+        assert_eq!(profile.api_key_source.as_deref(), Some("env"));
+        let serialized = serde_json::to_string(&settings).unwrap();
+        assert!(!serialized.contains("sk-env-secret"));
     }
 }

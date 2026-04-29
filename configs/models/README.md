@@ -15,6 +15,16 @@ The checked-in routing prefers `oauth-openai` for `chat` when that profile exist
 
 The checked-in `oauth-openai` profile expects a localhost proxy at `http://127.0.0.1:8014/v1`. Vel starts that proxy through [scripts/openai-oauth.sh](/home/jove/code/vel/scripts/openai-oauth.sh) during `make dev`, and you can launch it manually with `make dev-openai-oauth`.
 
+## Direct OpenAI API profile tokens
+
+Direct `openai_api` profiles keep API tokens out of checked-in TOML. `veld` resolves them from daemon-owned saved settings first, then from environment variables in this order:
+
+1. `VEL_LLM_OPENAI_API_KEY_<PROFILE_ID>` with the profile id uppercased and non-alphanumeric characters replaced by `_`
+2. `VEL_OPENAI_API_KEY`
+3. `OPENAI_API_KEY`
+
+For example, profile `openai-api-1` can use `VEL_LLM_OPENAI_API_KEY_OPENAI_API_1`. The web Settings surface only receives token presence/source metadata such as `Saved`, `Env`, or `Missing`; it never receives the token value.
+
 ## Local dev (make dev)
 
 Chat assistant replies use the profile in `routing.toml` under `chat` (e.g. `local-qwen3-coder`, port 8012). The fast utility profile uses `local-qwen25-fast` on port 8013. To run the LLM backend as part of `make dev`:
@@ -39,6 +49,8 @@ Chat assistant replies use the profile in `routing.toml` under `chat` (e.g. `loc
    ```bash
    npx @openai/codex login
    ```
+
+   If chat routing uses a direct `openai_api` profile, set one of the supported env token variables before starting `veld`.
 
 5. Run `make dev`. The script starts the primary server when `VEL_LLM_MODEL` is available, the fast server when `VEL_LLM_FAST_MODEL` is set, and the localhost OpenAI OAuth proxy when the active chat or fallback profile requires it, then starts veld and the web app. Ctrl+C stops all.
 

@@ -89,6 +89,7 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 - [038-standup-overdue-workflow-slice.md](phase-5/038-standup-overdue-workflow-slice.md) `[baseline shipped]` Morning standup overdue-task action workflow (`menu -> confirm -> apply -> undo`)
 - [039-webui-ios-ipados-watch-plan.md](phase-5/039-webui-ios-ipados-watch-plan.md) `[baseline shipped]` Responsive iOS/iPadOS web surface and reduced watch edge-client scope
 - [040-web-build-type-drift.md](phase-5/040-web-build-type-drift.md) `[complete]` Web TypeScript build drift repair
+- [041-llm-env-token-autodetect.md](phase-5/041-llm-env-token-autodetect.md) `[complete]` Daemon-held env-token autodetection for direct OpenAI API model profiles
 
 ## Phase 6: Local Memory, Sync, And Recall Expansion
 

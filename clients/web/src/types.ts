@@ -647,12 +647,14 @@ export interface LlmProfileSettingsData {
   enabled: boolean;
   editable: boolean;
   has_api_key?: boolean;
+  api_key_source?: string | null;
 }
 
 export interface LlmSettingsData {
   models_dir: string;
   default_chat_profile_id: string | null;
   fallback_chat_profile_id: string | null;
+  openai_api_env_token_available?: boolean;
   profiles: LlmProfileSettingsData[];
 }
 
@@ -5363,6 +5365,10 @@ export function decodeLlmProfileSettingsData(value: unknown): LlmProfileSettings
       record.has_api_key === undefined
         ? undefined
         : expectBoolean(record.has_api_key, 'llm profile settings.has_api_key'),
+    api_key_source:
+      record.api_key_source === undefined
+        ? undefined
+        : expectNullableString(record.api_key_source, 'llm profile settings.api_key_source'),
   };
 }
 
@@ -5387,6 +5393,13 @@ export function decodeLlmSettingsData(value: unknown): LlmSettingsData {
       record.fallback_chat_profile_id ?? null,
       'llm settings.fallback_chat_profile_id',
     ),
+    openai_api_env_token_available:
+      record.openai_api_env_token_available === undefined
+        ? undefined
+        : expectBoolean(
+            record.openai_api_env_token_available,
+            'llm settings.openai_api_env_token_available',
+          ),
     profiles: decodeArray(record.profiles ?? [], decodeLlmProfileSettingsData),
   };
 }

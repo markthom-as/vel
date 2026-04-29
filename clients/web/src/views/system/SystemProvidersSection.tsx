@@ -62,6 +62,7 @@ type LlmRoutingProfileSummary = {
   enabled: boolean;
   editable: boolean;
   hasApiKey: boolean;
+  apiKeySource: string | null;
   isDefault: boolean;
   isFallback: boolean;
 };
@@ -82,6 +83,7 @@ type OpenAiApiProfileDraft = {
   enabled: boolean;
   apiKeyDraft: string;
   hasApiKey: boolean;
+  apiKeySource: string | null;
 };
 
 export function providerSummaries(integrations: IntegrationsData): IntegrationProviderSummary[] {
@@ -162,9 +164,20 @@ export function llmRoutingProfiles(settings: SettingsData | null | undefined): L
     enabled: profile.enabled,
     editable: profile.editable,
     hasApiKey: profile.has_api_key ?? false,
+    apiKeySource: profile.api_key_source ?? null,
     isDefault: llm.default_chat_profile_id === profile.id,
     isFallback: llm.fallback_chat_profile_id === profile.id,
   }));
+}
+
+function apiKeyStatusLabel(profile: Pick<LlmRoutingProfileSummary, 'hasApiKey' | 'apiKeySource'>): string {
+  if (profile.apiKeySource === 'env') {
+    return 'Env';
+  }
+  if (profile.apiKeySource === 'saved' || profile.hasApiKey) {
+    return 'Saved';
+  }
+  return 'Missing';
 }
 
 function openAiDraftFromProfile(profile: LlmRoutingProfileSummary): OpenAiCompatProfileDraft {
@@ -186,6 +199,7 @@ function openAiApiDraftFromProfile(profile: LlmRoutingProfileSummary): OpenAiApi
     enabled: profile.enabled,
     apiKeyDraft: '',
     hasApiKey: profile.hasApiKey,
+    apiKeySource: profile.apiKeySource,
   };
 }
 
@@ -224,7 +238,7 @@ export function IntegrationsProvidersDetail({
   onPatchTodoist: (patch: Record<string, unknown>) => Promise<void>;
   onStartGoogleAuth: () => Promise<void>;
 }) {
-  const llmProfiles = useMemo(() => llmRoutingProfiles(settings), [settings?.llm]);
+  const llmProfiles = useMemo(() => llmRoutingProfiles(settings), [settings]);
   const connectedProviders = useMemo(
     () => providers.filter((provider) => provider.status === 'connected').length,
     [providers],
@@ -239,6 +253,7 @@ export function IntegrationsProvidersDetail({
   );
   const activeDefaultId = settings?.llm?.default_chat_profile_id ?? null;
   const activeFallbackId = settings?.llm?.fallback_chat_profile_id ?? null;
+  const openAiApiEnvTokenAvailable = settings?.llm?.openai_api_env_token_available ?? false;
   const editableOpenAiCompatProfiles = useMemo(
     () => llmProfiles.filter((profile) => profile.provider === 'openai_oauth' && profile.editable),
     [llmProfiles],
@@ -397,6 +412,7 @@ export function IntegrationsProvidersDetail({
         enabled: true,
         apiKeyDraft: '',
         hasApiKey: false,
+        apiKeySource: openAiApiEnvTokenAvailable ? 'env' : null,
       },
     ]);
   }
@@ -411,6 +427,7 @@ export function IntegrationsProvidersDetail({
             model: profile.model.trim(),
             contextWindow: profile.contextWindow.trim(),
             hasApiKey: profile.hasApiKey || profile.apiKeyDraft.trim().length > 0,
+            apiKeySource: profile.apiKeySource,
           }
         : profile,
     );
@@ -418,7 +435,17 @@ export function IntegrationsProvidersDetail({
     await persistLlmSettings({ openAiApiProfiles: nextDrafts });
     setOpenAiApiDrafts((current) =>
       current.map((profile) =>
-        profile.id === profileId ? { ...profile, apiKeyDraft: '', hasApiKey: true } : profile,
+        profile.id === profileId
+          ? {
+              ...profile,
+              apiKeyDraft: '',
+              hasApiKey: profile.hasApiKey || profile.apiKeyDraft.trim().length > 0 || openAiApiEnvTokenAvailable,
+              apiKeySource:
+                profile.apiKeyDraft.trim().length > 0
+                  ? 'saved'
+                  : profile.apiKeySource ?? (openAiApiEnvTokenAvailable ? 'env' : null),
+            }
+          : profile,
       ),
     );
   }
@@ -525,8 +552,8 @@ export function IntegrationsProvidersDetail({
     const profileId = draft.id.trim() || 'draft-openai-api';
     try {
       const pendingApiKey = draft.apiKeyDraft.trim();
-      if (!pendingApiKey) {
-        throw new Error('Enter an OpenAI API key before running handshake.');
+      if (!pendingApiKey && !openAiApiEnvTokenAvailable) {
+        throw new Error('Enter an OpenAI API key or set OPENAI_API_KEY in the server environment before running handshake.');
       }
       const response = await runLlmProfileHandshake({
         profile_id: profileId,
@@ -536,7 +563,7 @@ export function IntegrationsProvidersDetail({
         context_window: draft.contextWindow.trim()
           ? Number.parseInt(draft.contextWindow.trim(), 10)
           : null,
-        api_key: pendingApiKey,
+        ...(pendingApiKey ? { api_key: pendingApiKey } : {}),
       });
       if (!response.ok || !response.data) {
         throw new Error(response.error?.message ?? 'Provider handshake failed.');
@@ -849,6 +876,7 @@ export function IntegrationsProvidersDetail({
               <SystemDocumentMetaRow label="Models directory" value={settings.llm.models_dir} />
               <SystemDocumentMetaRow label="Default chat profile" value={activeDefaultId ?? 'Unset'} />
               <SystemDocumentMetaRow label="Fallback profile" value={activeFallbackId ?? 'Unset'} />
+              <SystemDocumentMetaRow label="OpenAI env token" value={openAiApiEnvTokenAvailable ? 'Detected' : 'Not detected'} />
             </SystemDocumentStatsGrid>
             {llmProfiles.length === 0 ? (
               <PanelEmptyRow>No model profiles are available yet.</PanelEmptyRow>
@@ -867,7 +895,7 @@ export function IntegrationsProvidersDetail({
                       <SystemDocumentMetaRow label="Base URL" value={profile.baseUrl} />
                       <SystemDocumentMetaRow label="Editable" value={profile.editable ? 'Yes' : 'No'} />
                       {profile.provider === 'openai_api' ? (
-                        <SystemDocumentMetaRow label="API key" value={profile.hasApiKey ? 'Saved' : 'Missing'} />
+                        <SystemDocumentMetaRow label="API key" value={apiKeyStatusLabel(profile)} />
                       ) : null}
                     </SystemDocumentStatsGrid>
                     {profile.provider === 'openai_oauth' ? (
@@ -964,7 +992,13 @@ export function IntegrationsProvidersDetail({
                               <SystemDocumentField
                                 label="Replace OpenAI API key"
                                 value={draft.apiKeyDraft}
-                                placeholder={draft.hasApiKey ? 'Saved. Enter a new API key to replace it.' : 'Enter OpenAI API key'}
+                                placeholder={
+                                  draft.apiKeySource === 'env'
+                                    ? 'Detected from server env. Enter a new API key to save one.'
+                                    : draft.hasApiKey
+                                      ? 'Saved. Enter a new API key to replace it.'
+                                      : 'Enter OpenAI API key'
+                                }
                                 onChange={(value) => updateOpenAiApiDraft(profile.id, { apiKeyDraft: value })}
                               />
                               <SystemDocumentToggleRow
@@ -1159,7 +1193,7 @@ export function IntegrationsProvidersDetail({
                     <SystemDocumentField
                       label="Replace OpenAI API key"
                       value={draft.apiKeyDraft}
-                      placeholder="Enter OpenAI API key"
+                      placeholder={openAiApiEnvTokenAvailable ? 'Detected from server env. Enter a new API key to save one.' : 'Enter OpenAI API key'}
                       onChange={(value) => updateOpenAiApiDraft(draft.id, { apiKeyDraft: value })}
                     />
                     <SystemDocumentToggleRow
@@ -1172,7 +1206,7 @@ export function IntegrationsProvidersDetail({
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={!draft.apiKeyDraft.trim()}
+                        disabled={!draft.apiKeyDraft.trim() && !openAiApiEnvTokenAvailable}
                         onClick={() => void runDraftOpenAiApiHandshake(draft)}
                       >
                         {`Handshake ${draft.id}`}

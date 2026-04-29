@@ -222,6 +222,7 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 *   *Ticket*: `034-vel-run-command.md`
 *   *Ticket*: `035-vel-dry-run-command.md`
 *   *Ticket*: `036-explainability-history-commands.md`
+*   *Follow-up*: `041-llm-env-token-autodetect.md` — direct OpenAI API profiles can use daemon-held env tokens without exposing token values to web clients.
 
 ### 5.4 Release-Critical Hardening **[COMPLETE]**
 *   *Ticket*: `037-security-observability-hardening.md`

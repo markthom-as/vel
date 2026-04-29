@@ -45,6 +45,15 @@ fn openai_api_key_from_settings(
         .map(ToString::to_string)
 }
 
+fn openai_api_key_for_profile(
+    settings: Option<&std::collections::HashMap<String, serde_json::Value>>,
+    profile_id: &str,
+) -> Option<String> {
+    settings
+        .and_then(|value| openai_api_key_from_settings(value, profile_id))
+        .or_else(|| crate::services::llm_settings::openai_api_key_from_env(profile_id))
+}
+
 fn validate_handshake_base_url(base_url: &str) -> Result<String, AppError> {
     let trimmed = base_url.trim();
     let url = reqwest::Url::parse(trimmed)
@@ -170,14 +179,16 @@ fn provider_from_profile(
     }
 
     if profile.provider == "openai_api" {
-        let api_key = settings
-            .and_then(|value| openai_api_key_from_settings(value, &profile.id))
-            .ok_or_else(|| {
-                AppError::bad_request(format!(
-                    "OpenAI API key is missing for profile {}",
-                    profile.id
-                ))
-            })?;
+        let api_key = openai_api_key_for_profile(settings, &profile.id).ok_or_else(|| {
+            AppError::bad_request(format!(
+                "OpenAI API key is missing for profile {}. Set OPENAI_API_KEY, VEL_OPENAI_API_KEY, or {}.",
+                profile.id,
+                crate::services::llm_settings::openai_api_env_keys_for_profile(&profile.id)
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "VEL_LLM_OPENAI_API_KEY_<PROFILE_ID>".to_string())
+            ))
+        })?;
         let config = OpenAiApiConfig {
             base_url: profile.base_url.clone(),
             api_key,
@@ -320,15 +331,22 @@ pub async fn handshake_profile(
             }))
         }
         "openai_api" => {
+            let profile_id = request.profile_id.as_deref().unwrap_or("draft-openai-api");
             let api_key = request
                 .api_key
                 .as_deref()
                 .map(str::trim)
                 .filter(|value| !value.is_empty())
-                .ok_or_else(|| AppError::bad_request("OpenAI API key is required for handshake"))?;
+                .map(ToString::to_string)
+                .or_else(|| crate::services::llm_settings::openai_api_key_from_env(profile_id))
+                .ok_or_else(|| {
+                    AppError::bad_request(
+                        "OpenAI API key is required for handshake. Set OPENAI_API_KEY, VEL_OPENAI_API_KEY, or a profile-specific VEL_LLM_OPENAI_API_KEY_<PROFILE_ID> environment variable.",
+                    )
+                })?;
             Arc::new(OpenAiApiProvider::new(OpenAiApiConfig {
                 base_url: validate_handshake_base_url(&request.base_url)?,
-                api_key: api_key.to_string(),
+                api_key,
                 model_id: request.model.trim().to_string(),
                 context_window: request.context_window,
                 supports_tools: true,
@@ -543,6 +561,33 @@ mod tests {
             .find(|candidate| candidate.id == "openai-api")
             .unwrap();
         let provider = super::provider_from_profile(Some(&settings), &profile).unwrap();
+        assert!(provider.is_some());
+    }
+
+    #[tokio::test]
+    async fn openai_api_provider_uses_env_key_when_settings_secret_is_missing() {
+        let dir = temp_models_dir("openai_api_env");
+        fs::write(
+            dir.join("routing.toml"),
+            "[default]\nchat = \"openai-api\"\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.join("openai-api.toml"),
+            "id = \"openai-api\"\nprovider = \"openai_api\"\nbase_url = \"http://127.0.0.1:8014/v1\"\nmodel = \"gpt-5.4\"\nenabled = true\nsupports_tools = true\nsupports_json = true\n",
+        )
+        .unwrap();
+
+        let profiles = vel_config::load_model_profiles(&dir).unwrap();
+        let profile = profiles
+            .into_iter()
+            .find(|candidate| candidate.id == "openai-api")
+            .unwrap();
+
+        std::env::set_var("VEL_LLM_OPENAI_API_KEY_OPENAI_API", "sk-env-test");
+        let provider = super::provider_from_profile(None, &profile).unwrap();
+        std::env::remove_var("VEL_LLM_OPENAI_API_KEY_OPENAI_API");
+
         assert!(provider.is_some());
     }
 

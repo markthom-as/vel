@@ -1400,6 +1400,7 @@ describe('transport decoders', () => {
           models_dir: 'configs/models',
           default_chat_profile_id: 'oauth-openai',
           fallback_chat_profile_id: 'local-qwen3-coder',
+          openai_api_env_token_available: true,
           profiles: [
             {
               id: 'local-qwen3-coder',
@@ -1418,6 +1419,8 @@ describe('transport decoders', () => {
               context_window: 32768,
               enabled: true,
               editable: true,
+              has_api_key: true,
+              api_key_source: 'env',
             },
           ],
         },
@@ -1496,6 +1499,7 @@ describe('transport decoders', () => {
         models_dir: 'configs/models',
         default_chat_profile_id: 'oauth-openai',
         fallback_chat_profile_id: 'local-qwen3-coder',
+        openai_api_env_token_available: true,
         profiles: [
           {
             id: 'local-qwen3-coder',
@@ -1514,6 +1518,8 @@ describe('transport decoders', () => {
             context_window: 32768,
             enabled: true,
             editable: true,
+            has_api_key: true,
+            api_key_source: 'env',
           },
         ],
       },

@@ -78,7 +78,13 @@ The web `Settings` `Runtime` tab now exposes the same daemon-owned LLM routing s
 - enter or replace an OpenAI API key in the UI without hand-editing local files
 - run `Handshake` from the UI before saving a new profile
 
-Saving that form updates the daemon-side model profile files and `routing.toml`. Direct OpenAI API keys are stored in daemon-owned settings records instead of checked-in model TOML. The Settings UI only permits `openai_oauth` profiles that target localhost-style URLs; non-local OAuth proxy endpoints still fail closed in the backend.
+Saving that form updates the daemon-side model profile files and `routing.toml`. Direct OpenAI API keys are stored in daemon-owned settings records instead of checked-in model TOML. The daemon also autodetects direct OpenAI API tokens from environment variables, in this order:
+
+1. `VEL_LLM_OPENAI_API_KEY_<PROFILE_ID>` with the profile id uppercased and non-alphanumeric characters replaced by `_`
+2. `VEL_OPENAI_API_KEY`
+3. `OPENAI_API_KEY`
+
+The Settings UI reports only whether a token is saved or detected from env; it never receives the token value. The Settings UI only permits `openai_oauth` profiles that target localhost-style URLs; non-local OAuth proxy endpoints still fail closed in the backend.
 
 Handshake behavior:
 

@@ -38,6 +38,10 @@ This directory defines the v0.1 harness ticket pack for single-operator local-fi
 2. `039-webui-ios-ipados-watch-checklist.md` `[historical verification evidence]`
 3. `039-webui-ios-ipados-watch-sprint-plan.md` `[historical execution plan]`
 
+### Wave 7: LLM Operator Follow-Ups
+
+1. `041-llm-env-token-autodetect.md` `[complete]`
+
 ## Release Gate (v0.1)
 
 1. All ticket acceptance criteria pass.
