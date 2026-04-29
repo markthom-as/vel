@@ -257,6 +257,9 @@ public final class VelOfflineStore {
         if let currentContext = bootstrap.current_context {
             saveCachedContext(currentContext)
         }
+        if let now = bootstrap.now {
+            saveCachedNow(now)
+        }
         saveCachedNudges(bootstrap.nudges)
         saveCachedCommitments(bootstrap.commitments)
         saveCachedProjects(bootstrap.projects)

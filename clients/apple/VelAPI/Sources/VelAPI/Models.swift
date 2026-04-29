@@ -1800,6 +1800,7 @@ public typealias SyncBootstrapResponse = APIEnvelope<SyncBootstrapData>
 public struct SyncBootstrapData: Codable, Sendable {
     public let cluster: ClusterBootstrapData
     public let current_context: CurrentContextData?
+    public let now: NowData?
     public let nudges: [NudgeData]
     public let commitments: [CommitmentData]
     public let linked_nodes: [LinkedNodeData]
@@ -1809,6 +1810,7 @@ public struct SyncBootstrapData: Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case cluster
         case current_context
+        case now
         case nudges
         case commitments
         case linked_nodes
@@ -1820,6 +1822,7 @@ public struct SyncBootstrapData: Codable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         cluster = try container.decode(ClusterBootstrapData.self, forKey: .cluster)
         current_context = try container.decodeIfPresent(CurrentContextData.self, forKey: .current_context)
+        now = try container.decodeIfPresent(NowData.self, forKey: .now)
         nudges = try container.decodeIfPresent([NudgeData].self, forKey: .nudges) ?? []
         commitments = try container.decodeIfPresent([CommitmentData].self, forKey: .commitments) ?? []
         linked_nodes = try container.decodeIfPresent([LinkedNodeData].self, forKey: .linked_nodes)

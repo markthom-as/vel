@@ -12535,6 +12535,10 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         companion_json["data"]["linked_nodes"][0]["node_id"],
         "phone_iphone_7f3a9c2d"
     );
+    assert!(
+        companion_json["data"]["now"]["computed_at"].is_number(),
+        "companion bootstrap should hydrate fresh Now state"
+    );
 
     let bad_companion_bootstrap = app
         .clone()

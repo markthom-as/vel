@@ -3,7 +3,7 @@ use serde_json::Value as JsonValue;
 
 use crate::{
     ActionItemData, CommitmentData, ConflictCaseData, CurrentContextData, LinkedNodeData,
-    LinkingPromptData, NudgeData, PersonRecordData, ProjectRecordData, UnixSeconds,
+    LinkingPromptData, NowData, NudgeData, PersonRecordData, ProjectRecordData, UnixSeconds,
     WritebackOperationData,
 };
 
@@ -485,6 +485,8 @@ pub struct SyncClusterStateData {
 pub struct SyncBootstrapData {
     pub cluster: ClusterBootstrapData,
     pub current_context: Option<CurrentContextData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<NowData>,
     pub nudges: Vec<NudgeData>,
     pub commitments: Vec<CommitmentData>,
     #[serde(default)]

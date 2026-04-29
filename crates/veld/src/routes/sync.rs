@@ -3,10 +3,10 @@ use axum::http::HeaderMap;
 use axum::Json;
 use vel_api_types::{
     ApiResponse, BranchSyncRequestData, ClientActionBatchRequest, ClientActionBatchResultData,
-    ClientActionData, ClientActionResultData, PlacementRecommendationData, ProjectRecordData,
-    QueuedWorkItemData, QueuedWorkRoutingData, SyncBootstrapData, SyncClusterStateData,
-    SyncHeartbeatRequestData, SyncHeartbeatResponseData, SyncResultData, ValidationRequestData,
-    WorkAssignmentClaimNextRequestData, WorkAssignmentClaimNextResponseData,
+    ClientActionData, ClientActionResultData, NowData, PlacementRecommendationData,
+    ProjectRecordData, QueuedWorkItemData, QueuedWorkRoutingData, SyncBootstrapData,
+    SyncClusterStateData, SyncHeartbeatRequestData, SyncHeartbeatResponseData, SyncResultData,
+    ValidationRequestData, WorkAssignmentClaimNextRequestData, WorkAssignmentClaimNextResponseData,
     WorkAssignmentClaimRequestData, WorkAssignmentClaimedWorkData, WorkAssignmentReceiptData,
     WorkAssignmentUpdateRequest,
 };
@@ -221,7 +221,10 @@ fn work_assignment_claimed_to_api(
     }
 }
 
-fn sync_bootstrap_to_api(data: crate::services::client_sync::SyncBootstrap) -> SyncBootstrapData {
+fn sync_bootstrap_to_api(
+    data: crate::services::client_sync::SyncBootstrap,
+    now: Option<NowData>,
+) -> SyncBootstrapData {
     SyncBootstrapData {
         cluster: sync_bootstrap_cluster_to_api(data.cluster),
         current_context: data
@@ -230,6 +233,7 @@ fn sync_bootstrap_to_api(data: crate::services::client_sync::SyncBootstrap) -> S
                 computed_at: c.computed_at,
                 context: c.context,
             }),
+        now,
         nudges: data.nudges.into_iter().map(nudge_record_to_api).collect(),
         commitments: data
             .commitments
@@ -450,7 +454,11 @@ pub async fn sync_bootstrap(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<SyncBootstrapData>>, AppError> {
     let data = services::client_sync::build_sync_bootstrap(&state).await?;
-    let api_data = sync_bootstrap_to_api(data);
+    let now = services::now::get_now_with_state(&state)
+        .await
+        .ok()
+        .map(Into::into);
+    let api_data = sync_bootstrap_to_api(data, now);
     Ok(response::success(api_data))
 }
 
@@ -468,7 +476,11 @@ pub async fn companion_sync_bootstrap(
     .await?;
 
     let data = services::client_sync::build_sync_bootstrap(&state).await?;
-    Ok(response::success(sync_bootstrap_to_api(data)))
+    let now = services::now::get_now_with_state(&state)
+        .await
+        .ok()
+        .map(Into::into);
+    Ok(response::success(sync_bootstrap_to_api(data, now)))
 }
 
 fn required_header<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, AppError> {
