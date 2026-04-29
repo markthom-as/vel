@@ -139,14 +139,13 @@ function pairingQrTarget(token: PairingTokenData): {
   transportHint: string;
   label: string;
 } | null {
-  const routes = pairingQrRoutes(token);
-  const nonLoopbackRoute = routes.find((route) => !isLoopbackBaseUrl(route.baseUrl));
+  const routes = phonePairingQrRoutes(token);
+  if (routes[0]) {
+    return routes[0];
+  }
   const suggested = token.suggested_targets.find((target) => target.recommended)
     ?? token.suggested_targets[0];
   if (suggested) {
-    if (isLoopbackBaseUrl(suggested.base_url) && nonLoopbackRoute) {
-      return nonLoopbackRoute;
-    }
     return {
       baseUrl: suggested.base_url,
       transportHint: suggested.transport_hint,
@@ -201,16 +200,53 @@ function pairingQrRoutes(token: PairingTokenData): Array<{
   return routes;
 }
 
+function phonePairingQrRoutes(token: PairingTokenData): Array<{
+  baseUrl: string;
+  transportHint: string;
+  label: string;
+}> {
+  return pairingQrRoutes(token)
+    .filter((route) => !isLoopbackBaseUrl(route.baseUrl))
+    .sort((left, right) => phonePairingRouteRank(left) - phonePairingRouteRank(right));
+}
+
+function phonePairingRouteRank(route: { baseUrl: string; transportHint: string }): number {
+  const hint = route.transportHint.trim().toLowerCase();
+  if (hint === 'lan' || isPrivateIPBaseUrl(route.baseUrl)) {
+    return 0;
+  }
+  if (hint === 'public') {
+    return 1;
+  }
+  if (hint === 'tailscale' || route.baseUrl.includes('.ts.net')) {
+    return 2;
+  }
+  return 3;
+}
+
+function isPrivateIPBaseUrl(baseUrl: string): boolean {
+  try {
+    const host = new URL(baseUrl).hostname;
+    const octets = host.split('.').map((part) => Number.parseInt(part, 10));
+    if (octets.length !== 4 || octets.some((part) => !Number.isInteger(part))) {
+      return false;
+    }
+    const [first, second] = octets;
+    return first === 10
+      || (first === 172 && second >= 16 && second <= 31)
+      || (first === 192 && second === 168)
+      || (first === 100 && second >= 64 && second <= 127);
+  } catch {
+    return false;
+  }
+}
+
 function appendPairingRouteParams(
   params: URLSearchParams,
   routes: Array<{ baseUrl: string; transportHint: string; label: string }>,
 ) {
   routes.forEach((route) => {
     params.append('route', `${route.transportHint}|${route.baseUrl}`);
-    const key = `${route.transportHint}_url`;
-    if (!params.has(key)) {
-      params.set(key, route.baseUrl);
-    }
   });
 }
 
@@ -225,13 +261,11 @@ function buildPairingQrUrl(token: PairingTokenData): {
   if (!target) {
     return null;
   }
-  const routes = pairingQrRoutes(token);
+  const routes = phonePairingQrRoutes(token);
   const params = new URLSearchParams({
-    url: target.baseUrl,
     key: token.token_code,
+    url: target.baseUrl,
     transport: target.transportHint,
-    issuer_node_id: token.issued_by_node_id,
-    expires_at: token.expires_at,
   });
   appendPairingRouteParams(params, routes);
   return {
@@ -639,7 +673,7 @@ export function NodePairingDetail({
                     <QRCodeSVG
                       value={latestTokenQr.pairingUrl}
                       title={`Pairing QR for ${latestToken.token_code}`}
-                      size={152}
+                      size={220}
                       level="M"
                       marginSize={2}
                       bgColor="#ffffff"

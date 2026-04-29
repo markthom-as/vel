@@ -658,6 +658,45 @@ public enum VelEndpointResolver {
         urls.filter { !isLoopbackURL($0) }
     }
 
+    public static func phonePairingBaseURLs(_ urls: [URL]) -> [URL] {
+        nonLoopbackBaseURLs(urls).sorted { left, right in
+            let leftRank = phonePairingRouteRank(left)
+            let rightRank = phonePairingRouteRank(right)
+            if leftRank == rightRank {
+                return left.absoluteString < right.absoluteString
+            }
+            return leftRank < rightRank
+        }
+    }
+
+    private static func phonePairingRouteRank(_ url: URL) -> Int {
+        guard let host = url.host?.lowercased() else { return 3 }
+        if isPrivateIPv4Host(host) {
+            return 0
+        }
+        if host.hasSuffix(".ts.net") {
+            return 2
+        }
+        return 1
+    }
+
+    private static func isPrivateIPv4Host(_ host: String) -> Bool {
+        let parts = host.split(separator: ".").compactMap { Int($0) }
+        guard parts.count == 4 else { return false }
+        switch (parts[0], parts[1]) {
+        case (10, _):
+            return true
+        case (172, 16...31):
+            return true
+        case (192, 168):
+            return true
+        case (100, 64...127):
+            return true
+        default:
+            return false
+        }
+    }
+
     public static func discoverLANBaseURLs(
         session: URLSession = .shared,
         userDefaults: UserDefaults = .standard

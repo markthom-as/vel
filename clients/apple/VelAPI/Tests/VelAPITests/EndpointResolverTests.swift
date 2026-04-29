@@ -111,6 +111,22 @@ final class EndpointResolverTests: XCTestCase {
         )
     }
 
+    func testPhonePairingBaseURLsPreferLANBeforeTailscale() {
+        let routes = [
+            URL(string: "http://joves-macbook-pro.ghost-neon.ts.net:4130")!,
+            URL(string: "http://127.0.0.1:4130")!,
+            URL(string: "http://192.168.1.20:4130")!,
+        ]
+
+        XCTAssertEqual(
+            VelEndpointResolver.phonePairingBaseURLs(routes).map(\.absoluteString),
+            [
+                "http://192.168.1.20:4130",
+                "http://joves-macbook-pro.ghost-neon.ts.net:4130",
+            ]
+        )
+    }
+
     private func expectedLoopbackFallbacks() -> [String] {
         #if targetEnvironment(simulator)
         return [

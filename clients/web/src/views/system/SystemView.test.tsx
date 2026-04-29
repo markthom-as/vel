@@ -908,12 +908,12 @@ describe('SystemView', () => {
     expect(
       screen.getAllByText(
         (_content, node) => (node?.textContent?.includes('QR primary route')
-          && node.textContent.includes('tailscale: http://vel-desktop.tailnet.ts.net:4130')) ?? false,
+          && node.textContent.includes('lan: http://192.168.1.20:4130')) ?? false,
       ).length,
     ).toBeGreaterThan(0)
     expect(
       screen.getAllByText(
-        (_content, node) => node?.textContent?.includes('lan_url=http%3A%2F%2F192.168.1.20%3A4130') ?? false,
+        (_content, node) => node?.textContent?.includes('route=lan%7Chttp%3A%2F%2F192.168.1.20%3A4130') ?? false,
       ).length,
     ).toBeGreaterThan(0)
 

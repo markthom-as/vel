@@ -646,7 +646,7 @@ final class VelClientStore: ObservableObject {
         var redeemCandidates: [URL]
         if !routeURLs.isEmpty {
             VelEndpointResolver.replaceDiscoveredBaseURLs(routeURLs)
-            redeemCandidates = VelEndpointResolver.nonLoopbackBaseURLs(routeURLs)
+            redeemCandidates = VelEndpointResolver.phonePairingBaseURLs(routeURLs)
             guard !redeemCandidates.isEmpty else {
                 errorMessage = "Pairing link only included localhost routes. Regenerate the QR after the desktop advertises a LAN or Tailscale URL."
                 return
@@ -656,7 +656,8 @@ final class VelClientStore: ObservableObject {
             redeemCandidates = [client.baseURL]
         }
 
-        let tokenCode = normalizePairingTokenInput(url.absoluteString)
+        let tokenInput = Self.pairingTokenInput(from: url) ?? url.absoluteString
+        let tokenCode = normalizePairingTokenInput(tokenInput)
         guard !tokenCode.isEmpty else {
             errorMessage = "Pairing link did not contain a key."
             return
@@ -1120,6 +1121,24 @@ final class VelClientStore: ObservableObject {
             }
         }
         return urls
+    }
+
+    private static func pairingTokenInput(from url: URL) -> String? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        for item in components.queryItems ?? [] {
+            switch item.name {
+            case "key", "token", "token_code", "pairing_token", "pairing_key":
+                let value = item.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+                if let value, !value.isEmpty {
+                    return value
+                }
+            default:
+                continue
+            }
+        }
+        return nil
     }
 
     private static func shouldTryNextPairingRoute(after error: Error) -> Bool {
