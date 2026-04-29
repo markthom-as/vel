@@ -22,6 +22,8 @@ The deferred `v0.5.7` packet planned duplex voice but did not execute implementa
 
 - `clients/apple`: owns native audio session policy, permissions, interruption handling, route changes, and platform I/O.
 - Rust backend/core crates: own portable speech-engine state, buffers, VAD, orchestration, cancellation, and conversation policy.
+- iOS app/shell: owns on-device speech capture/playback integration, speech permissions, audio routes, and real-device evidence.
+- watch app/shell: owns watch operator controls and voice capture/playback surface; an initial watch implementation may proxy through the paired phone instead of hosting the full duplex engine locally.
 - Docs/tickets: own validation gates and proof boundaries.
 
 # Technical Requirements
@@ -29,14 +31,14 @@ The deferred `v0.5.7` packet planned duplex voice but did not execute implementa
 - Reconfirm the native Apple versus portable Rust ownership split.
 - Identify the current files/modules that would own the first Rust speech-engine seam.
 - Identify the proof adapter target before iOS-specific work claims completion.
-- Define what real-device evidence is required before closeout.
+- Define what iOS on-device speech evidence and watch proxy/companion evidence are required before closeout.
 - Preserve thread truth in existing thread/conversation state; no shadow voice-only thread state.
 
 # Non-Goals
 
 - No implementation code in this architecture reconfirmation slice.
 - No hosted/cloud voice dependency.
-- No watch-first duplex call mode.
+- No watch-only engine architecture; watch support should share the same Rust engine and conversation semantics, even when proxied through phone.
 - No broad WASM or SDK runtime work.
 
 # Implementation Steps
@@ -45,13 +47,14 @@ The deferred `v0.5.7` packet planned duplex voice but did not execute implementa
 2. Compare those assumptions against current Apple and Rust module structure.
 3. Produce a short current-state contract or update this ticket with exact implementation ownership for `046`.
 4. List the minimum validation commands and manual proof required before moving from `046` to `047`.
+5. Define the follow-on iOS bridge and watch proxy/companion acceptance gates.
 
 # Acceptance Criteria
 
 1. Current Apple/Rust ownership boundaries are explicit and file/module grounded.
 2. The first Rust speech-engine implementation ticket has exact ownership and non-goals.
 3. The proving adapter target is chosen before iOS bridge implementation.
-4. Real-device proof requirements are explicit before closeout.
+4. iOS on-device speech and watch proxy/companion proof requirements are explicit before closeout.
 
 # Verification
 

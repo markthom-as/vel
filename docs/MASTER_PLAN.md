@@ -325,7 +325,7 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 ## Phase 7: Hybrid Duplex Voice Runtime
 **Current Status: [PLANNED / TICKET SHAPING]**
 
-Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work. It owns the local-first voice/call runtime path while preserving the hybrid ownership split: native Apple shells own audio session policy and permissions, while the portable Rust core owns speech-engine state, buffering, turn orchestration, cancellation, and conversation policy. The archived `v0.5.7` packet and `docs/future/hybrid-duplex-voice-runtime-spec.md` are source material, not proof of shipped behavior.
+Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work. It owns the local-first voice/call runtime path while preserving the hybrid ownership split: native Apple shells own audio session policy and permissions, while the portable Rust core owns speech-engine state, buffering, turn orchestration, cancellation, and conversation policy. iOS on-device speech and watch voice functionality are in scope for the phase; watch may initially proxy capture/playback and control events through the paired phone rather than running the full duplex engine locally. The archived `v0.5.7` packet and `docs/future/hybrid-duplex-voice-runtime-spec.md` are source material, not proof of shipped behavior.
 
 ### 7.1 Duplex Architecture Reconfirmation **[PLANNED]**
 *   *Ticket*: `045-duplex-architecture-reconfirmation.md`
@@ -337,7 +337,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 
 ### 7.3 Proving Adapter And Duplex Loop **[PLANNED]**
 *   *Ticket*: `047-proving-adapter-duplex-loop.md`
-*   *Status*: planned — prove turn state, interruption, cancellation, and recovery through a harness or desktop adapter before real-device closeout.
+*   *Status*: planned — prove turn state, interruption, cancellation, and recovery through a harness or desktop adapter before iOS/watch bridge closeout.
 
 ---
 

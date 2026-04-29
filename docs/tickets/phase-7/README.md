@@ -9,7 +9,8 @@ Phase 7 may shape and implement duplex voice only through the hybrid ownership s
 1. native Apple shells own audio session policy, route changes, permissions, interruptions, and platform I/O
 2. portable Rust core owns buffering, resampling, VAD, STT/TTS/LLM orchestration, turn state, cancellation, and conversation policy
 3. harness or desktop adapter proof comes before iOS-specific completion claims
-4. real-device proof is required before closeout
+4. iOS on-device speech is in scope and requires real-device proof before closeout
+5. watch functionality is in scope, with an acceptable first implementation that proxies audio/control through the paired phone while preserving the same engine and conversation semantics
 
 Hosted/cloud control-plane work, direct WASM sandbox implementation, and broad external SDK expansion are not part of this ticket pack.
 
@@ -37,4 +38,4 @@ Treat those artifacts as source material, not shipped behavior.
 
 1. `047-proving-adapter-duplex-loop.md`
 
-Future tickets may add iOS-native bridge work and real-device closeout only after the proving adapter demonstrates the portable loop.
+Future tickets may add iOS-native bridge work, watch proxy/companion work, and real-device closeout only after the proving adapter demonstrates the portable loop.

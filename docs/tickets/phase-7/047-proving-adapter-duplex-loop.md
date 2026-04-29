@@ -16,13 +16,13 @@ labels:
 
 # Context & Objectives
 
-This ticket proves the portable duplex loop before iOS-specific bridge work claims completion. The proving adapter may be a harness or desktop adapter, but it must exercise real engine state transitions rather than only compile a skeleton.
+This ticket proves the portable duplex loop before iOS/watch bridge work claims completion. The proving adapter may be a harness or desktop adapter, but it must exercise real engine state transitions rather than only compile a skeleton.
 
 # Ownership
 
 - Proving adapter/harness owns deterministic input/output fixtures and manual smoke surface.
 - Rust speech engine owns turn state, interruption, cancellation, and recovery behavior.
-- Apple bridge work remains a follow-on after this proof.
+- Apple bridge work, including iOS on-device speech and watch proxy/companion surfaces, remains a follow-on after this proof.
 
 # Technical Requirements
 
@@ -30,12 +30,12 @@ This ticket proves the portable duplex loop before iOS-specific bridge work clai
 - Exercise listening, partial speech, interruption, cancellation, recovery, and terminal paths.
 - Preserve thread/conversation continuity through existing durable thread state.
 - Record enough evidence to distinguish engine proof from iOS real-device proof.
-- Define the follow-on iOS bridge acceptance gate.
+- Define the follow-on iOS bridge and watch proxy/companion acceptance gates.
 
 # Non-Goals
 
 - No iOS real-device closeout claim.
-- No watch duplex call implementation.
+- No watch bridge closeout claim from the proving adapter alone.
 - No hosted/cloud runtime requirement.
 - No broad assistant redesign beyond the duplex loop seam.
 
@@ -45,14 +45,14 @@ This ticket proves the portable duplex loop before iOS-specific bridge work clai
 2. Add deterministic fixtures for duplex turn scenarios.
 3. Drive the Rust speech engine through the proving adapter.
 4. Add automated tests and one manual execution-backed smoke command.
-5. Document remaining iOS real-device proof requirements.
+5. Document remaining iOS real-device and watch proxy/companion proof requirements.
 
 # Acceptance Criteria
 
 1. Duplex turn loop is executed through a real adapter or harness.
 2. Interruption, cancellation, and recovery paths are covered by tests or fixture proof.
 3. Thread continuity is preserved through existing durable state, not shadow voice state.
-4. The next iOS bridge ticket can start from proof evidence rather than architecture assumptions.
+4. The next iOS/watch bridge tickets can start from proof evidence rather than architecture assumptions.
 
 # Verification
 
