@@ -68,6 +68,7 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 - `cargo test -p veld speech_engine`
 - `cargo test -p veld --test duplex_speech_engine`
 - `swift test --package-path clients/apple/VelAPI` **(passing for the shared Swift client helper; does not compile the watch app target)**
-- `make apple-build-watch-sim` **(not yet rerun; app-target builds remain blocked by local Xcode first-launch status until `xcodebuild -runFirstLaunch` completes outside this slice)**
+- `xcodebuild -checkFirstLaunchStatus` **(passing after local Xcode setup was completed)**
+- `make apple-build-watch-sim` **(passing for the watch simulator app target; physical watch or accepted paired-device proof remains required before closeout)**
 - physical watch or accepted paired-device run, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/049-watch-duplex-proxy-companion-proof.md`

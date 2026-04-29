@@ -72,6 +72,7 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 - `swift test --package-path clients/apple/VelAPI --filter AppleDuplexVoiceEventsTests` **(passing for the Swift client helper)**
 - `swift test --package-path clients/apple/VelAPI` **(passing)**
 - `cargo fmt --all --check` **(passing)**
-- `make apple-build` **(attempted; blocked by local Xcode first-launch status, with `xcodebuild -checkFirstLaunchStatus` returning 69 and no diagnostic output)**
+- `xcodebuild -checkFirstLaunchStatus` **(passing after local Xcode setup was completed)**
+- `make apple-build` **(passing for the iOS simulator app target; real-device iPhone proof remains required before closeout)**
 - iPhone real-device run of `VeliOS`, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/048-ios-duplex-bridge-device-proof.md`
