@@ -28,14 +28,40 @@ const updateTodoistIntegration = vi.fn()
 const updateWebSettings = vi.fn()
 
 function normalizeTokenCode(value: string) {
-  const normalized = value
+  const tokenSource = pairingTokenCandidate(value);
+  const normalized = tokenSource
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '')
-    .slice(0, 6)
-  if (normalized.length <= 3) {
-    return normalized
+  if (normalized.startsWith('VEL')) {
+    const rest = normalized.slice(3);
+    return rest ? `VEL-${chunkToken(rest, 4)}` : normalized;
   }
-  return `${normalized.slice(0, 3)}-${normalized.slice(3)}`
+  if (normalized.length === 6) {
+    return `${normalized.slice(0, 3)}-${normalized.slice(3)}`
+  }
+  return chunkToken(normalized, 4)
+}
+
+function pairingTokenCandidate(value: string) {
+  const trimmed = value.trim();
+  for (const delimiter of ['?', '&']) {
+    const [, ...segments] = trimmed.split(delimiter);
+    for (const segment of segments) {
+      const [key, rawValue] = segment.split('#')[0].split('=');
+      if (['key', 'token', 'token_code', 'pairing_token', 'pairing_key'].includes(key.toLowerCase())) {
+        return rawValue;
+      }
+    }
+  }
+  return trimmed;
+}
+
+function chunkToken(value: string, chunkLength: number) {
+  const chunks = [];
+  for (let index = 0; index < value.length; index += chunkLength) {
+    chunks.push(value.slice(index, index + chunkLength));
+  }
+  return chunks.join('-');
 }
 
 function normalizeSemanticLabel(value: string | null | undefined) {
@@ -849,16 +875,17 @@ describe('SystemView', () => {
       })
     })
 
-    expect(await screen.findByText('VEL-PAIR-123')).toBeInTheDocument()
+    expect((await screen.findAllByText('VEL-PAIR-123')).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('img', { name: 'Pairing QR for VEL-PAIR-123' }).length).toBeGreaterThan(0)
 
     fireEvent.change(screen.getByLabelText('Pairing token'), {
-      target: { value: 'vel123' },
+      target: { value: 'vel://pair?url=http%3A%2F%2Fvel-desktop.tailnet.ts.net%3A4130&key=VEL-PAIR-123' },
     })
     fireEvent.click(screen.getAllByRole('button', { name: 'Redeem token' })[1])
 
     await waitFor(() => {
       expect(redeemPairingToken).toHaveBeenCalledWith({
-        token_code: 'VEL-123',
+        token_code: 'VEL-PAIR-123',
         node_id: 'node_local',
         node_display_name: 'Vel Desktop',
         transport_hint: 'tailscale',

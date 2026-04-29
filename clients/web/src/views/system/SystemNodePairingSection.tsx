@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '../../core/Button';
 import { PanelEmptyRow } from '../../core/PanelChrome';
 import {
@@ -122,6 +123,57 @@ function bootstrapArtifactRouteSummary(artifact: {
     ?.map((endpoint) => `${endpoint.kind}: ${endpoint.base_url}`)
     .filter((value): value is string => Boolean(value));
   return routes && routes.length > 0 ? routes.join(' | ') : null;
+}
+
+function pairingQrTarget(token: PairingTokenData): {
+  baseUrl: string;
+  transportHint: string;
+  label: string;
+} | null {
+  const suggested = token.suggested_targets.find((target) => target.recommended)
+    ?? token.suggested_targets[0];
+  if (suggested) {
+    return {
+      baseUrl: suggested.base_url,
+      transportHint: suggested.transport_hint,
+      label: suggested.label,
+    };
+  }
+
+  const preferredEndpoint = token.bootstrap_artifact?.endpoints.find(
+    (endpoint) => endpoint.kind === token.bootstrap_artifact?.preferred_transport_hint,
+  ) ?? token.bootstrap_artifact?.endpoints[0];
+  if (!preferredEndpoint) {
+    return null;
+  }
+  return {
+    baseUrl: preferredEndpoint.base_url,
+    transportHint: preferredEndpoint.kind,
+    label: preferredEndpoint.kind,
+  };
+}
+
+function buildPairingQrUrl(token: PairingTokenData): {
+  pairingUrl: string;
+  baseUrl: string;
+  transportHint: string;
+  label: string;
+} | null {
+  const target = pairingQrTarget(token);
+  if (!target) {
+    return null;
+  }
+  const params = new URLSearchParams({
+    url: target.baseUrl,
+    key: token.token_code,
+    transport: target.transportHint,
+    issuer_node_id: token.issued_by_node_id,
+    expires_at: token.expires_at,
+  });
+  return {
+    ...target,
+    pairingUrl: `vel://pair?${params.toString()}`,
+  };
 }
 
 function preferredTransport(
@@ -258,6 +310,10 @@ export function NodePairingDetail({
     ? parsedTtlMinutes
     : 15;
   const incomingPrompt = localWorker?.incoming_linking_prompt ?? null;
+  const latestTokenQr = useMemo(
+    () => (latestToken ? buildPairingQrUrl(latestToken) : null),
+    [latestToken],
+  );
   const connectAlternativeLabel = incomingPrompt ? 'Redeem a node token instead' : 'Connect to a node instead';
   const connectAlternativeDetail = incomingPrompt
     ? 'A prompt is already waiting on this node. Jump straight to token redemption.'
@@ -505,9 +561,35 @@ export function NodePairingDetail({
           {latestToken ? (
             <SystemDocumentItem
               title="Latest token"
-              subtitle="Pairing tokens are short-lived and should be redeemed before the expiry window closes."
+              subtitle="Scan the QR code or use the pairing key before the expiry window closes."
               trailing={<SystemDocumentStatusChip tone="active">{latestToken.token_code}</SystemDocumentStatusChip>}
             >
+              {latestTokenQr ? (
+                <div className="flex flex-wrap items-start gap-4 py-2">
+                  <div
+                    role="img"
+                    aria-label={`Pairing QR for ${latestToken.token_code}`}
+                    className="shrink-0 rounded-[8px] border border-[var(--vel-color-border)] bg-white p-3"
+                  >
+                    <QRCodeSVG
+                      value={latestTokenQr.pairingUrl}
+                      title={`Pairing QR for ${latestToken.token_code}`}
+                      size={152}
+                      level="M"
+                      marginSize={2}
+                      bgColor="#ffffff"
+                      fgColor="#111827"
+                    />
+                  </div>
+                  <div className="min-w-[16rem] flex-1">
+                    <SystemDocumentStatsGrid className="gap-x-6">
+                      <SystemDocumentMetaRow label="Pairing key" value={latestToken.token_code} />
+                      <SystemDocumentMetaRow label="Pairing URL" value={latestTokenQr.pairingUrl} />
+                      <SystemDocumentMetaRow label="QR route" value={`${latestTokenQr.transportHint}: ${latestTokenQr.baseUrl}`} />
+                    </SystemDocumentStatsGrid>
+                  </div>
+                </div>
+              ) : null}
               <SystemDocumentStatsGrid className="gap-x-6">
                 <SystemDocumentMetaRow label="Issued" value={formatTimestamp(latestToken.issued_at)} />
                 <SystemDocumentMetaRow label="Expires" value={formatTimestamp(latestToken.expires_at)} />
@@ -575,7 +657,7 @@ export function NodePairingDetail({
           <SystemDocumentField
             label="Pairing token"
             value={tokenDraft}
-            placeholder="VEL-PAIR-123"
+            placeholder="Pairing key or vel://pair URL"
             onChange={setTokenDraft}
           />
           <div className="flex flex-wrap gap-2">

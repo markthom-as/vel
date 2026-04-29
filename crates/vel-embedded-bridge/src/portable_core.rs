@@ -56,18 +56,56 @@ pub fn normalized_optional_trimmed(value: Option<String>) -> Option<String> {
 }
 
 pub fn normalize_pairing_token_input(value: &str) -> String {
-    let normalized: String = value
+    let normalized: String = pairing_token_input_candidate(value)
         .to_uppercase()
         .chars()
         .filter(|character| character.is_ascii() && character.is_ascii_alphanumeric())
-        .take(6)
         .collect();
 
-    if normalized.len() <= 3 {
-        return normalized;
+    if let Some(rest) = normalized.strip_prefix("VEL") {
+        if rest.is_empty() {
+            return normalized;
+        }
+        return format!("VEL-{}", group_token_chunks(rest, 4));
     }
 
-    format!("{}-{}", &normalized[..3], &normalized[3..])
+    if normalized.len() == 6 {
+        return format!("{}-{}", &normalized[..3], &normalized[3..]);
+    }
+
+    group_token_chunks(&normalized, 4)
+}
+
+fn group_token_chunks(value: &str, chunk_len: usize) -> String {
+    if value.len() <= chunk_len {
+        return value.to_string();
+    }
+    value
+        .as_bytes()
+        .chunks(chunk_len)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn pairing_token_input_candidate(value: &str) -> &str {
+    let trimmed = value.trim();
+    for delimiter in ['?', '&'] {
+        for segment in trimmed.split(delimiter).skip(1) {
+            let pair = segment.split('#').next().unwrap_or(segment);
+            let Some((key, raw_value)) = pair.split_once('=') else {
+                continue;
+            };
+            let normalized_key = key.trim().to_ascii_lowercase();
+            if matches!(
+                normalized_key.as_str(),
+                "key" | "token" | "token_code" | "pairing_token" | "pairing_key"
+            ) {
+                return raw_value;
+            }
+        }
+    }
+    trimmed
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -810,4 +848,32 @@ pub fn collect_remote_routes(
     }
 
     routes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pairing_token_normalization_preserves_long_vel_keys() {
+        assert_eq!(
+            normalize_pairing_token_input("velabcd1234efgh5678ijkl9012mnop3456"),
+            "VEL-ABCD-1234-EFGH-5678-IJKL-9012-MNOP-3456"
+        );
+    }
+
+    #[test]
+    fn pairing_token_normalization_extracts_key_from_pairing_url() {
+        assert_eq!(
+            normalize_pairing_token_input(
+                "vel://pair?url=http%3A%2F%2Fdesktop.local%3A4130&key=VEL-PAIR-123"
+            ),
+            "VEL-PAIR-123"
+        );
+    }
+
+    #[test]
+    fn pairing_token_normalization_keeps_legacy_short_grouping() {
+        assert_eq!(normalize_pairing_token_input("abc123"), "ABC-123");
+    }
 }

@@ -98,6 +98,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 2. Show desktop identity, granted scopes, and route candidates before or immediately after confirmation.
 3. Show paired, reachable, last synced, revoked, and repair-needed as distinct states.
 4. Add desktop web/CLI copy if needed so operators understand this is phone companion enrollment.
+5. Desktop pairing surfaces should render a QR code that encodes a pairing URL with the reachable desktop URL and pairing key, so generated keys can be stronger than manual-only codes.
 
 ## Slice 5: Real-Device Proof
 

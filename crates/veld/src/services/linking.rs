@@ -16,6 +16,7 @@ use crate::{errors::AppError, state::AppState};
 const DEFAULT_TOKEN_TTL_SECONDS: i64 = 900;
 const MAX_TOKEN_TTL_SECONDS: i64 = 3600;
 const LINKING_PROMPTS_SETTINGS_KEY: &str = "linking_prompts";
+const PAIRING_TOKEN_PREFIX: &str = "VEL";
 
 pub async fn issue_pairing_token(
     state: &AppState,
@@ -126,14 +127,7 @@ pub async fn redeem_pairing_token(
         return Err(AppError::bad_request("node_display_name must not be empty"));
     }
 
-    let local_token = state
-        .storage
-        .get_pairing_token_by_code(&format_pairing_token_code(&token_code))
-        .await?
-        .or(state
-            .storage
-            .get_pairing_token_by_code(token_code.as_str())
-            .await?);
+    let local_token = lookup_pairing_token(state, &request.token_code, &token_code).await?;
     if let Some((token, redeemed_at)) = local_token {
         return redeem_local_pairing_token(state, request, token_code, token, redeemed_at).await;
     }
@@ -797,20 +791,18 @@ async fn push_remote_revoke(target_base_url: &str, node_id: &str) -> Result<(), 
 }
 
 fn generate_pairing_token_code() -> String {
-    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    let bytes = *uuid::Uuid::new_v4().as_bytes();
-    let mut token = String::with_capacity(7);
-    for byte in bytes.iter().take(6) {
-        if token.len() == 3 {
-            token.push('-');
-        }
-        token.push(ALPHABET[(*byte as usize) % ALPHABET.len()] as char);
-    }
-    token
+    format_pairing_token_code(&format!(
+        "{}{}",
+        PAIRING_TOKEN_PREFIX,
+        uuid::Uuid::new_v4()
+            .simple()
+            .to_string()
+            .to_ascii_uppercase()
+    ))
 }
 
 fn normalize_pairing_token_code(value: &str) -> String {
-    value
+    pairing_token_input_candidate(value)
         .trim()
         .chars()
         .filter(|ch| ch.is_ascii_alphanumeric())
@@ -822,13 +814,68 @@ fn format_pairing_token_code(value: &str) -> String {
     let normalized = value
         .chars()
         .filter(|ch| ch.is_ascii_alphanumeric())
-        .take(6)
+        .map(|ch| ch.to_ascii_uppercase())
         .collect::<String>();
-    if normalized.len() <= 3 {
-        normalized
-    } else {
-        format!("{}-{}", &normalized[..3], &normalized[3..])
+    if let Some(rest) = normalized.strip_prefix(PAIRING_TOKEN_PREFIX) {
+        if rest.is_empty() {
+            return normalized;
+        }
+        return format!("{}-{}", PAIRING_TOKEN_PREFIX, group_token_chunks(rest, 4));
     }
+    if normalized.len() == 6 {
+        return format!("{}-{}", &normalized[..3], &normalized[3..]);
+    }
+    group_token_chunks(&normalized, 4)
+}
+
+fn group_token_chunks(value: &str, chunk_len: usize) -> String {
+    value
+        .as_bytes()
+        .chunks(chunk_len)
+        .map(|chunk| std::str::from_utf8(chunk).unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn pairing_token_input_candidate(value: &str) -> &str {
+    let trimmed = value.trim();
+    for delimiter in ['?', '&'] {
+        for segment in trimmed.split(delimiter).skip(1) {
+            let pair = segment.split('#').next().unwrap_or(segment);
+            let Some((key, raw_value)) = pair.split_once('=') else {
+                continue;
+            };
+            let normalized_key = key.trim().to_ascii_lowercase();
+            if matches!(
+                normalized_key.as_str(),
+                "key" | "token" | "token_code" | "pairing_token" | "pairing_key"
+            ) {
+                return raw_value;
+            }
+        }
+    }
+    trimmed
+}
+
+async fn lookup_pairing_token(
+    state: &AppState,
+    raw_token_code: &str,
+    normalized_token_code: &str,
+) -> Result<Option<(PairingTokenRecord, Option<OffsetDateTime>)>, AppError> {
+    let formatted_token_code = format_pairing_token_code(normalized_token_code);
+    for candidate in [
+        formatted_token_code.as_str(),
+        normalized_token_code,
+        raw_token_code.trim(),
+    ] {
+        if candidate.is_empty() {
+            continue;
+        }
+        if let Some(token) = state.storage.get_pairing_token_by_code(candidate).await? {
+            return Ok(Some(token));
+        }
+    }
+    Ok(None)
 }
 
 fn linked_node_target_base_url(record: &LinkedNodeRecord) -> Option<&str> {
@@ -926,6 +973,16 @@ mod tests {
         .await
         .unwrap();
 
+        assert!(token.token_code.starts_with("VEL-"));
+        assert!(
+            token
+                .token_code
+                .chars()
+                .filter(|ch| ch.is_ascii_alphanumeric())
+                .count()
+                >= 35
+        );
+
         let linked = redeem_pairing_token(
             &state,
             RedeemPairingTokenInput {
@@ -956,6 +1013,57 @@ mod tests {
             linked.sync_base_url.as_deref(),
             Some("http://node-beta.tailnet.ts.net:4130")
         );
+    }
+
+    #[tokio::test]
+    async fn linking_service_redeems_pairing_url_with_embedded_key() {
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage);
+        let issued_by_node_id = local_node_id(&state).await;
+
+        let token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id,
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: false,
+                    execute_repo_tasks: false,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let pairing_url = format!(
+            "vel://pair?url=http%3A%2F%2Fnode-beta.tailnet.ts.net%3A4130&key={}",
+            token.token_code
+        );
+        let linked = redeem_pairing_token(
+            &state,
+            RedeemPairingTokenInput {
+                token_code: pairing_url,
+                node_id: "node_beta".to_string(),
+                node_display_name: "Beta".to_string(),
+                transport_hint: Some("tailscale".to_string()),
+                requested_scopes: None,
+                sync_base_url: Some("http://node-beta.tailnet.ts.net:4130".to_string()),
+                tailscale_base_url: Some("http://node-beta.tailnet.ts.net:4130".to_string()),
+                lan_base_url: None,
+                localhost_base_url: None,
+                public_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(linked.node_id, "node_beta");
+        assert_eq!(linked.status, LinkStatus::Linked);
     }
 
     #[tokio::test]
