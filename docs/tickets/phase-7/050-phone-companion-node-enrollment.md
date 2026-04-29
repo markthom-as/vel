@@ -101,6 +101,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 5. [x] Desktop pairing surfaces should render a QR code that encodes a pairing URL with the reachable desktop URL and pairing key, so generated keys can be stronger than manual-only codes.
 6. [x] Desktop pairing QR/deep-link payloads include all advertised local routes, not only the primary URL.
 7. [x] iOS replaces stale cached discovered routes with the scanned pairing routes before redeeming.
+8. [x] iOS fallback pairing-key normalization preserves long `VEL-...` QR keys instead of truncating to the legacy short-code shape.
 
 ## Slice 5: Real-Device Proof
 
@@ -130,6 +131,7 @@ Required before marking complete:
 - `cargo test -p veld linking`
 - `cargo test -p vel-storage linking_repo`
 - `swift test --package-path clients/apple/VelAPI`
+- `swift test --package-path clients/apple/Packages/VelAppleModules --filter NoopEmbeddedLinkingSettingsBridgeTests`
 - physical iPhone pairing proof against desktop `veld`
 - revoke/repair manual proof
 - `git diff --check -- docs/cognitive-agent-architecture/devices/phone-companion-node-runtime.md docs/tickets/phase-7/050-phone-companion-node-enrollment.md`

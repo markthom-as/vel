@@ -52,6 +52,10 @@ let package = Package(
         .testTarget(
             name: "VelApplicationTests",
             dependencies: ["VelApplication"]
+        ),
+        .testTarget(
+            name: "VelEmbeddedBridgeTests",
+            dependencies: ["VelEmbeddedBridge"]
         )
     ]
 )

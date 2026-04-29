@@ -810,13 +810,21 @@ public struct NoopEmbeddedLinkingSettingsBridge: EmbeddedLinkingSettingsBridge {
     public init() {}
 
     public func normalizePairingTokenInput(_ value: String) -> String {
-        let normalized = value.uppercased().filter { character in
+        let candidate = pairingTokenInputCandidate(value)
+        let normalized = candidate.uppercased().filter { character in
             character.isASCII && (character.isLetter || character.isNumber)
-        }.prefix(6)
+        }
         let text = String(normalized)
-        if text.count <= 3 { return text }
-        let splitIndex = text.index(text.startIndex, offsetBy: 3)
-        return "\(text[..<splitIndex])-\(text[splitIndex...])"
+        if text.hasPrefix("VEL") {
+            let rest = String(text.dropFirst(3))
+            if rest.isEmpty { return text }
+            return "VEL-\(Self.groupTokenChunks(rest, chunkLength: 4))"
+        }
+        if text.count == 6 {
+            let splitIndex = text.index(text.startIndex, offsetBy: 3)
+            return "\(text[..<splitIndex])-\(text[splitIndex...])"
+        }
+        return Self.groupTokenChunks(text, chunkLength: 4)
     }
 
     public func collectRemoteRoutes(
@@ -842,6 +850,56 @@ public struct NoopEmbeddedLinkingSettingsBridge: EmbeddedLinkingSettingsBridge {
             routes.append(EmbeddedRemoteRouteSummary(label: label, baseURL: trimmed))
         }
         return routes
+    }
+
+    private func pairingTokenInputCandidate(_ value: String) -> String {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let components = URLComponents(string: trimmed) {
+            for item in components.queryItems ?? [] {
+                let name = item.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if Self.pairingTokenQueryNames.contains(name),
+                   let candidate = item.value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                   !candidate.isEmpty {
+                    return candidate
+                }
+            }
+        }
+        for delimiter in [Character("?"), Character("&")] {
+            let segments = trimmed.split(separator: delimiter, omittingEmptySubsequences: false).dropFirst()
+            for segment in segments {
+                let pair = segment.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? String(segment)
+                guard let equalsIndex = pair.firstIndex(of: "=") else { continue }
+                let name = pair[..<equalsIndex].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard Self.pairingTokenQueryNames.contains(name) else { continue }
+                let rawValue = pair[pair.index(after: equalsIndex)...]
+                let decodedValue = String(rawValue).removingPercentEncoding ?? String(rawValue)
+                let candidate = decodedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !candidate.isEmpty {
+                    return candidate
+                }
+            }
+        }
+        return trimmed
+    }
+
+    private static let pairingTokenQueryNames: Set<String> = [
+        "key",
+        "token",
+        "token_code",
+        "pairing_token",
+        "pairing_key",
+    ]
+
+    private static func groupTokenChunks(_ value: String, chunkLength: Int) -> String {
+        guard value.count > chunkLength else { return value }
+        var chunks: [String] = []
+        var index = value.startIndex
+        while index < value.endIndex {
+            let next = value.index(index, offsetBy: chunkLength, limitedBy: value.endIndex) ?? value.endIndex
+            chunks.append(String(value[index..<next]))
+            index = next
+        }
+        return chunks.joined(separator: "-")
     }
 }
 
