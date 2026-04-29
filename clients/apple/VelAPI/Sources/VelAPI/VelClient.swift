@@ -360,6 +360,10 @@ public final class VelClient {
         try await post("/v1/apple/voice/turn", body: request)
     }
 
+    public func appleDuplexVoiceEvents(_ request: AppleDuplexVoiceEventsRequestData) async throws -> AppleDuplexVoiceEventsResponseData {
+        try await post("/v1/apple/voice/duplex/events", body: request)
+    }
+
     public func appleBehaviorSummary() async throws -> AppleBehaviorSummaryData {
         try await get("/v1/apple/behavior-summary")
     }

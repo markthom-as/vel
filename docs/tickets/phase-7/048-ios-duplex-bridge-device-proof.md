@@ -1,6 +1,6 @@
 ---
 title: iOS Duplex Bridge Real-Device Proof
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -48,10 +48,10 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 
 # Implementation Steps
 
-1. Audit current VeliOS voice capture/playback code and identify the minimum event mapping into the portable speech-engine seam.
-2. Add or reuse the smallest backend boundary needed to receive iOS duplex bridge events while preserving route-handler thinness.
-3. Add focused Rust tests for any new DTO, route, or service behavior.
-4. Add focused Swift package tests for request encoding or client helper changes where practical.
+1. Audit current VeliOS voice capture/playback code and identify the minimum event mapping into the portable speech-engine seam. **Status: in progress; existing VeliOS owns `SFSpeechRecognizer`, `AVAudioSession`, transcript edits, backend voice-turn submission, and local response playback.**
+2. Add or reuse the smallest backend boundary needed to receive iOS duplex bridge events while preserving route-handler thinness. **Status: in progress; `POST /v1/apple/voice/duplex/events` now batch-applies typed speech events to the portable Rust state machine without persisting durable voice session state.**
+3. Add focused Rust tests for any new DTO, route, or service behavior. **Status: in progress; DTO wire shape and event-batch service behavior are covered.**
+4. Add focused Swift package tests for request encoding or client helper changes where practical. **Status: in progress; `VelAPI` has matching models, a client helper, and request/response coverage.**
 5. Run VeliOS on a physical iPhone and record evidence for listening, partial/final transcript submission, assistant playback, barge-in/cancel, and recovery.
 6. Update this ticket with shipped status, exact verification commands, and any remaining real-device caveats.
 
@@ -65,9 +65,12 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 
 # Verification
 
-- `cargo test -p vel-core speech`
-- `cargo test -p veld speech_engine`
-- `cargo test -p veld --test duplex_speech_engine`
-- `swift test --package-path clients/apple/VelAPI`
+- `cargo test -p vel-api-types apple_duplex_voice_event_request_uses_stable_tagged_wire_shape` **(passing for the backend DTO wire shape)**
+- `cargo test -p veld apple_duplex_event_batch_returns_state_and_flush_evidence` **(passing for the first event-batch service proof)**
+- `cargo test -p veld speech_engine` **(passing)**
+- `cargo test -p veld --test duplex_speech_engine` **(passing)**
+- `swift test --package-path clients/apple/VelAPI --filter AppleDuplexVoiceEventsTests` **(passing for the Swift client helper)**
+- `swift test --package-path clients/apple/VelAPI` **(passing)**
+- `cargo fmt --all --check` **(passing)**
 - iPhone real-device run of `VeliOS`, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/048-ios-duplex-bridge-device-proof.md`

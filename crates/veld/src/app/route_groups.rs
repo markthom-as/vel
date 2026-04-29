@@ -70,6 +70,10 @@ pub(super) fn operator_authenticated_routes() -> Router<AppState> {
             post(routes::apple::apple_voice_turn),
         )
         .route(
+            "/v1/apple/voice/duplex/events",
+            post(routes::apple::apple_duplex_voice_events),
+        )
+        .route(
             "/v1/apple/behavior-summary",
             get(routes::apple::apple_behavior_summary),
         )

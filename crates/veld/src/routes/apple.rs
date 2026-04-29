@@ -1,6 +1,7 @@
 use axum::{extract::State, Json};
 use vel_api_types::{
-    ApiResponse, AppleBehaviorSummaryData, AppleVoiceTurnRequestData, AppleVoiceTurnResponseData,
+    ApiResponse, AppleBehaviorSummaryData, AppleDuplexVoiceEventsRequestData,
+    AppleDuplexVoiceEventsResponseData, AppleVoiceTurnRequestData, AppleVoiceTurnResponseData,
 };
 
 use crate::{errors::AppError, routes::response, services, state::AppState};
@@ -31,4 +32,16 @@ pub async fn apple_voice_turn(
 ) -> Result<Json<ApiResponse<AppleVoiceTurnResponseData>>, AppError> {
     let data = services::apple_voice::apple_voice_turn(&state, payload.into()).await?;
     Ok(response::success(data.into()))
+}
+
+/// POST /v1/apple/voice/duplex/events
+///
+/// Applies a bounded batch of iOS/watch speech-engine events to the portable Rust duplex state
+/// machine. The endpoint is an authenticated bridge/proof seam: Apple clients still own native
+/// audio session policy and no durable voice session state is persisted here.
+pub async fn apple_duplex_voice_events(
+    Json(payload): Json<AppleDuplexVoiceEventsRequestData>,
+) -> Result<Json<ApiResponse<AppleDuplexVoiceEventsResponseData>>, AppError> {
+    let data = services::speech_engine::apply_apple_duplex_events(payload);
+    Ok(response::success(data))
 }

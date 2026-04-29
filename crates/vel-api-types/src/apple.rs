@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use vel_core::CaptureId;
+use vel_core::{CaptureId, ConversationId};
 
 use crate::UnixSeconds;
 
@@ -193,6 +193,296 @@ impl From<AppleVoiceTurnRequestData> for vel_core::AppleVoiceTurnRequest {
             provenance: value.provenance.map(Into::into),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeechClientSurfaceData {
+    Ios,
+    WatchProxy,
+    DesktopHarness,
+}
+
+impl From<vel_core::SpeechClientSurface> for SpeechClientSurfaceData {
+    fn from(value: vel_core::SpeechClientSurface) -> Self {
+        match value {
+            vel_core::SpeechClientSurface::Ios => Self::Ios,
+            vel_core::SpeechClientSurface::WatchProxy => Self::WatchProxy,
+            vel_core::SpeechClientSurface::DesktopHarness => Self::DesktopHarness,
+        }
+    }
+}
+
+impl From<SpeechClientSurfaceData> for vel_core::SpeechClientSurface {
+    fn from(value: SpeechClientSurfaceData) -> Self {
+        match value {
+            SpeechClientSurfaceData::Ios => Self::Ios,
+            SpeechClientSurfaceData::WatchProxy => Self::WatchProxy,
+            SpeechClientSurfaceData::DesktopHarness => Self::DesktopHarness,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeechSampleFormatData {
+    Pcm16,
+    F32,
+}
+
+impl From<vel_core::SpeechSampleFormat> for SpeechSampleFormatData {
+    fn from(value: vel_core::SpeechSampleFormat) -> Self {
+        match value {
+            vel_core::SpeechSampleFormat::Pcm16 => Self::Pcm16,
+            vel_core::SpeechSampleFormat::F32 => Self::F32,
+        }
+    }
+}
+
+impl From<SpeechSampleFormatData> for vel_core::SpeechSampleFormat {
+    fn from(value: SpeechSampleFormatData) -> Self {
+        match value {
+            SpeechSampleFormatData::Pcm16 => Self::Pcm16,
+            SpeechSampleFormatData::F32 => Self::F32,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechAudioFormatData {
+    pub sample_rate_hz: u32,
+    pub channels: u16,
+    pub sample_format: SpeechSampleFormatData,
+}
+
+impl From<vel_core::SpeechAudioFormat> for SpeechAudioFormatData {
+    fn from(value: vel_core::SpeechAudioFormat) -> Self {
+        Self {
+            sample_rate_hz: value.sample_rate_hz,
+            channels: value.channels,
+            sample_format: value.sample_format.into(),
+        }
+    }
+}
+
+impl From<SpeechAudioFormatData> for vel_core::SpeechAudioFormat {
+    fn from(value: SpeechAudioFormatData) -> Self {
+        Self {
+            sample_rate_hz: value.sample_rate_hz,
+            channels: value.channels,
+            sample_format: value.sample_format.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechAudioBufferDescriptorData {
+    pub sequence_id: u64,
+    pub frame_count: u32,
+    pub format: SpeechAudioFormatData,
+}
+
+impl From<vel_core::SpeechAudioBufferDescriptor> for SpeechAudioBufferDescriptorData {
+    fn from(value: vel_core::SpeechAudioBufferDescriptor) -> Self {
+        Self {
+            sequence_id: value.sequence_id,
+            frame_count: value.frame_count,
+            format: value.format.into(),
+        }
+    }
+}
+
+impl From<SpeechAudioBufferDescriptorData> for vel_core::SpeechAudioBufferDescriptor {
+    fn from(value: SpeechAudioBufferDescriptorData) -> Self {
+        Self {
+            sequence_id: value.sequence_id,
+            frame_count: value.frame_count,
+            format: value.format.into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SpeechTurnStateData {
+    Idle,
+    Listening,
+    UserSpeaking,
+    AssistantThinking,
+    AssistantSpeaking,
+    Interrupted,
+    Cancelled,
+    Recovering,
+    Terminal,
+}
+
+impl From<vel_core::SpeechTurnState> for SpeechTurnStateData {
+    fn from(value: vel_core::SpeechTurnState) -> Self {
+        match value {
+            vel_core::SpeechTurnState::Idle => Self::Idle,
+            vel_core::SpeechTurnState::Listening => Self::Listening,
+            vel_core::SpeechTurnState::UserSpeaking => Self::UserSpeaking,
+            vel_core::SpeechTurnState::AssistantThinking => Self::AssistantThinking,
+            vel_core::SpeechTurnState::AssistantSpeaking => Self::AssistantSpeaking,
+            vel_core::SpeechTurnState::Interrupted => Self::Interrupted,
+            vel_core::SpeechTurnState::Cancelled => Self::Cancelled,
+            vel_core::SpeechTurnState::Recovering => Self::Recovering,
+            vel_core::SpeechTurnState::Terminal => Self::Terminal,
+        }
+    }
+}
+
+impl From<SpeechTurnStateData> for vel_core::SpeechTurnState {
+    fn from(value: SpeechTurnStateData) -> Self {
+        match value {
+            SpeechTurnStateData::Idle => Self::Idle,
+            SpeechTurnStateData::Listening => Self::Listening,
+            SpeechTurnStateData::UserSpeaking => Self::UserSpeaking,
+            SpeechTurnStateData::AssistantThinking => Self::AssistantThinking,
+            SpeechTurnStateData::AssistantSpeaking => Self::AssistantSpeaking,
+            SpeechTurnStateData::Interrupted => Self::Interrupted,
+            SpeechTurnStateData::Cancelled => Self::Cancelled,
+            SpeechTurnStateData::Recovering => Self::Recovering,
+            SpeechTurnStateData::Terminal => Self::Terminal,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SpeechClientEventData {
+    StartListening {
+        surface: SpeechClientSurfaceData,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        conversation_id: Option<String>,
+    },
+    AudioInput {
+        buffer: SpeechAudioBufferDescriptorData,
+    },
+    PartialTranscript {
+        text: String,
+    },
+    FinalTranscript {
+        text: String,
+    },
+    AssistantStarted,
+    AssistantPlaybackStarted,
+    BargeIn,
+    Cancel,
+    Recover,
+    Finish,
+}
+
+impl From<vel_core::SpeechClientEvent> for SpeechClientEventData {
+    fn from(value: vel_core::SpeechClientEvent) -> Self {
+        match value {
+            vel_core::SpeechClientEvent::StartListening {
+                surface,
+                conversation_id,
+            } => Self::StartListening {
+                surface: surface.into(),
+                conversation_id: conversation_id.map(|id| id.to_string()),
+            },
+            vel_core::SpeechClientEvent::AudioInput { buffer } => Self::AudioInput {
+                buffer: buffer.into(),
+            },
+            vel_core::SpeechClientEvent::PartialTranscript { text } => {
+                Self::PartialTranscript { text }
+            }
+            vel_core::SpeechClientEvent::FinalTranscript { text } => Self::FinalTranscript { text },
+            vel_core::SpeechClientEvent::AssistantStarted => Self::AssistantStarted,
+            vel_core::SpeechClientEvent::AssistantPlaybackStarted => Self::AssistantPlaybackStarted,
+            vel_core::SpeechClientEvent::BargeIn => Self::BargeIn,
+            vel_core::SpeechClientEvent::Cancel => Self::Cancel,
+            vel_core::SpeechClientEvent::Recover => Self::Recover,
+            vel_core::SpeechClientEvent::Finish => Self::Finish,
+        }
+    }
+}
+
+impl From<SpeechClientEventData> for vel_core::SpeechClientEvent {
+    fn from(value: SpeechClientEventData) -> Self {
+        match value {
+            SpeechClientEventData::StartListening {
+                surface,
+                conversation_id,
+            } => Self::StartListening {
+                surface: surface.into(),
+                conversation_id: conversation_id.map(ConversationId::from),
+            },
+            SpeechClientEventData::AudioInput { buffer } => Self::AudioInput {
+                buffer: buffer.into(),
+            },
+            SpeechClientEventData::PartialTranscript { text } => Self::PartialTranscript { text },
+            SpeechClientEventData::FinalTranscript { text } => Self::FinalTranscript { text },
+            SpeechClientEventData::AssistantStarted => Self::AssistantStarted,
+            SpeechClientEventData::AssistantPlaybackStarted => Self::AssistantPlaybackStarted,
+            SpeechClientEventData::BargeIn => Self::BargeIn,
+            SpeechClientEventData::Cancel => Self::Cancel,
+            SpeechClientEventData::Recover => Self::Recover,
+            SpeechClientEventData::Finish => Self::Finish,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechTransitionData {
+    pub from: SpeechTurnStateData,
+    pub to: SpeechTurnStateData,
+    pub event: SpeechClientEventData,
+    pub requires_output_flush: bool,
+}
+
+impl From<vel_core::SpeechTransition> for SpeechTransitionData {
+    fn from(value: vel_core::SpeechTransition) -> Self {
+        Self {
+            from: value.from.into(),
+            to: value.to.into(),
+            event: value.event.into(),
+            requires_output_flush: value.requires_output_flush,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpeechEngineStateData {
+    pub turn_state: SpeechTurnStateData,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface: Option<SpeechClientSurfaceData>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_partial_transcript: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_transcript: Option<String>,
+    pub interrupted_generation: u64,
+}
+
+impl From<vel_core::SpeechEngineState> for SpeechEngineStateData {
+    fn from(value: vel_core::SpeechEngineState) -> Self {
+        Self {
+            turn_state: value.turn_state.into(),
+            surface: value.surface.map(Into::into),
+            conversation_id: value.conversation_id.map(|id| id.to_string()),
+            last_partial_transcript: value.last_partial_transcript,
+            final_transcript: value.final_transcript,
+            interrupted_generation: value.interrupted_generation,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppleDuplexVoiceEventsRequestData {
+    #[serde(default)]
+    pub events: Vec<SpeechClientEventData>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppleDuplexVoiceEventsResponseData {
+    pub state: SpeechEngineStateData,
+    #[serde(default)]
+    pub transitions: Vec<SpeechTransitionData>,
+    pub requires_output_flush: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -420,5 +710,67 @@ impl From<vel_core::AppleVoiceTurnResponse> for AppleVoiceTurnResponseData {
             schedule: value.schedule.map(Into::into),
             behavior_summary: value.behavior_summary.map(Into::into),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        AppleDuplexVoiceEventsRequestData, SpeechAudioBufferDescriptorData, SpeechAudioFormatData,
+        SpeechClientEventData, SpeechClientSurfaceData, SpeechSampleFormatData,
+    };
+    use serde_json::json;
+
+    #[test]
+    fn apple_duplex_voice_event_request_uses_stable_tagged_wire_shape() {
+        let request = AppleDuplexVoiceEventsRequestData {
+            events: vec![
+                SpeechClientEventData::StartListening {
+                    surface: SpeechClientSurfaceData::Ios,
+                    conversation_id: Some("conv_ios_duplex".to_string()),
+                },
+                SpeechClientEventData::AudioInput {
+                    buffer: SpeechAudioBufferDescriptorData {
+                        sequence_id: 7,
+                        frame_count: 480,
+                        format: SpeechAudioFormatData {
+                            sample_rate_hz: 16_000,
+                            channels: 1,
+                            sample_format: SpeechSampleFormatData::Pcm16,
+                        },
+                    },
+                },
+                SpeechClientEventData::BargeIn,
+            ],
+        };
+
+        let encoded = serde_json::to_value(request).expect("duplex request should encode");
+        assert_eq!(
+            encoded,
+            json!({
+                "events": [
+                    {
+                        "type": "start_listening",
+                        "surface": "ios",
+                        "conversation_id": "conv_ios_duplex"
+                    },
+                    {
+                        "type": "audio_input",
+                        "buffer": {
+                            "sequence_id": 7,
+                            "frame_count": 480,
+                            "format": {
+                                "sample_rate_hz": 16000,
+                                "channels": 1,
+                                "sample_format": "pcm16"
+                            }
+                        }
+                    },
+                    {
+                        "type": "barge_in"
+                    }
+                ]
+            })
+        );
     }
 }

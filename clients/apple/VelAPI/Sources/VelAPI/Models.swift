@@ -277,6 +277,131 @@ public struct AppleVoiceTurnRequestData: Codable, Sendable {
     }
 }
 
+public enum SpeechClientSurfaceData: String, Codable, Sendable {
+    case ios
+    case watchProxy = "watch_proxy"
+    case desktopHarness = "desktop_harness"
+}
+
+public enum SpeechSampleFormatData: String, Codable, Sendable {
+    case pcm16
+    case f32
+}
+
+public struct SpeechAudioFormatData: Codable, Sendable {
+    public let sample_rate_hz: Int
+    public let channels: Int
+    public let sample_format: SpeechSampleFormatData
+
+    public init(sampleRateHz: Int, channels: Int, sampleFormat: SpeechSampleFormatData) {
+        self.sample_rate_hz = sampleRateHz
+        self.channels = channels
+        self.sample_format = sampleFormat
+    }
+}
+
+public struct SpeechAudioBufferDescriptorData: Codable, Sendable {
+    public let sequence_id: Int
+    public let frame_count: Int
+    public let format: SpeechAudioFormatData
+
+    public init(sequenceID: Int, frameCount: Int, format: SpeechAudioFormatData) {
+        self.sequence_id = sequenceID
+        self.frame_count = frameCount
+        self.format = format
+    }
+}
+
+public enum SpeechTurnStateData: String, Codable, Sendable {
+    case idle
+    case listening
+    case userSpeaking = "user_speaking"
+    case assistantThinking = "assistant_thinking"
+    case assistantSpeaking = "assistant_speaking"
+    case interrupted
+    case cancelled
+    case recovering
+    case terminal
+}
+
+public struct SpeechClientEventData: Codable, Sendable {
+    public let type: String
+    public let surface: SpeechClientSurfaceData?
+    public let conversation_id: String?
+    public let buffer: SpeechAudioBufferDescriptorData?
+    public let text: String?
+
+    public init(
+        type: String,
+        surface: SpeechClientSurfaceData? = nil,
+        conversationID: String? = nil,
+        buffer: SpeechAudioBufferDescriptorData? = nil,
+        text: String? = nil
+    ) {
+        self.type = type
+        self.surface = surface
+        self.conversation_id = conversationID
+        self.buffer = buffer
+        self.text = text
+    }
+
+    public static func startListening(
+        surface: SpeechClientSurfaceData,
+        conversationID: String? = nil
+    ) -> Self {
+        Self(type: "start_listening", surface: surface, conversationID: conversationID)
+    }
+
+    public static func audioInput(buffer: SpeechAudioBufferDescriptorData) -> Self {
+        Self(type: "audio_input", buffer: buffer)
+    }
+
+    public static func partialTranscript(_ text: String) -> Self {
+        Self(type: "partial_transcript", text: text)
+    }
+
+    public static func finalTranscript(_ text: String) -> Self {
+        Self(type: "final_transcript", text: text)
+    }
+
+    public static let assistantStarted = Self(type: "assistant_started")
+    public static let assistantPlaybackStarted = Self(type: "assistant_playback_started")
+    public static let bargeIn = Self(type: "barge_in")
+    public static let cancel = Self(type: "cancel")
+    public static let recover = Self(type: "recover")
+    public static let finish = Self(type: "finish")
+}
+
+public struct SpeechTransitionData: Codable, Sendable {
+    public let from: SpeechTurnStateData
+    public let to: SpeechTurnStateData
+    public let event: SpeechClientEventData
+    public let requires_output_flush: Bool
+}
+
+public struct SpeechEngineStateData: Codable, Sendable {
+    public let turn_state: SpeechTurnStateData
+    public let surface: SpeechClientSurfaceData?
+    public let conversation_id: String?
+    public let last_partial_transcript: String?
+    public let final_transcript: String?
+    public let interrupted_generation: Int
+}
+
+public struct AppleDuplexVoiceEventsRequestData: Codable, Sendable {
+    public let events: [SpeechClientEventData]
+
+    public init(events: [SpeechClientEventData]) {
+        self.events = events
+    }
+}
+
+public struct AppleDuplexVoiceEventsResponseData: Codable, Sendable {
+    public let state: SpeechEngineStateData
+    public let transitions: [SpeechTransitionData]
+    public let requires_output_flush: Bool
+}
+
 public enum AppleResponseModeData: String, Codable, Sendable {
     case spokenSummary = "spoken_summary"
     case card

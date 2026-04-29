@@ -1,3 +1,6 @@
+use vel_api_types::{
+    AppleDuplexVoiceEventsRequestData, AppleDuplexVoiceEventsResponseData, SpeechTransitionData,
+};
 use vel_core::{
     ConversationId, SpeechAudioBufferDescriptor, SpeechClientEvent, SpeechClientSurface,
     SpeechEngineState, SpeechTransition, SpeechTurnState,
@@ -86,9 +89,37 @@ impl SpeechEngineSession {
     }
 }
 
+pub fn apply_apple_duplex_events(
+    request: AppleDuplexVoiceEventsRequestData,
+) -> AppleDuplexVoiceEventsResponseData {
+    let mut state = SpeechEngineState::default();
+    let transitions: Vec<SpeechTransition> = request
+        .events
+        .into_iter()
+        .map(|event| state.apply(event.into()))
+        .collect();
+    let requires_output_flush = transitions
+        .iter()
+        .any(|transition| transition.requires_output_flush);
+
+    AppleDuplexVoiceEventsResponseData {
+        state: state.into(),
+        transitions: transitions
+            .into_iter()
+            .map(SpeechTransitionData::from)
+            .collect(),
+        requires_output_flush,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::SpeechEngineSession;
+    use super::{apply_apple_duplex_events, SpeechEngineSession};
+    use vel_api_types::{
+        AppleDuplexVoiceEventsRequestData, SpeechAudioBufferDescriptorData, SpeechAudioFormatData,
+        SpeechClientEventData, SpeechClientSurfaceData, SpeechSampleFormatData,
+        SpeechTurnStateData,
+    };
     use vel_core::{
         ConversationId, SpeechAudioBufferDescriptor, SpeechAudioFormat, SpeechClientSurface,
         SpeechSampleFormat, SpeechTurnState,
@@ -162,5 +193,46 @@ mod tests {
 
         session.finish();
         assert_eq!(session.current_turn_state(), SpeechTurnState::Terminal);
+    }
+
+    #[test]
+    fn apple_duplex_event_batch_returns_state_and_flush_evidence() {
+        let response = apply_apple_duplex_events(AppleDuplexVoiceEventsRequestData {
+            events: vec![
+                SpeechClientEventData::StartListening {
+                    surface: SpeechClientSurfaceData::Ios,
+                    conversation_id: Some("conv_ios_duplex".to_string()),
+                },
+                SpeechClientEventData::FinalTranscript {
+                    text: "brief me".to_string(),
+                },
+                SpeechClientEventData::AssistantPlaybackStarted,
+                SpeechClientEventData::AudioInput {
+                    buffer: SpeechAudioBufferDescriptorData {
+                        sequence_id: 1,
+                        frame_count: 480,
+                        format: SpeechAudioFormatData {
+                            sample_rate_hz: 16_000,
+                            channels: 1,
+                            sample_format: SpeechSampleFormatData::Pcm16,
+                        },
+                    },
+                },
+                SpeechClientEventData::PartialTranscript {
+                    text: "stop".to_string(),
+                },
+            ],
+        });
+
+        assert_eq!(response.state.turn_state, SpeechTurnStateData::UserSpeaking);
+        assert_eq!(
+            response.state.conversation_id.as_deref(),
+            Some("conv_ios_duplex")
+        );
+        assert_eq!(response.state.interrupted_generation, 1);
+        assert!(response.requires_output_flush);
+        assert!(response.transitions.iter().any(|transition| transition.to
+            == SpeechTurnStateData::Interrupted
+            && transition.requires_output_flush));
     }
 }
