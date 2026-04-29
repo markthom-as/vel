@@ -3238,6 +3238,13 @@ private struct VoiceTab: View {
                         Task { await voiceModel.speakLatestResponse(using: store) }
                     }
                     .velActionButtonStyle()
+
+                    if voiceModel.isAssistantPlaybackActive {
+                        Button("Stop response") {
+                            Task { await voiceModel.cancelAssistantPlayback(using: store) }
+                        }
+                        .velActionButtonStyle()
+                    }
                 } else {
                     Text("Run a voice query like “what matters right now?” or “give me a behavior summary” for a backend-owned reply.")
                         .font(.caption)
@@ -5925,6 +5932,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
     @Published var suggestedText = ""
     @Published var history: [VoiceCaptureEntry] = []
     @Published var latestResponse: VoiceResponse?
+    @Published private(set) var isAssistantPlaybackActive = false
     @Published private(set) var latestDuplexState: SpeechTurnStateData = .idle
 
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en_US"))
@@ -5949,6 +5957,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         self.appEnvironment = appEnvironment
         self.offlineStore = offlineStore
         super.init()
+        speechSynthesizer.delegate = self
         loadHistory()
         restoreDraft()
     }
@@ -6007,7 +6016,16 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
         speechSynthesizer.speak(utterance)
+        isAssistantPlaybackActive = true
         appendDuplexEvent(.assistantPlaybackStarted)
+        await submitDuplexEventsIfReachable(using: store)
+    }
+
+    func cancelAssistantPlayback(using store: VelClientStore) async {
+        guard speechSynthesizer.isSpeaking || isAssistantPlaybackActive else { return }
+        speechSynthesizer.stopSpeaking(at: .immediate)
+        isAssistantPlaybackActive = false
+        appendDuplexEvent(.cancel)
         await submitDuplexEventsIfReachable(using: store)
     }
 
@@ -6084,10 +6102,13 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         offlineStore.clearVoiceDraft()
         if speechSynthesizer.isSpeaking {
             appendDuplexEvent(.bargeIn)
+        } else if latestDuplexState == .cancelled || latestDuplexState == .interrupted {
+            appendDuplexEvent(.recover)
         } else {
             resetDuplexEvents()
         }
         speechSynthesizer.stopSpeaking(at: .immediate)
+        isAssistantPlaybackActive = false
 
         if speechPermission == .unknown || microphonePermission == .unknown {
             await requestPermissions()
@@ -7377,6 +7398,16 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         @unknown default:
             return .unknown
         }
+    }
+}
+
+extension VoiceCaptureModel: AVSpeechSynthesizerDelegate {
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        isAssistantPlaybackActive = false
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        isAssistantPlaybackActive = false
     }
 }
 
