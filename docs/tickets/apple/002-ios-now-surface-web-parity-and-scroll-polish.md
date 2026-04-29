@@ -1,6 +1,6 @@
 ---
 title: iOS Now Surface Web Parity And Scroll Polish
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -74,3 +74,32 @@ The web Now surface provides the parity target: current state, metric strip, tas
 - iPhone screenshot after increasing Dynamic Type at least one step, or simulator equivalent if physical setting change is impractical.
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
 - If touched helpers have pure formatting logic, add focused Swift tests or previews where practical.
+
+# Implementation Notes
+
+## 2026-04-29 live first-viewport cleanup
+
+Physical screenshot evidence:
+
+- Baseline before cleanup: `/Users/jove/Desktop/Screenshot 2026-04-29 at 1.40.53 AM.png`
+- Post-cleanup physical iPhone screenshot from Xcode Devices: `/Users/jove/Desktop/Screenshot 2026-04-29 at 1.59.59 AM.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Hides the full runtime diagnostics card while `veld` is reachable and there are no route failures.
+- Replaces the duplicated `Vel Now` body header with a compact date/context card below the navigation title.
+- Converts header buckets and current-state counters from horizontal strips to adaptive wrapping grids.
+- Removes the duplicated active-lane action block from `Current state`; next work remains visible in the compact current-state content and the dedicated task lane remains the owner for task actions.
+- Adds interactive keyboard dismissal to the Now scroll view.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
+- Physical screenshot shows live state over `192.168.1.66:4130` with no cached/unavailable copy in the first viewport.
+
+Still outstanding for ticket closeout:
+
+- Dynamic Type screenshot.
+- Manual pull-to-refresh screenshot.
+- Final bottom-tab overlap check at the end of the full Now scroll, not only the first viewport.

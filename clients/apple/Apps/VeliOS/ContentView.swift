@@ -456,6 +456,14 @@ struct ContentView: View {
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") {
+                    dismissKeyboard()
+                }
+            }
+        }
     }
 
     @ViewBuilder
@@ -687,7 +695,9 @@ private struct TodayTab: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 todayHeader
-                runtimeSection
+                if !store.isReachable || store.routeAttemptSummary != nil {
+                    runtimeSection
+                }
                 focusSection
                 triageSection
                 calendarSection
@@ -784,6 +794,7 @@ private struct TodayTab: View {
             .padding(.bottom, 120)
         }
         .modifier(TopAlignedScrollContent())
+        .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
     }
 
@@ -792,14 +803,21 @@ private struct TodayTab: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(cachedNow?.header?.title ?? "Vel Now")
-                        .font(.system(.largeTitle, design: .rounded, weight: .bold))
                     Text(cachedNow?.status_row?.date_label ?? Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.headline)
+                    if let contextLabel = cachedNow?.status_row?.context_label, !contextLabel.isEmpty {
+                        Text(contextLabel)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    } else {
+                        Text("Current focus and follow-through")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
 
                 HStack(spacing: 10) {
                     Menu {
@@ -839,25 +857,13 @@ private struct TodayTab: View {
             }
 
             if let buckets = cachedNow?.header?.buckets, !buckets.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(buckets) { bucket in
-                            HStack(spacing: 6) {
-                                Text(nowHeaderBucketLabel(bucket.kind))
-                                if showNowBucketCount(bucket) {
-                                    Text("\(bucket.count)")
-                                        .font(.caption2)
-                                        .padding(.horizontal, 6)
-                                        .padding(.vertical, 2)
-                                        .background(Color.white.opacity(0.08), in: Capsule())
-                                }
-                            }
-                            .font(.caption)
-                            .foregroundStyle(bucket.urgent ? Color.orange : .secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Color.white.opacity(0.04), in: Capsule())
-                        }
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    ForEach(buckets) { bucket in
+                        bucketChip(bucket)
                     }
                 }
             }
@@ -866,22 +872,34 @@ private struct TodayTab: View {
         .padding(14)
         .background(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.orange.opacity(0.18),
-                            Color.orange.opacity(0.08),
-                            Color(uiColor: .secondarySystemGroupedBackground)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.orange.opacity(0.12), lineWidth: 1)
+                .stroke(Color.orange.opacity(0.10), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func bucketChip(_ bucket: NowHeaderBucketData) -> some View {
+        HStack(spacing: 6) {
+            Text(nowHeaderBucketLabel(bucket.kind))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+            if showNowBucketCount(bucket) {
+                Text("\(bucket.count)")
+                    .font(.caption2)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Color.white.opacity(0.08), in: Capsule())
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(bucket.urgent ? Color.orange : .secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color.white.opacity(0.04), in: Capsule())
     }
 
     @ViewBuilder
@@ -902,13 +920,15 @@ private struct TodayTab: View {
         SurfaceSectionCard("Current state") {
             VStack(alignment: .leading, spacing: 12) {
                 if let summary = cachedNow?.summary {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            summaryBadge("Mode", summary.mode.label)
-                            summaryBadge("Phase", summary.phase.label)
-                            summaryBadge("Meds", summary.meds.label)
-                            summaryBadge(summary.risk.label, summary.risk.level.replacingOccurrences(of: "_", with: " ").capitalized)
-                        }
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)],
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
+                        summaryBadge("Mode", summary.mode.label)
+                        summaryBadge("Phase", summary.phase.label)
+                        summaryBadge("Meds", summary.meds.label)
+                        summaryBadge(summary.risk.label, summary.risk.level.replacingOccurrences(of: "_", with: " ").capitalized)
                     }
                 }
 
@@ -940,7 +960,11 @@ private struct TodayTab: View {
                     }
                     .frame(height: 8)
 
-                    HStack(spacing: 8) {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
                         summaryBadge("Active", "\(activeLaneItems.count)")
                         summaryBadge("Pending", "\(pendingLaneItems.count)")
                         summaryBadge("Done", "\(completedLaneItems.count)")
@@ -967,44 +991,7 @@ private struct TodayTab: View {
                     }
                 }
 
-                if let focusTask {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("Active lane")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text(focusTask.task_kind.rawValue.capitalized)
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        }
-
-                        Text(focusTask.text)
-                            .font(.headline)
-
-                        if let project = focusTask.project {
-                            Text(project)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack {
-                            if focusTask.task_kind == .commitment && focusTask.state != "completed" {
-                                Button("Mark done") {
-                                    Task { await store.markCommitmentDone(id: focusTask.id) }
-                                }
-                                .velProminentActionButtonStyle()
-                            }
-
-                            Button("Continue in threads") {
-                                onOpenThreads()
-                            }
-                            .velActionButtonStyle()
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(12)
-                    .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                } else {
+                if focusTask == nil {
                     Text("No active task is staged right now.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1268,10 +1255,15 @@ private struct TodayTab: View {
             Text(title.uppercased())
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
             Text(value)
                 .font(.caption)
                 .foregroundStyle(.primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1611,16 +1603,8 @@ private struct ThreadsTab: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                SurfaceSectionCard("Runtime") {
-                    ConnectionSummaryRow(store: store)
-                }
-
                 SurfaceSectionCard("Conversation list") {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Select the current conversation the same way the web `Threads` surface does, then keep composer and continuity attached to it.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
                         if threadsLoading && conversations.isEmpty {
                             ProgressView()
                         } else if let threadsError, !threadsError.isEmpty, conversations.isEmpty {
@@ -1747,7 +1731,7 @@ private struct ThreadsTab: View {
                         }
 
                         if let activeID = conversationID {
-                            Text("Selected: \(activeID)")
+                            Text(threadIDShort(activeID))
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
                                 .lineLimit(1)
@@ -1793,51 +1777,6 @@ private struct ThreadsTab: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(10)
                                 .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                SurfaceSectionCard("Composer") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        TextEditor(text: $composerText)
-                            .frame(minHeight: 140)
-
-                        HStack {
-                            Button("Send") {
-                                Task { await submitMessage() }
-                            }
-                            .velProminentActionButtonStyle()
-                            .disabled(composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
-
-                            Button(sending ? "Open voice" : "Voice") { onOpenVoice() }
-                                .velActionButtonStyle()
-                                .disabled(sending)
-
-                            Button("Capture") {
-                                onOpenCapture()
-                            }
-                            .velActionButtonStyle()
-
-                            Button("System") {
-                                onOpenSystem()
-                            }
-                            .velActionButtonStyle()
-                        }
-
-                        if let transcript = latestVoiceTranscript {
-                            HStack {
-                                Button("Use latest voice text") {
-                                    appendVoiceTranscript()
-                                }
-                                .velActionButtonStyle()
-
-                                Button("Send latest voice") {
-                                    Task { await submitMessage(rawText: transcript, clearComposer: false) }
-                                }
-                                .velActionButtonStyle()
-                                .disabled(sending)
                             }
                         }
                     }
@@ -1895,73 +1834,17 @@ private struct ThreadsTab: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
-                SurfaceSectionCard("Recent activity") {
-                    if recentSignals.isEmpty {
-                        Text("No signals available yet.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(recentSignals.prefix(8).enumerated()), id: \.element.signal_id) { _, signal in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(signal.signal_type)
-                                            .font(.subheadline.weight(.semibold))
-                                        Spacer()
-                                        Text(formatUnix(signal.timestamp))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text("source: \(signal.source)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if signal.payload != .null {
-                                        Text(signal.payload.compactText)
-                                            .font(.caption)
-                                            .foregroundStyle(.tertiary)
-                                            .lineLimit(3)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if !conversationHistory.isEmpty {
-                    SurfaceSectionCard("Recent messages") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(conversationHistory.suffix(8).enumerated()), id: \.element.id) { _, row in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Text(row.actorLabel)
-                                            .font(.caption2)
-                                            .fontWeight(.semibold)
-                                            .foregroundStyle(row.actorColor)
-                                        Text(formatDate(row.timestamp))
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    Text(row.text)
-                                        .font(row.role == .system ? .caption2 : .body)
-                                        .foregroundStyle(row.role == .system ? .secondary : .primary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    if let detail = row.detail, !detail.isEmpty {
-                                        Text(detail)
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.top, 8)
-            .padding(.bottom, 120)
+            .padding(.bottom, 180)
         }
         .modifier(TopAlignedScrollContent())
+        .scrollDismissesKeyboardIfAvailable()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            threadComposerBar
+        }
         .refreshable {
             await store.refresh()
             await store.refreshSignals()
@@ -1969,6 +1852,56 @@ private struct ThreadsTab: View {
         }
         .task {
             await refreshThreads()
+        }
+    }
+
+    @ViewBuilder
+    private var threadComposerBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextEditor(text: $composerText)
+                .frame(minHeight: 54, maxHeight: 84)
+                .padding(8)
+                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            HStack(spacing: 10) {
+                Button {
+                    Task { await submitMessage() }
+                } label: {
+                    Label("Send", systemImage: sending ? "hourglass" : "paperplane.fill")
+                }
+                .velProminentActionButtonStyle()
+                .disabled(composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
+
+                Button { onOpenVoice() } label: {
+                    Label("Voice", systemImage: "waveform")
+                }
+                .velActionButtonStyle()
+                .disabled(sending)
+
+                Button { onOpenCapture() } label: {
+                    Label("Capture", systemImage: "square.and.pencil")
+                }
+                .velActionButtonStyle()
+
+                if latestVoiceTranscript != nil {
+                    Button {
+                        appendVoiceTranscript()
+                    } label: {
+                        Label("Use voice", systemImage: "text.quote")
+                    }
+                    .velActionButtonStyle()
+                }
+            }
+            .labelStyle(.iconOnly)
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(height: 1)
         }
     }
 
@@ -2431,6 +2364,13 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                             .tint(.orange)
                     }
                 }
+
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        dismissKeyboard()
+                    }
+                }
             }
     }
 }
@@ -2442,54 +2382,56 @@ private struct SurfaceHeroHeader: View {
     @ObservedObject var store: VelClientStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(.system(.title2, design: .rounded, weight: .bold))
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
                 connectionBadge
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Spacer(minLength: 0)
             }
 
-            HStack(spacing: 10) {
-                Label(roleLabel, systemImage: "iphone.and.arrow.right.inward")
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
+                alignment: .leading,
+                spacing: 8
+            ) {
+                surfaceStatusChip(roleLabel, systemImage: "iphone.and.arrow.right.inward")
                 if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
-                    Label(authorityLabel, systemImage: "bolt.horizontal.circle")
+                    surfaceStatusChip(authorityLabel, systemImage: "bolt.horizontal.circle")
                 }
                 if let routeLabel = store.activeBaseURL ?? store.configuredBaseURLHint,
                    !routeLabel.isEmpty {
-                    Label(routeLabel.replacingOccurrences(of: "http://", with: ""), systemImage: "network")
-                        .lineLimit(1)
+                    surfaceStatusChip(routeLabel.replacingOccurrences(of: "http://", with: ""), systemImage: "network")
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
+        .padding(12)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color.orange.opacity(0.20),
-                            Color.orange.opacity(0.08),
-                            Color(uiColor: .secondarySystemGroupedBackground)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.86))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(Color.orange.opacity(0.14), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(Color.primary.opacity(0.05), lineWidth: 1)
         )
+    }
+
+    @ViewBuilder
+    private func surfaceStatusChip(_ text: String, systemImage: String) -> some View {
+        Label {
+            Text(text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+        } icon: {
+            Image(systemName: systemImage)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var connectionBadge: some View {
@@ -7562,6 +7504,12 @@ private func projectGroups(from projects: [ProjectRecordData]) -> [ProjectGroupS
     }
 }
 
+private func dismissKeyboard() {
+#if canImport(UIKit)
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+#endif
+}
+
 private var velSurfaceBackground: some View {
     LinearGradient(
         colors: [
@@ -7585,6 +7533,7 @@ private extension View {
                 .environment(\.defaultMinListRowHeight, 44)
                 .environment(\.defaultMinListHeaderHeight, 28)
                 .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.interactively)
                 .background(velSurfaceBackground)
         } else if #available(iOS 17.0, *) {
             self
@@ -7594,6 +7543,7 @@ private extension View {
                 .environment(\.defaultMinListRowHeight, 44)
                 .environment(\.defaultMinListHeaderHeight, 28)
                 .scrollContentBackground(.hidden)
+                .scrollDismissesKeyboard(.interactively)
                 .background(velSurfaceBackground)
         } else {
             self
@@ -7601,6 +7551,15 @@ private extension View {
                 .environment(\.defaultMinListRowHeight, 44)
                 .environment(\.defaultMinListHeaderHeight, 28)
                 .background(Color(uiColor: .systemGroupedBackground))
+        }
+    }
+
+    @ViewBuilder
+    func scrollDismissesKeyboardIfAvailable() -> some View {
+        if #available(iOS 16.0, *) {
+            self.scrollDismissesKeyboard(.interactively)
+        } else {
+            self
         }
     }
 

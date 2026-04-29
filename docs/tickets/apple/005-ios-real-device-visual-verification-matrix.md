@@ -1,6 +1,6 @@
 ---
 title: iOS Real Device Visual Verification Matrix
-status: planned
+status: in_progress
 owner: staff-eng
 type: verification
 priority: medium
@@ -73,3 +73,22 @@ Run against a physical iPhone when available. Simulator fallback is acceptable o
 # Closeout Notes
 
 Attach or reference screenshot paths in this ticket during implementation closeout. Use absolute local paths in final agent summaries when showing images back to the operator.
+
+## 2026-04-29 Screenshot Evidence
+
+- Baseline Now default portrait, physical iPhone via Xcode Devices: `/Users/jove/Desktop/Screenshot 2026-04-29 at 1.40.53 AM.png`
+- Post-cleanup Now default portrait, physical iPhone via Xcode Devices: `/Users/jove/Desktop/Screenshot 2026-04-29 at 1.59.59 AM.png`
+
+Observed from the post-cleanup Now capture:
+
+- Shared header reports `Live`.
+- Active route is rendered as `192.168.1.66:4130`.
+- The default Now viewport no longer repeats cached/offline diagnostics.
+- Wrapping chips prevent the prior bucket strip clipping.
+
+Remaining matrix gaps:
+
+- Threads closed/open keyboard captures.
+- System status/pairing/route field captures.
+- Dynamic Type capture.
+- Bottom-of-scroll capture for tab bar overlap.

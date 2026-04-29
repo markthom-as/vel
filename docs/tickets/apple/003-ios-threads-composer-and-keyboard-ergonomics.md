@@ -1,6 +1,6 @@
 ---
 title: iOS Threads Composer And Keyboard Ergonomics
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -80,3 +80,25 @@ The web target is `clients/web/src/views/threads/ThreadView.tsx` plus `clients/w
   - send a message or verify disabled state for empty composer
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
 - `git diff --check -- clients/apple/Apps/VeliOS`
+
+# Implementation Notes
+
+## 2026-04-29 first composer cleanup slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Removes the default Threads runtime card and raw selected conversation ID text from the main body.
+- Removes duplicate recent activity/recent messages sections from the default Threads scroll.
+- Moves the composer into a bottom `safeAreaInset` with Send, Voice, Capture, and latest-voice actions.
+- Adds interactive scroll keyboard dismissal and a shared keyboard `Done` toolbar.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
+
+Still outstanding for ticket closeout:
+
+- Physical Threads screenshots with keyboard closed and open.
+- Manual composer focus, dismissal, and send/disabled-state checks.
+- Follow-up layout pass to make conversation list, selected thread, message list, and composer feel like one attached workflow rather than separate sections.

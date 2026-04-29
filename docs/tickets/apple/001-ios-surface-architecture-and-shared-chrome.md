@@ -1,6 +1,6 @@
 ---
 title: iOS Surface Architecture And Shared Chrome
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -67,3 +67,12 @@ The Apple client should mirror that separation in SwiftUI while staying native.
 - `swift test --package-path clients/apple/VelAPI`
 - `git diff --check -- clients/apple/Apps/VeliOS`
 - Manual smoke on iPhone or simulator: launch, switch `Now`/`Threads`/`System`, open capture and voice sheets, confirm no missing surface.
+
+# Implementation Notes
+
+## 2026-04-29 first cleanup slice
+
+- Compacted `SurfaceHeroHeader` into a shared live/cached badge plus wrapping role/authority/route chips.
+- Added a shared keyboard `Done` toolbar path through `SurfaceNavigationScaffold`.
+- Removed repeated runtime/status chrome from the default Now and Threads bodies where the shared header already carries the live route state.
+- File extraction into `Views/Shell`, `Views/Core`, and surface-specific folders remains outstanding, so this ticket stays `in_progress`.
