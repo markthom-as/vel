@@ -92,3 +92,21 @@ Remaining matrix gaps:
 - System status/pairing/route field captures.
 - Dynamic Type capture.
 - Bottom-of-scroll capture for tab bar overlap.
+
+## 2026-04-29 Simulator Iteration Evidence
+
+- Now hierarchy screenshot: `/tmp/vel-ios-now-final-2.png`
+- Threads mini-window screenshot: `/tmp/vel-ios-threads-final-2.png`
+- System nested settings screenshot: `/tmp/vel-ios-system-final-2.png`
+
+Observed from simulator:
+
+- Now first viewport uses compact status chrome, nudge preview, active task, mini threads, and the docked voice-first composer.
+- Threads shows one mini-thread window plus a compact docked composer instead of separate stacked diagnostics cards.
+- System uses native grouped list rows and menu pickers instead of horizontal subsection strips.
+
+Remaining matrix gaps after simulator iteration:
+
+- Physical iPhone re-capture for all three surfaces.
+- Keyboard-open captures for Now/Threads/System text entry.
+- Pairing subsection capture and manual pairing smoke.

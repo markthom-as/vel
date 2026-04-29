@@ -103,3 +103,24 @@ Still outstanding for ticket closeout:
 - Dynamic Type screenshot.
 - Manual pull-to-refresh screenshot.
 - Final bottom-tab overlap check at the end of the full Now scroll, not only the first viewport.
+
+## 2026-04-29 simulator hierarchy iteration
+
+Simulator screenshot evidence:
+
+- Baseline simulator screenshot before this hierarchy pass: `/tmp/vel-ios-before.png`
+- Post-iteration Now simulator screenshot: `/tmp/vel-ios-now-final-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Changed the iPhone surface navigation title mode to inline so the shared status bar owns the first screen position.
+- Reordered Now to match the mobile web hierarchy: compact status chrome, `Nudges`, `Active task`, mini `Threads`, then schedule and supporting detail.
+- Removed offline/runtime diagnostics from the primary Now stack; route detail remains a System concern.
+- Reduced the default nudge preview to the top actionable backend nudge with a count of hidden nudges.
+- Added a docked Now composer with a first-class microphone action, text entry, and capture/send affordance.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`

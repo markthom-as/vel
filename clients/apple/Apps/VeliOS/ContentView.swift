@@ -72,7 +72,7 @@ private enum SystemLaunchSection: String, Hashable, Identifiable {
     }
 }
 
-private enum AppleSystemSection: String, CaseIterable, Identifiable {
+private enum AppleSystemSection: String, Hashable, CaseIterable, Identifiable {
     case core
     case overview
     case operations
@@ -138,7 +138,7 @@ private enum AppleSystemSection: String, CaseIterable, Identifiable {
     }
 }
 
-private enum AppleSystemSubsection: String, CaseIterable, Identifiable {
+private enum AppleSystemSubsection: String, Hashable, CaseIterable, Identifiable {
     case coreSettings
     case pairing
     case trust
@@ -592,7 +592,7 @@ private struct TodayTab: View {
     }
 
     private var visibleNudgeBars: [NowNudgeBarData] {
-        Array((cachedNow?.nudge_bars ?? []).prefix(4))
+        Array((cachedNow?.nudge_bars ?? []).prefix(1))
     }
 
     private var taskLane: NowTaskLaneData? {
@@ -682,7 +682,7 @@ private struct TodayTab: View {
     }
 
     private var activeNudges: [NudgeData] {
-        Array(store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.prefix(3))
+        Array(store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.prefix(1))
     }
 
     private var triageActionCount: Int {
@@ -691,110 +691,30 @@ private struct TodayTab: View {
             .count
     }
 
+    private var nowComposerPlaceholder: String {
+        "Capture, ask, or hand off..."
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                todayHeader
-                if !store.isReachable || store.routeAttemptSummary != nil {
-                    runtimeSection
-                }
-                focusSection
                 triageSection
+                activeTaskSection
+                miniThreadsSection
                 calendarSection
                 taskLaneSection
-                captureSection
-                todaySection("Supporting detail") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let meshSummary = cachedNow?.mesh_summary {
-                            compactNowMeshSummary(meshSummary)
-                        }
-
-                        if let statusRow = cachedNow?.status_row {
-                            compactNowStatusRow(statusRow)
-                        }
-
-                        if let voiceSummary = voiceModel.continuitySummary(using: store) {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Voice continuity")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(voiceSummary.headline)
-                                if let detail = voiceSummary.detail {
-                                    Text(detail)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-
-                        if let ctx = store.context?.context {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Context")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                ContextValueRow(label: "Mode", value: ctx.mode)
-                                ContextValueRow(label: "Morning state", value: ctx.morning_state)
-                                ContextValueRow(label: "Attention", value: ctx.attention_state)
-                                ContextValueRow(label: "Drift", value: ctx.drift_type)
-                                if let urgentThreads = ctx.message_urgent_thread_count {
-                                    ContextValueRow(label: "Urgent threads", value: "\(urgentThreads)")
-                                }
-                            }
-                        }
-
-                        if !cachedProjects.isEmpty {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Projects")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                ForEach(Array(cachedProjects.prefix(3)), id: \.id) { project in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(project.name)
-                                        Text(project.primary_repo.path)
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                        }
-
-                        if let freshness = cachedNow?.freshness {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("Freshness")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                Text(freshness.overall_status.replacingOccurrences(of: "_", with: " ").capitalized)
-                                    .font(.subheadline.weight(.semibold))
-                                ForEach(Array(freshness.sources.prefix(4))) { source in
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(source.label)
-                                            .font(.caption)
-                                        Text(source.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                        if let guidance = source.guidance, !guidance.isEmpty {
-                                            Text(guidance)
-                                                .font(.caption2)
-                                                .foregroundStyle(.tertiary)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if let sources = cachedNow?.sources {
-                            sourceActivitySection(sources)
-                        }
-                    }
-                }
+                supportingDetailSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.top, 8)
-            .padding(.bottom, 120)
+            .padding(.bottom, 170)
         }
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            nowComposerBar
+        }
         .refreshable { await store.refresh() }
     }
 
@@ -916,89 +836,96 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private var focusSection: some View {
-        SurfaceSectionCard("Current state") {
+    private var activeTaskSection: some View {
+        SurfaceSectionCard("Active task") {
             VStack(alignment: .leading, spacing: 12) {
-                if let summary = cachedNow?.summary {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
-                        summaryBadge("Mode", summary.mode.label)
-                        summaryBadge("Phase", summary.phase.label)
-                        summaryBadge("Meds", summary.meds.label)
-                        summaryBadge(summary.risk.label, summary.risk.level.replacingOccurrences(of: "_", with: " ").capitalized)
+                HStack {
+                    if let summary = cachedNow?.summary {
+                        Text("\(summary.mode.label) · \(summary.phase.label)")
+                    } else {
+                        Text("Current lane")
                     }
+                    Spacer()
+                    Text("\(completedLaneItems.count)/\(laneBaseCount)")
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Lane progress")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text("\(completedLaneItems.count)/\(laneBaseCount)")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(Color(uiColor: .tertiarySystemGroupedBackground))
-                            Capsule()
-                                .fill(Color.orange)
-                                .frame(width: geometry.size.width * laneCompletedRatio)
-                            if laneOverflowRatio > 0 {
-                                Capsule()
-                                    .fill(Color.orange.opacity(0.35))
-                                    .frame(width: max(8, geometry.size.width * laneOverflowRatio))
-                                    .offset(x: geometry.size.width * laneCompletedRatio)
-                            }
-                        }
-                    }
-                    .frame(height: 8)
-
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
-                        summaryBadge("Active", "\(activeLaneItems.count)")
-                        summaryBadge("Pending", "\(pendingLaneItems.count)")
-                        summaryBadge("Done", "\(completedLaneItems.count)")
-                        if let overflow = taskLane?.overflow_count, overflow > 0 {
-                            summaryBadge("Backlog", "\(overflow)")
-                        }
-                    }
-                }
-
-                Text(focusSummaryText)
-                    .font(.body)
-                    .foregroundStyle(cachedNow?.context_line?.fallback_used == true ? .secondary : .primary)
-
-                if let action = actionItems.first {
+                if let focusTask {
+                    laneItemRow(focusTask, emphasis: taskLane?.active == nil ? .pending : .active)
+                } else if let nextCommitment = cachedNow?.tasks.next_commitment {
+                    commitmentRow(nextCommitment, prominent: true)
+                } else if let action = actionItems.first {
+                    actionItemFocusRow(action)
+                } else {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Next up")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(action.title)
-                            .font(.subheadline.weight(.semibold))
-                        Text(action.summary)
+                        Text("No active task")
+                            .font(.headline)
+                        Text(focusSummaryText)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
-
-                if focusTask == nil {
-                    Text("No active task is staged right now.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    @ViewBuilder
+    private var miniThreadsSection: some View {
+        SurfaceSectionCard("Threads") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Day thread")
+                            .font(.subheadline.weight(.semibold))
+                        Text(focusSummaryText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 12)
+                    Button {
+                        onOpenThreads()
+                    } label: {
+                        Label("Open", systemImage: "bubble.left.and.bubble.right")
+                    }
+                    .labelStyle(.iconOnly)
+                    .velActionButtonStyle()
+                }
+
+                if let buckets = cachedNow?.header?.buckets, !buckets.isEmpty {
+                    LazyVGrid(
+                        columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
+                        alignment: .leading,
+                        spacing: 8
+                    ) {
+                        ForEach(buckets.prefix(4)) { bucket in
+                            bucketChip(bucket)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func actionItemFocusRow(_ action: ActionItemData) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(action.title)
+                .font(.headline)
+            Text(action.summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Button("Open threads") {
+                onOpenThreads()
+            }
+            .velActionButtonStyle()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     @ViewBuilder
@@ -1159,21 +1086,31 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private var triageSection: some View {
-        SurfaceSectionCard("Nudges and review") {
+        SurfaceSectionCard("Nudges") {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(triageActionCount) backend action items are currently tagged for review.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(triageActionCount) review")
+                    Spacer()
+                    if !visibleNudgeBars.isEmpty {
+                        Text("\(visibleNudgeBars.count) active")
+                    } else if !activeNudges.isEmpty {
+                        Text("\(activeNudges.count) local")
+                    } else {
+                        Text("Clear")
+                    }
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
                 if visibleNudgeBars.isEmpty && activeNudges.isEmpty {
-                    Text("No active nudges or review requests right now.")
+                    Text("No active nudges right now.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else {
+                } else if !visibleNudgeBars.isEmpty {
                     ForEach(visibleNudgeBars) { bar in
                         compactNowBar(bar)
                     }
-
+                } else {
                     ForEach(activeNudges, id: \.nudge_id) { nudge in
                         VStack(alignment: .leading, spacing: 8) {
                             Text(nudge.message)
@@ -1197,55 +1134,161 @@ private struct TodayTab: View {
                     }
                 }
 
-                Button("Open threads") {
-                    onOpenThreads()
+                let totalBackendNudges = cachedNow.map { $0.nudge_bars?.count ?? 0 } ?? 0
+                let hiddenNudgeCount = max(0, totalBackendNudges + store.nudges.count - visibleNudgeBars.count - (visibleNudgeBars.isEmpty ? activeNudges.count : 0))
+                if hiddenNudgeCount > 0 {
+                    Text("\(hiddenNudgeCount) more nudges stay available in Threads and review.")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
                 }
-                .velActionButtonStyle()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     @ViewBuilder
-    private var captureSection: some View {
-        SurfaceSectionCard("Quick entry") {
-            VStack(alignment: .leading, spacing: 10) {
-                if let dockedInput = cachedNow?.docked_input {
-                    Text("Use the same capture and thread-entry lane the web surface exposes.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(dockedInput.supported_intents.map(\.rawValue).joined(separator: " · "))
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
+    private var supportingDetailSection: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                if let meshSummary = cachedNow?.mesh_summary {
+                    compactNowMeshSummary(meshSummary)
                 }
 
-                HStack {
-                    Button("Open capture") {
-                        onOpenCapture()
-                    }
-                    .velActionButtonStyle()
-
-                    Button("Open voice") {
-                        onOpenVoice()
-                    }
-                    .velActionButtonStyle()
+                if let statusRow = cachedNow?.status_row {
+                    compactNowStatusRow(statusRow)
                 }
 
-                TextField("Quick capture", text: $captureText)
+                if let voiceSummary = voiceModel.continuitySummary(using: store) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Voice continuity")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(voiceSummary.headline)
+                        if let detail = voiceSummary.detail {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                if let ctx = store.context?.context {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Context")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ContextValueRow(label: "Mode", value: ctx.mode)
+                        ContextValueRow(label: "Morning state", value: ctx.morning_state)
+                        ContextValueRow(label: "Attention", value: ctx.attention_state)
+                        ContextValueRow(label: "Drift", value: ctx.drift_type)
+                        if let urgentThreads = ctx.message_urgent_thread_count {
+                            ContextValueRow(label: "Urgent threads", value: "\(urgentThreads)")
+                        }
+                    }
+                }
+
+                if !cachedProjects.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Projects")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(cachedProjects.prefix(3)), id: \.id) { project in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(project.name)
+                                Text(project.primary_repo.path)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                    }
+                }
+
+                if let freshness = cachedNow?.freshness {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Freshness")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(freshness.overall_status.replacingOccurrences(of: "_", with: " ").capitalized)
+                            .font(.subheadline.weight(.semibold))
+                        ForEach(Array(freshness.sources.prefix(4))) { source in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(source.label)
+                                    .font(.caption)
+                                Text(source.status.replacingOccurrences(of: "_", with: " ").capitalized)
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                if let guidance = source.guidance, !guidance.isEmpty {
+                                    Text(guidance)
+                                        .font(.caption2)
+                                        .foregroundStyle(.tertiary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if let sources = cachedNow?.sources {
+                    sourceActivitySection(sources)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text("Supporting detail")
+                .font(.headline)
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    @ViewBuilder
+    private var nowComposerBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 10) {
+                Button {
+                    onOpenVoice()
+                } label: {
+                    Image(systemName: "mic.fill")
+                        .font(.headline)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.white)
+                .background(Color.orange, in: Circle())
+
+                TextField(nowComposerPlaceholder, text: $captureText, axis: .vertical)
                     .textInputAutocapitalization(.sentences)
-                    .textFieldStyle(.roundedBorder)
+                    .lineLimit(1...3)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
 
-                Button("Save capture") {
+                Button {
                     let text = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !text.isEmpty else { return }
+                    guard !text.isEmpty else {
+                        onOpenCapture()
+                        return
+                    }
                     Task {
                         await store.createCapture(text: text)
                         captureText = ""
                     }
+                } label: {
+                    Image(systemName: captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "square.and.pencil" : "arrow.up.circle.fill")
+                        .font(.title3)
                 }
-                .velActionButtonStyle()
+                .buttonStyle(.plain)
+                .foregroundStyle(.orange)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.primary.opacity(0.08))
+                .frame(height: 1)
         }
     }
 
@@ -1603,237 +1646,8 @@ private struct ThreadsTab: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                SurfaceSectionCard("Conversation list") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if threadsLoading && conversations.isEmpty {
-                            ProgressView()
-                        } else if let threadsError, !threadsError.isEmpty, conversations.isEmpty {
-                            Text(threadsError)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if conversations.isEmpty {
-                            Text("No conversations are available yet.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(Array(conversations.prefix(8))) { conversation in
-                                Button {
-                                    conversationID = conversation.id
-                                    Task { await loadMessages(for: conversation.id) }
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        HStack {
-                                            Text(threadTitle(conversation))
-                                                .font(.subheadline.weight(.semibold))
-                                                .foregroundStyle(.primary)
-                                                .lineLimit(1)
-                                            Spacer()
-                                            if conversation.id == conversationID {
-                                                Text("Current")
-                                                    .font(.caption2.weight(.semibold))
-                                                    .foregroundStyle(.orange)
-                                            }
-                                        }
-                                        HStack(spacing: 8) {
-                                            Text(conversation.kind.replacingOccurrences(of: "_", with: " ").capitalized)
-                                            if let project = conversation.project_label, !project.isEmpty {
-                                                Text(project)
-                                            }
-                                            Text("\(conversation.message_count) msgs")
-                                        }
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                        if let summary = conversationPreview(conversation) {
-                                            Text(summary)
-                                                .font(.caption)
-                                                .foregroundStyle(.secondary)
-                                                .lineLimit(2)
-                                        }
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(10)
-                                    .background(
-                                        conversation.id == conversationID
-                                            ? Color.orange.opacity(0.10)
-                                            : Color(uiColor: .tertiarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                    )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                SurfaceSectionCard("Active thread") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let routeTarget {
-                            Text("Route: \(routeTarget)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if let lastStatus, !lastStatus.isEmpty {
-                            Text(lastStatus)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if let selectedConversation {
-                            Text(threadTitle(selectedConversation))
-                                .font(.headline)
-                            HStack(spacing: 8) {
-                                Text(selectedConversation.kind.replacingOccurrences(of: "_", with: " ").capitalized)
-                                if let project = selectedConversation.project_label, !project.isEmpty {
-                                    Text(project)
-                                }
-                                Text(relativeConversationTimestamp(selectedConversation))
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-
-                            if let continuation = selectedConversation.continuation {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(continuation.continuation.escalation_reason)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                    if let lifecycle = continuation.lifecycle_stage, !lifecycle.isEmpty {
-                                        Text("Lifecycle: \(lifecycle.replacingOccurrences(of: "_", with: " ").capitalized)")
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                            }
-                        } else {
-                            let hints = threadHints
-                            if hints.isEmpty {
-                                Text("No thread hint in cache yet.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            } else {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    HStack(spacing: 8) {
-                                        ForEach(hints, id: \.id) { hint in
-                                            Button {
-                                                useThreadHint(hint)
-                                            } label: {
-                                                Text(hint.label)
-                                                    .font(.caption2)
-                                            }
-                                            .buttonStyle(.bordered)
-                                            .controlSize(.small)
-                                            .tint(.orange)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if let activeID = conversationID {
-                            Text(threadIDShort(activeID))
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                                .lineLimit(1)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                SurfaceSectionCard("Messages") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if messagesLoading {
-                            ProgressView()
-                        } else if let threadsError, !threadsError.isEmpty, conversationMessages.isEmpty {
-                            Text(threadsError)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else if conversationMessages.isEmpty {
-                            Text(conversationID == nil ? "Select a conversation to show messages." : "No messages in this conversation yet.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            ForEach(Array(conversationMessages.suffix(12))) { message in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Text(message.role.capitalized)
-                                            .font(.caption2)
-                                            .fontWeight(.semibold)
-                                            .foregroundStyle(messageRoleColor(message.role))
-                                        Text(formatUnix(message.created_at))
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                    Text(message.content.compactText)
-                                        .font(.body)
-                                        .foregroundStyle(.primary)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                    if let status = message.status, !status.isEmpty {
-                                        Text(status.replacingOccurrences(of: "_", with: " ").capitalized)
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(10)
-                                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
-                SurfaceSectionCard("Continuity") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let now = store.now,
-                           let contextLine = now.context_line {
-                            Text(contextLine.text)
-                                .font(.caption)
-                                .foregroundStyle(contextLine.fallback_used ? .secondary : .primary)
-                        }
-
-                        if let summary = voiceModel.continuitySummary(using: store) {
-                            Text(summary.headline)
-                            if let detail = summary.detail {
-                                Text(detail)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        } else {
-                            Text("No local voice continuity is waiting for recovery.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        let entries = Array(voiceModel.history.prefix(3))
-                        if !entries.isEmpty {
-                            ForEach(entries) { entry in
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(entry.statusLabel)
-                                            .font(.caption2)
-                                            .foregroundStyle(entry.statusColor)
-                                        Spacer()
-                                        Text(formatDate(entry.createdAt))
-                                            .font(.caption2)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                    Text(entry.transcript)
-                                        .font(.subheadline)
-                                        .lineLimit(2)
-                                    if let detail = entry.continuityDetail {
-                                        Text(detail)
-                                            .font(.caption2)
-                                            .foregroundStyle(.tertiary)
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-
+                threadWindowSection
+                threadContinuitySection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
@@ -1856,43 +1670,281 @@ private struct ThreadsTab: View {
     }
 
     @ViewBuilder
-    private var threadComposerBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextEditor(text: $composerText)
-                .frame(minHeight: 54, maxHeight: 84)
-                .padding(8)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    private var threadWindowSection: some View {
+        SurfaceSectionCard("Threads") {
+            VStack(alignment: .leading, spacing: 12) {
+                if let routeTarget {
+                    statusCaption("Route: \(routeTarget)")
+                }
+                if let lastStatus, !lastStatus.isEmpty {
+                    statusCaption(lastStatus)
+                }
 
-            HStack(spacing: 10) {
+                if threadsLoading && conversations.isEmpty {
+                    ProgressView()
+                } else if let threadsError, !threadsError.isEmpty, conversations.isEmpty {
+                    statusCaption(threadsError)
+                } else if conversations.isEmpty {
+                    emptyThreadHint
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(conversations.prefix(5))) { conversation in
+                            conversationRow(conversation)
+                        }
+                    }
+                }
+
+                Divider()
+
+                if let selectedConversation {
+                    activeThreadSummary(selectedConversation)
+                } else {
+                    Text("Select a thread or start typing below.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                messagePreview
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private func conversationRow(_ conversation: AppleConversationData) -> some View {
+        Button {
+            conversationID = conversation.id
+            Task { await loadMessages(for: conversation.id) }
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: conversation.id == conversationID ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
+                    .foregroundStyle(conversation.id == conversationID ? Color.orange : .secondary)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(threadTitle(conversation))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text("\(conversation.message_count)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    if let summary = conversationPreview(conversation) {
+                        Text(summary)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    } else {
+                        Text(conversation.kind.replacingOccurrences(of: "_", with: " ").capitalized)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(10)
+            .background(
+                conversation.id == conversationID ? Color.orange.opacity(0.10) : Color(uiColor: .tertiarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var emptyThreadHint: some View {
+        let hints = threadHints
+        if hints.isEmpty {
+            Text("No conversations are available yet.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Thread hints")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                ForEach(hints.prefix(4), id: \.id) { hint in
+                    Button {
+                        useThreadHint(hint)
+                    } label: {
+                        HStack {
+                            Text(hint.label)
+                                .font(.caption.weight(.semibold))
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                                .font(.caption2)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.orange)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func activeThreadSummary(_ conversation: AppleConversationData) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(threadTitle(conversation))
+                .font(.headline)
+            HStack(spacing: 8) {
+                Text(conversation.kind.replacingOccurrences(of: "_", with: " ").capitalized)
+                if let project = conversation.project_label, !project.isEmpty {
+                    Text(project)
+                }
+                Text(relativeConversationTimestamp(conversation))
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            if let continuation = conversation.continuation {
+                Text(continuation.continuation.escalation_reason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var messagePreview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if messagesLoading {
+                ProgressView()
+            } else if let threadsError, !threadsError.isEmpty, conversationMessages.isEmpty {
+                statusCaption(threadsError)
+            } else if conversationMessages.isEmpty {
+                statusCaption(conversationID == nil ? "Messages appear here after selecting a thread." : "No messages in this conversation yet.")
+            } else {
+                ForEach(Array(conversationMessages.suffix(5))) { message in
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(message.role.capitalized)
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(messageRoleColor(message.role))
+                            Text(formatUnix(message.created_at))
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                        }
+                        Text(message.content.compactText)
+                            .font(.subheadline)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var threadContinuitySection: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 10) {
+                if let now = store.now,
+                   let contextLine = now.context_line {
+                    Text(contextLine.text)
+                        .font(.caption)
+                        .foregroundStyle(contextLine.fallback_used ? .secondary : .primary)
+                }
+
+                if let summary = voiceModel.continuitySummary(using: store) {
+                    Text(summary.headline)
+                    if let detail = summary.detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("No local voice continuity is waiting for recovery.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                let entries = Array(voiceModel.history.prefix(3))
+                if !entries.isEmpty {
+                    ForEach(entries) { entry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(entry.statusLabel)
+                                    .font(.caption2)
+                                    .foregroundStyle(entry.statusColor)
+                                Spacer()
+                                Text(formatDate(entry.createdAt))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Text(entry.transcript)
+                                .font(.subheadline)
+                                .lineLimit(2)
+                            if let detail = entry.continuityDetail {
+                                Text(detail)
+                                    .font(.caption2)
+                                    .foregroundStyle(.tertiary)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text("Continuity")
+                .font(.headline)
+        }
+        .padding(14)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func statusCaption(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private var threadComposerBar: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Button { onOpenVoice() } label: {
+                Image(systemName: "waveform")
+                    .font(.headline)
+                    .frame(width: 42, height: 42)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .background(Color.orange, in: Circle())
+            .disabled(sending)
+
+            TextField("Message thread...", text: $composerText, axis: .vertical)
+                .textInputAutocapitalization(.sentences)
+                .lineLimit(1...3)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+
+            if composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Button { onOpenCapture() } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.title3)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.orange)
+            } else {
                 Button {
                     Task { await submitMessage() }
                 } label: {
-                    Label("Send", systemImage: sending ? "hourglass" : "paperplane.fill")
+                    Image(systemName: sending ? "hourglass" : "paperplane.fill")
+                        .font(.title3)
                 }
-                .velProminentActionButtonStyle()
+                .buttonStyle(.plain)
+                .foregroundStyle(.orange)
                 .disabled(composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
-
-                Button { onOpenVoice() } label: {
-                    Label("Voice", systemImage: "waveform")
-                }
-                .velActionButtonStyle()
-                .disabled(sending)
-
-                Button { onOpenCapture() } label: {
-                    Label("Capture", systemImage: "square.and.pencil")
-                }
-                .velActionButtonStyle()
-
-                if latestVoiceTranscript != nil {
-                    Button {
-                        appendVoiceTranscript()
-                    } label: {
-                        Label("Use voice", systemImage: "text.quote")
-                    }
-                    .velActionButtonStyle()
-                }
             }
-            .labelStyle(.iconOnly)
         }
         .padding(.horizontal, 14)
         .padding(.top, 10)
@@ -2343,7 +2395,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
         content
             .background(velSurfaceBackground)
             .navigationTitle(surface.title)
-            .navigationBarTitleDisplayMode(.large)
+            .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) {
                 SurfaceHeroHeader(
                     title: surface.title,
@@ -3389,6 +3441,11 @@ private struct SettingsTab: View {
         .onChange(of: initialSection) { _ in
             syncSelectionFromInitialSection()
         }
+        .onChange(of: selectedSystemSection) { section in
+            if selectedSystemSubsection.section != section {
+                selectedSystemSubsection = section.subsections.first ?? selectedSystemSubsection
+            }
+        }
         .onChange(of: store.discoveredWorkers.map(\.node_id)) { nodeIDs in
             if !nodeIDs.contains(selectedDiscoveredNodeID ?? "") {
                 selectedDiscoveredNodeID = nodeIDs.first
@@ -3413,11 +3470,15 @@ private struct SettingsTab: View {
 
     private var systemHeader: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(selectedSystemSection.title)
-                .font(.title2.weight(.bold))
-            Text(selectedSystemSection.description)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            HStack {
+                Label(selectedSystemSection.title, systemImage: selectedSystemSection.systemImage)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(store.isReachable ? "Live" : "Cached")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(store.isReachable ? .green : .orange)
+            }
             Text(selectedSystemSubsection.title)
                 .font(.headline)
             Text(selectedSystemSubsection.description)
@@ -3523,57 +3584,22 @@ private struct SettingsTab: View {
     }
 
     private var systemCompactNavigationSection: some View {
-        Section("Navigation") {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(AppleSystemSection.allCases) { section in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedSystemSection = section
-                                selectedSystemSubsection = section.subsections.first ?? selectedSystemSubsection
-                            }
-                        } label: {
-                            Label(section.title, systemImage: section.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(
-                                    selectedSystemSection == section
-                                        ? Color.orange.opacity(0.12)
-                                        : Color(uiColor: .tertiarySystemGroupedBackground),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+        Section("Browse") {
+            Picker("Group", selection: $selectedSystemSection) {
+                ForEach(AppleSystemSection.allCases) { section in
+                    Label(section.title, systemImage: section.systemImage)
+                        .tag(section)
                 }
-                .padding(.vertical, 2)
             }
+            .pickerStyle(.menu)
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(selectedSystemSection.subsections) { subsection in
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                selectedSystemSubsection = subsection
-                            }
-                        } label: {
-                            Text(subsection.title)
-                                .font(.caption)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(
-                                    selectedSystemSubsection == subsection
-                                        ? Color.orange.opacity(0.12)
-                                        : Color(uiColor: .tertiarySystemGroupedBackground),
-                                    in: Capsule()
-                                )
-                        }
-                        .buttonStyle(.plain)
-                    }
+            Picker("Page", selection: $selectedSystemSubsection) {
+                ForEach(selectedSystemSection.subsections) { subsection in
+                    Text(subsection.title)
+                        .tag(subsection)
                 }
-                .padding(.vertical, 2)
             }
+            .pickerStyle(.menu)
         }
     }
 
@@ -3615,9 +3641,6 @@ private struct SettingsTab: View {
 
     private var overviewStatusSection: some View {
         Section("Status") {
-            Text("System mirrors the web structural surface. Daily-use work stays in `Now` and `Threads`; runtime, trust, and linking live here.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
             ConnectionSummaryRow(store: store)
         }
     }
@@ -3682,65 +3705,67 @@ private struct SettingsTab: View {
                     .foregroundStyle(.secondary)
             }
 
-            Text("Runtime mode: \(configuration.mode.rawValue)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text("Target: \(configuration.target.rawValue)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            Text("Runtime status: \(runtimeStatus.isOperational(for: configuration) ? "operational" : "not operational")")
-                .font(.caption2)
-                .foregroundStyle(runtimeStatus.isOperational(for: configuration) ? .green : .secondary)
-            Text("Library in build: \(configuration.isBridgeAvailableInBuild ? "yes" : "no")")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-            if let source = runtimeStatus.resolvedSource {
-                Text("Runtime source: \(source)")
+            DisclosureGroup("Bridge diagnostics") {
+                Text("Runtime mode: \(configuration.mode.rawValue)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-            } else {
-                Text("Runtime source: unresolved")
+                Text("Target: \(configuration.target.rawValue)")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
-            }
-            if !runtimeStatus.attemptedPaths.isEmpty {
-                Text("Lookup attempts: \(runtimeStatus.attemptedPaths.count)")
+                Text("Runtime status: \(runtimeStatus.isOperational(for: configuration) ? "operational" : "not operational")")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            if !runtimeStatus.missingApprovedFlows(for: configuration).isEmpty {
-                Text(
-                    "Missing approved flows: \(runtimeStatus.missingApprovedFlows(for: configuration).map(\.rawValue).joined(separator: ", "))"
-                )
+                    .foregroundStyle(runtimeStatus.isOperational(for: configuration) ? .green : .secondary)
+                Text("Library in build: \(configuration.isBridgeAvailableInBuild ? "yes" : "no")")
                     .font(.caption2)
-                    .foregroundStyle(.yellow)
-            }
-
-            ForEach(Array(bridgeGroups.enumerated()), id: \.offset) { _, group in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(group.title)
-                        .font(.caption)
+                    .foregroundStyle(.secondary)
+                if let source = runtimeStatus.resolvedSource {
+                    Text("Runtime source: \(source)")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                    ForEach(Array(group.flows.enumerated()), id: \.offset) { _, item in
-                        BoolStatusRow(label: "\(item.0) permitted", value: configuration.permits(item.1))
-                        BoolStatusRow(label: "\(item.0) symbol loaded", value: runtimeStatus.symbolAvailable(for: item.1))
-                    }
+                } else {
+                    Text("Runtime source: unresolved")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 2)
-            }
+                if !runtimeStatus.attemptedPaths.isEmpty {
+                    Text("Lookup attempts: \(runtimeStatus.attemptedPaths.count)")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+                if !runtimeStatus.missingApprovedFlows(for: configuration).isEmpty {
+                    Text(
+                        "Missing approved flows: \(runtimeStatus.missingApprovedFlows(for: configuration).map(\.rawValue).joined(separator: ", "))"
+                    )
+                        .font(.caption2)
+                        .foregroundStyle(.yellow)
+                }
 
-            if configuration.approvedFlows.isEmpty {
-                Text("No embedded bridge flows are currently permitted.")
-                    .font(.caption)
-                    .foregroundStyle(.yellow)
-            } else {
-                let approved = configuration.approvedFlows
-                    .map { $0.rawValue }
-                    .sorted()
-                    .joined(separator: ", ")
-                Text("Approved flows: \(approved)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                ForEach(Array(bridgeGroups.enumerated()), id: \.offset) { _, group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(group.title)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(Array(group.flows.enumerated()), id: \.offset) { _, item in
+                            BoolStatusRow(label: "\(item.0) permitted", value: configuration.permits(item.1))
+                            BoolStatusRow(label: "\(item.0) symbol loaded", value: runtimeStatus.symbolAvailable(for: item.1))
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
+                if configuration.approvedFlows.isEmpty {
+                    Text("No embedded bridge flows are currently permitted.")
+                        .font(.caption)
+                        .foregroundStyle(.yellow)
+                } else {
+                    let approved = configuration.approvedFlows
+                        .map { $0.rawValue }
+                        .sorted()
+                        .joined(separator: ", ")
+                    Text("Approved flows: \(approved)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

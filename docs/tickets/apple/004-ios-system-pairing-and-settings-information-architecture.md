@@ -1,6 +1,6 @@
 ---
 title: iOS System Pairing And Settings Information Architecture
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -91,3 +91,30 @@ Native iOS should preserve Apple conventions: grouped settings, forms for inputs
 - Manual check of QR/manual pairing entry still works or remains explicitly unchanged.
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
 - `git diff --check -- clients/apple/Apps/VeliOS`
+
+# Implementation Notes
+
+## 2026-04-29 simulator settings-navigation iteration
+
+Simulator screenshot evidence:
+
+- Post-iteration System simulator screenshot: `/tmp/vel-ios-system-final-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced compact iPhone horizontal System navigation strips with native menu pickers for group and page.
+- Compacted the System header into an Apple-style grouped status summary.
+- Moved embedded bridge details behind a `DisclosureGroup` so runtime debug detail is no longer expanded by default.
+- Removed explanatory copy from the default status card so the first System viewport is status and navigation, not documentation.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
+
+Still outstanding for ticket closeout:
+
+- Physical iPhone System status and pairing screenshots.
+- Keyboard-open route/token field screenshot.
+- Manual QR/manual pairing smoke after this UI-only pass.

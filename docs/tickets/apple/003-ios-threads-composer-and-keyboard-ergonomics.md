@@ -102,3 +102,21 @@ Still outstanding for ticket closeout:
 - Physical Threads screenshots with keyboard closed and open.
 - Manual composer focus, dismissal, and send/disabled-state checks.
 - Follow-up layout pass to make conversation list, selected thread, message list, and composer feel like one attached workflow rather than separate sections.
+
+## 2026-04-29 simulator mini-thread iteration
+
+Simulator screenshot evidence:
+
+- Post-iteration Threads simulator screenshot: `/tmp/vel-ios-threads-final-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced the stacked conversation/list/active/messages cards with one mini-thread window containing selected conversation, thread summary, and recent messages.
+- Collapsed voice continuity into a native disclosure row.
+- Replaced the oversized bottom `TextEditor` composer with the compact docked composer pattern: first-class voice button, inline text field, and capture/send action.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
