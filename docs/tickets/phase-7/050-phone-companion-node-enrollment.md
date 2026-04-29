@@ -102,6 +102,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 6. [x] Desktop pairing QR/deep-link payloads include all advertised local routes, not only the primary URL.
 7. [x] iOS replaces stale cached discovered routes with the scanned pairing routes before redeeming.
 8. [x] iOS fallback pairing-key normalization preserves long `VEL-...` QR keys instead of truncating to the legacy short-code shape.
+9. [x] Companion enrollment allows pairing with the token-granted scope subset when the phone asks for broader safe-write access; permission escalation remains a separate renegotiation flow.
 
 ## Slice 5: Real-Device Proof
 
@@ -120,8 +121,9 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 4. Existing daemon-to-daemon linking behavior remains covered by tests.
 5. Pairing token redemption remains short-lived, one-use, scoped, and fail-closed.
 6. Phone pairing does not grant `execute_repo_tasks` by default.
-7. UI distinguishes trust from reachability.
-8. Verification evidence includes automated Rust tests, Swift tests where practical, and physical iPhone proof.
+7. Phone pairing can succeed with reduced scopes when the token grants less than the phone requested.
+8. UI distinguishes trust from reachability.
+9. Verification evidence includes automated Rust tests, Swift tests where practical, and physical iPhone proof.
 
 # Verification
 

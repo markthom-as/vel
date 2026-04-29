@@ -188,22 +188,28 @@ pub async fn redeem_companion_pairing_token(
         .map(scope_from_data)
         .unwrap_or_else(default_companion_scopes);
     validate_requested_scopes(&requested_scopes)?;
-    if requested_scopes.execute_repo_tasks {
-        return Err(AppError::bad_request(
-            "phone companion enrollment cannot request repo execution",
-        ));
-    }
-    if !scopes_within(&requested_scopes, &token.scopes) {
-        return Err(AppError::bad_request(
-            "requested scopes are out of scope for token",
-        ));
+    let granted_scopes = companion_granted_scopes(&requested_scopes, &token.scopes);
+    validate_requested_scopes(&granted_scopes).map_err(|_| {
+        AppError::bad_request("pairing token does not grant any phone companion scopes")
+    })?;
+    if !scopes_within(&requested_scopes, &token.scopes) || requested_scopes.execute_repo_tasks {
+        warn!(
+            companion_node_id,
+            requested_read_context = requested_scopes.read_context,
+            requested_write_safe_actions = requested_scopes.write_safe_actions,
+            requested_execute_repo_tasks = requested_scopes.execute_repo_tasks,
+            granted_read_context = granted_scopes.read_context,
+            granted_write_safe_actions = granted_scopes.write_safe_actions,
+            granted_execute_repo_tasks = granted_scopes.execute_repo_tasks,
+            "downgrading phone companion requested scopes to pairing token grant"
+        );
     }
 
     let record = linked_node_from_request(
         companion_node_id,
         companion_display_name,
         node_class,
-        requested_scopes,
+        granted_scopes,
         now,
         None,
         None,
@@ -560,6 +566,14 @@ fn scopes_within(requested: &LinkScope, granted: &LinkScope) -> bool {
     (!requested.read_context || granted.read_context)
         && (!requested.write_safe_actions || granted.write_safe_actions)
         && (!requested.execute_repo_tasks || granted.execute_repo_tasks)
+}
+
+fn companion_granted_scopes(requested: &LinkScope, token_scopes: &LinkScope) -> LinkScope {
+    LinkScope {
+        read_context: requested.read_context && token_scopes.read_context,
+        write_safe_actions: requested.write_safe_actions && token_scopes.write_safe_actions,
+        execute_repo_tasks: false,
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -1250,7 +1264,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn linking_service_rejects_companion_repo_execution_and_self_identity() {
+    async fn linking_service_strips_companion_repo_execution_and_rejects_self_identity() {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
         let state = test_state(storage);
@@ -1291,7 +1305,7 @@ mod tests {
             "companion_node_id must not match the authority node"
         );
 
-        let repo_exec_error = redeem_companion_pairing_token(
+        let enrollment = redeem_companion_pairing_token(
             &state,
             CompanionEnrollmentRedeemInput {
                 token_code: token.token_code,
@@ -1306,11 +1320,57 @@ mod tests {
             },
         )
         .await
-        .expect_err("phone companion must not request repo execution");
-        assert_eq!(
-            repo_exec_error.to_string(),
-            "phone companion enrollment cannot request repo execution"
-        );
+        .expect("repo execution request should be stripped instead of blocking pairing");
+        assert!(enrollment.linked_node.scopes.read_context);
+        assert!(enrollment.linked_node.scopes.write_safe_actions);
+        assert!(!enrollment.linked_node.scopes.execute_repo_tasks);
+    }
+
+    #[tokio::test]
+    async fn linking_service_downgrades_companion_scopes_to_pairing_token_grant() {
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage);
+        let issued_by_node_id = local_node_id(&state).await;
+
+        let token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id,
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: false,
+                    execute_repo_tasks: false,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let enrollment = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: token.token_code,
+                companion_node_id: "phone_iphone_7f3a9c2d".to_string(),
+                companion_display_name: "Jove's iPhone".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: Some(LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                }),
+            },
+        )
+        .await
+        .expect("read-only token should still pair the phone with read-only trust");
+
+        assert!(enrollment.linked_node.scopes.read_context);
+        assert!(!enrollment.linked_node.scopes.write_safe_actions);
+        assert!(!enrollment.linked_node.scopes.execute_repo_tasks);
     }
 
     #[tokio::test]

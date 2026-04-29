@@ -62,6 +62,7 @@ final class VelClientStore: ObservableObject {
     @Published var linkedNodes: [LinkedNodeData] = []
     @Published var phoneCompanionIdentity: PhoneCompanionIdentityData?
     @Published var trustedAuthority: TrustedAuthorityStateData?
+    @Published var companionPairingFeedback: String?
 
     @Published var context: CurrentContextData?
     @Published var nudges: [NudgeData] = []
@@ -635,6 +636,12 @@ final class VelClientStore: ObservableObject {
         self.linkedNodes = updatedLinkedNodes
         offlineStore.saveCachedLinkedNodes(updatedLinkedNodes)
         await refresh()
+        companionPairingFeedback = Self.companionPairingFeedback(
+            authorityName: trustedAuthority?.authority_display_name
+                ?? enrollment.authority_bootstrap_artifact.trusted_node_display_name,
+            requestedScopes: requestedScopes,
+            grantedScopes: linkedNode.scopes
+        )
         return linkedNode
     }
 
@@ -668,12 +675,13 @@ final class VelClientStore: ObservableObject {
             client.baseURL = candidate
             print("Vel pairing: attempting companion redeem via \(candidate.absoluteString)")
             do {
-                _ = try await redeemPairingToken(
+                let linked = try await redeemPairingToken(
                     tokenCode: tokenCode,
                     requestedScopes: Self.defaultCompanionPairingScopes()
                 )
                 print("Vel pairing: companion redeem succeeded via \(candidate.absoluteString)")
-                errorMessage = nil
+                errorMessage = companionPairingFeedback
+                    ?? "Phone paired as \(linked.node_display_name). Open System to review trust and granted access."
                 return
             } catch {
                 print("Vel pairing: companion redeem failed via \(candidate.absoluteString): \(error.localizedDescription)")
@@ -1098,6 +1106,34 @@ final class VelClientStore: ObservableObject {
             write_safe_actions: true,
             execute_repo_tasks: false
         )
+    }
+
+    private static func companionPairingFeedback(
+        authorityName: String,
+        requestedScopes: LinkScopeData,
+        grantedScopes: LinkScopeData
+    ) -> String {
+        let granted = scopeLabels(grantedScopes)
+        let missing = scopeLabels(
+            LinkScopeData(
+                read_context: requestedScopes.read_context && !grantedScopes.read_context,
+                write_safe_actions: requestedScopes.write_safe_actions && !grantedScopes.write_safe_actions,
+                execute_repo_tasks: requestedScopes.execute_repo_tasks && !grantedScopes.execute_repo_tasks
+            )
+        )
+        let grantedText = granted.isEmpty ? "no active scopes" : granted.joined(separator: ", ")
+        if missing.isEmpty {
+            return "Paired with \(authorityName). Granted access: \(grantedText)."
+        }
+        return "Paired with \(authorityName). Granted access: \(grantedText). Request updated access for \(missing.joined(separator: ", "))."
+    }
+
+    private static func scopeLabels(_ scopes: LinkScopeData) -> [String] {
+        var labels: [String] = []
+        if scopes.read_context { labels.append("read_context") }
+        if scopes.write_safe_actions { labels.append("write_safe_actions") }
+        if scopes.execute_repo_tasks { labels.append("execute_repo_tasks") }
+        return labels
     }
 
     private static func pairingRouteURLs(from url: URL) -> [URL] {

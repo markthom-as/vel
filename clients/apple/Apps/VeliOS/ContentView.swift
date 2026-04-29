@@ -300,6 +300,12 @@ struct ContentView: View {
             .onChange(of: store.pendingActionCount) { _ in
                 voiceModel.reconcileRecoveryState(using: store)
             }
+            .onChange(of: store.companionPairingFeedback) { message in
+                guard message?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return }
+                systemLaunchSection = .linking
+                selectedTab = .system
+                selectedPadSection = .system
+            }
             .onChange(of: selectedTab) { tab in
                 if tab == .threads {
                     Task { await store.refreshSignals() }
@@ -400,8 +406,15 @@ struct ContentView: View {
             .onChange(of: store.pendingActionCount) { _ in
                 voiceModel.reconcileRecoveryState(using: store)
             }
+            .onChange(of: store.companionPairingFeedback) { message in
+                guard message?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false else { return }
+                systemLaunchSection = .linking
+                selectedTab = .system
+                selectedPadSection = .system
+            }
             .onChange(of: selectedPadSection) { section in
-                if section == .system {
+                if section == .system,
+                   store.companionPairingFeedback?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false {
                     systemLaunchSection = .overview
                 }
                 if section == .threads {
@@ -3993,6 +4006,11 @@ private struct SettingsTab: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("This phone")
                 .font(.subheadline.weight(.semibold))
+            if let feedback = store.companionPairingFeedback, !feedback.isEmpty {
+                Text(feedback)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             if let identity = store.phoneCompanionIdentity {
                 Text(identity.node_display_name)
                     .font(.caption)
@@ -4830,7 +4848,9 @@ private struct SettingsTab: View {
             )
             pairingCodeInput = ""
             pairingToken = nil
-            pairingFeedback = linkingFeedback(scenario: "redeem_success", nodeDisplayName: linked.node_display_name) ?? "Phone paired as \(linked.node_display_name). The desktop trust artifact has been saved locally."
+            pairingFeedback = store.companionPairingFeedback
+                ?? linkingFeedback(scenario: "redeem_success", nodeDisplayName: linked.node_display_name)
+                ?? "Phone paired as \(linked.node_display_name). The desktop trust artifact has been saved locally."
         } catch {
             pairingFeedback = store.userFacingErrorMessage(error, context: "Could not redeem the pairing token.")
         }
