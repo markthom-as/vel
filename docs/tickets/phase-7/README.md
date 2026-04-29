@@ -32,7 +32,7 @@ Treat those artifacts as source material, not shipped behavior.
 
 ### Wave 2: Portable Engine
 
-1. `046-rust-speech-engine-spine.md`
+1. `046-rust-speech-engine-spine.md` - complete
 
 ### Wave 3: Proof Before Platform Closeout
 

@@ -331,9 +331,9 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 *   *Ticket*: `045-duplex-architecture-reconfirmation.md`
 *   *Status*: shipped — current Apple/Rust ownership, first Rust speech-engine files, fake-audio proving adapter target, and iOS/watch closeout proof gates are locked before implementation resumes.
 
-### 7.2 Rust Speech Engine Spine **[PLANNED]**
+### 7.2 Rust Speech Engine Spine **[BASELINE SHIPPED]**
 *   *Ticket*: `046-rust-speech-engine-spine.md`
-*   *Status*: planned — define and implement the portable Rust speech-engine seam before iOS-specific bridge claims.
+*   *Status*: shipped — `vel-core` now owns portable speech/duplex state and `veld` has a fake-audio service wrapper for proof seams, without moving native Apple session policy into Rust.
 
 ### 7.3 Proving Adapter And Duplex Loop **[PLANNED]**
 *   *Ticket*: `047-proving-adapter-duplex-loop.md`
