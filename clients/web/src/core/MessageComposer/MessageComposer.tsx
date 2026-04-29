@@ -123,7 +123,13 @@ function parseExplicitCommandInput(text: string): ExplicitCommandParse {
     const tokens = trimmed.split(/\s+/).filter(Boolean);
     const [firstToken = ''] = tokens;
     if (firstToken === '/') {
-      return { mode: 'slash', tokens: [] };
+      return {
+        mode: 'slash',
+        rawText: trimmed,
+        canonicalText: 'vel',
+        tokens: [],
+        displayTokens: [],
+      };
     }
     const commandToken = firstToken.slice(1);
     if (!commandToken || commandToken.includes('/')) {
@@ -755,7 +761,7 @@ export function MessageComposer({
         completionHints.length
         || commandHintSuggestions.length
         || commandCompletionLoading
-        || (commandCompletion?.parse_error && commandCompletionTokens.length > 0)
+        || (commandCompletion?.parse_error && (commandCompletionTokens?.length ?? 0) > 0)
       ),
   );
   const commandGhostText = explicitCommand && selectedCompletionHint

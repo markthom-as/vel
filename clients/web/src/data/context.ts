@@ -28,7 +28,7 @@ import {
   type DailyLoopTurnActionData,
   type DriftExplainData,
   type NowData,
-  type NowTaskData,
+  type NowTaskLaneItemData,
   type SyncBootstrapData,
 } from '../types';
 
@@ -43,7 +43,9 @@ export const contextQueryKeys = {
     ['daily-loop', 'active', sessionDate, phase] as const,
 };
 
-async function normalizeNowTasks(tasks: NowTaskData[]): Promise<NowTaskData[]> {
+async function normalizeNowTasks<T extends { tags: string[]; project?: string | null }>(
+  tasks: T[],
+): Promise<T[]> {
   const entries = tasks.map((task) => ({
     tags: task.tags ?? null,
     project: task.project ?? null,
@@ -52,7 +54,7 @@ async function normalizeNowTasks(tasks: NowTaskData[]): Promise<NowTaskData[]> {
     () => normalizeTaskDisplayBatchValue(entries),
   );
 
-  return tasks.map((task, index) => {
+  return tasks.map((task, index): T => {
     const display = normalizedDisplay[index] ?? { tags: task.tags ?? [], project: task.project ?? null };
     return {
       ...task,
@@ -90,7 +92,7 @@ async function normalizeNowDataPayload(data: NowData): Promise<NowData> {
     normalizeNowTasks(
       (data.next_up_items ?? [])
         .map((item) => item.task)
-        .filter((task): task is NowTaskData => task != null),
+        .filter((task): task is NowTaskLaneItemData => task != null),
     ),
   ]);
 

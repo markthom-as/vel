@@ -238,16 +238,14 @@ export function CoreSettingsDetail({
   );
   const embeddedRoutePreview = useMemo(
     () => maybeBuildEmbeddedLinkingRequestDraft({
-      sync_base_url: settings?.sync_base_url ?? null,
+      sync_base_url: null,
       tailscale_base_url: settings?.tailscale_base_url ?? null,
       lan_base_url: settings?.lan_base_url ?? null,
-      public_base_url: settings?.public_base_url ?? null,
+      public_base_url: null,
     }),
     [
-      settings?.sync_base_url,
       settings?.tailscale_base_url,
       settings?.lan_base_url,
-      settings?.public_base_url,
     ],
   );
 

@@ -1207,6 +1207,9 @@ describe('NudgeZone', () => {
       expect(nextDayCheckbox).toBeTruthy()
     })
 
+    if (!nextDayCheckbox) {
+      throw new Error('Expected next day checkbox to be rendered')
+    }
     fireEvent.click(nextDayCheckbox)
 
     await waitFor(() => {

@@ -540,10 +540,10 @@ export function SystemView({ target }: SystemViewProps) {
       if (key === 'tailscale_base_url' || key === 'lan_base_url') {
         const routeLabel = key === 'tailscale_base_url' ? 'tailscale' : 'lan';
         const draft = buildEmbeddedLinkingRequestDraft({
-          sync_base_url: settings?.sync_base_url ?? null,
+          sync_base_url: null,
           tailscale_base_url: key === 'tailscale_base_url' ? value : settings?.tailscale_base_url ?? null,
           lan_base_url: key === 'lan_base_url' ? value : settings?.lan_base_url ?? null,
-          public_base_url: settings?.public_base_url ?? null,
+          public_base_url: null,
         });
         const normalizedRoute = draft.route_candidates.find((route) => route.label === routeLabel);
         patch = { [key]: normalizedRoute?.baseUrl ?? '' };

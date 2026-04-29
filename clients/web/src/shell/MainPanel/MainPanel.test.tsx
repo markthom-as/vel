@@ -7,12 +7,13 @@ import {
   primarySurfaces,
   supportSurfaces,
 } from '../../data/operatorSurfaces'
+import type { SubmittedAssistantEntryPayload } from '../../core/MessageComposer'
 import type { AssistantEntryResponse } from '../../types'
 
 const loadSettings = vi.fn()
 const loadIntegrations = vi.fn()
 let lastComposerProps: {
-  onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: { text: string, conversationId: string | null, intent: null, voice: null, attachments: null }) => void
+  onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: SubmittedAssistantEntryPayload) => void
   onOptimisticSend?: (text: string) => string | undefined
   conversationId?: string | null
   disabled?: boolean
@@ -35,7 +36,7 @@ vi.mock('../../data/operator', async () => {
 
 vi.mock('../../core/MessageComposer', () => ({
   MessageComposer: (props: {
-    onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: { text: string, conversationId: string | null, intent: null, voice: null, attachments: null }) => void
+    onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: SubmittedAssistantEntryPayload) => void
     onOptimisticSend?: (text: string) => string | undefined
     conversationId?: string | null
     disabled?: boolean

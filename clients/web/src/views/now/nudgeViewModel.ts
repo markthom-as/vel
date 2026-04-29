@@ -5,7 +5,9 @@ import {
   type NudgeSurfaceTone,
 } from '../../core/Theme/semanticAppearance';
 
-type NudgeLike = Pick<NowNudgeBarData, 'id' | 'kind' | 'urgent' | 'actions'>;
+type NudgeLike = Omit<Pick<NowNudgeBarData, 'id' | 'kind' | 'urgent' | 'actions'>, 'kind'> & {
+  kind: string;
+};
 
 export type NudgeViewModel = {
   family: NudgeFamily;

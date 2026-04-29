@@ -1877,7 +1877,8 @@ export type NowNudgeBarKindData =
   | 'reflow_proposal'
   | 'thread_continuation'
   | 'trust_warning'
-  | 'freshness_warning';
+  | 'freshness_warning'
+  | (string & {});
 
 export interface NowNudgeActionData {
   kind: string;
@@ -4467,15 +4468,7 @@ function decodeNowContextLineData(value: unknown): NowContextLineData {
 }
 
 function decodeNowNudgeBarKindData(value: unknown): NowNudgeBarKindData {
-  return expectEnumString(value, 'now nudge bar kind', [
-    'nudge',
-    'needs_input',
-    'review_request',
-    'reflow_proposal',
-    'thread_continuation',
-    'trust_warning',
-    'freshness_warning',
-  ]);
+  return expectString(value, 'now nudge bar kind') as NowNudgeBarKindData;
 }
 
 function decodeNowNudgeActionData(value: unknown): NowNudgeActionData {

@@ -88,6 +88,7 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 - [037-security-observability-hardening.md](phase-5/037-security-observability-hardening.md) `[complete]` v0.1 hardening for redaction, write scope, and observability
 - [038-standup-overdue-workflow-slice.md](phase-5/038-standup-overdue-workflow-slice.md) `[baseline shipped]` Morning standup overdue-task action workflow (`menu -> confirm -> apply -> undo`)
 - [039-webui-ios-ipados-watch-plan.md](phase-5/039-webui-ios-ipados-watch-plan.md) `[baseline shipped]` Responsive iOS/iPadOS web surface and reduced watch edge-client scope
+- [040-web-build-type-drift.md](phase-5/040-web-build-type-drift.md) `[complete]` Web TypeScript build drift repair
 
 ## Phase 6: Local Memory, Sync, And Recall Expansion
 

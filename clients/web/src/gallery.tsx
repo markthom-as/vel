@@ -9,7 +9,9 @@ import { ActionChipButton, ActionChipLink } from './core/FilterToggleTag';
 import { MessageRenderer } from './core/MessageRenderer';
 import type { MessageData } from './types';
 
-function toMessage(partial: Omit<MessageData, 'role'>): MessageData {
+function toMessage(
+  partial: Omit<MessageData, 'role' | 'status' | 'importance' | 'created_at' | 'updated_at'>,
+): MessageData {
   return {
     role: 'assistant',
     ...partial,

@@ -303,6 +303,7 @@ describe('buildSettingsOnboardingGuide', () => {
         node_display_name: 'Vel Desktop',
         active_authority_node_id: 'vel-desktop',
         active_authority_epoch: 1,
+        configured_base_url: 'http://127.0.0.1:4130',
         sync_base_url: 'http://vel-desktop.tailnet.ts.net:4130',
         sync_transport: 'tailscale',
         tailscale_base_url: 'http://vel-desktop.tailnet.ts.net:4130',
@@ -422,8 +423,8 @@ describe('buildSettingsOnboardingGuide', () => {
     expect(guide.steps.map((step) => step.title)).toEqual([
       'Reach the daemon',
       'Link a companion device',
-      'Confirm local source paths',
       'Validate Apple and macOS export paths',
+      'Configure sources',
     ])
     expect(guide.steps.find((step) => step.id === 'linking')?.status).toBe('ready')
     expect(guide.steps.find((step) => step.id === 'local-sources')?.supportPath).toBe('docs/user/integrations/local-sources.md')

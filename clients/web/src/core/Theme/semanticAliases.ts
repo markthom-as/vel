@@ -112,7 +112,8 @@ export function resolveSemanticAliasOverride(
   key: string,
 ): string | null {
   const normalizedKey = key.trim().toLowerCase().replace(/\s+/g, '_');
+  const defaultAliases = semanticAliasDefaults[family] as Record<string, string>;
   return runtimeSemanticAliasOverrides[family]?.[normalizedKey]
-    ?? semanticAliasDefaults[family]?.[normalizedKey]
+    ?? defaultAliases[normalizedKey]
     ?? null;
 }
