@@ -1,0 +1,82 @@
+---
+title: iOS Threads Composer And Keyboard Ergonomics
+status: planned
+owner: staff-eng
+type: implementation
+priority: high
+created: 2026-04-29
+depends_on:
+  - 001-ios-surface-architecture-and-shared-chrome.md
+labels:
+  - apple
+  - ios
+  - threads
+  - keyboard
+  - composer
+---
+
+# Context
+
+The native Threads screen currently stacks runtime, conversation list, selected thread, messages, composer, continuity, recent activity, and recent messages as cards in one scroll view. The composer is a `TextEditor` inside a card, lacks a consistent keyboard dismissal path, and can be pushed into awkward scroll positions by the keyboard and bottom tab bar.
+
+The web target is `clients/web/src/views/threads/ThreadView.tsx` plus `clients/web/src/core/MessageComposer/MessageComposer.tsx`: conversation list, active thread, messages, and composer are distinct but attached parts of one conversation workflow.
+
+# Ownership
+
+- `clients/apple/Apps/VeliOS/Views/Threads/`: owns native Threads layout, conversation list, active thread, message list, and composer.
+- `clients/apple/Apps/VeliOS/Views/Core/`: owns reusable composer chrome and message row primitives if shared with voice/capture later.
+- `clients/apple/VelAPI/Sources/VelAPI/VelClient.swift`: only if a missing existing helper prevents the UI from using already-shipped companion thread routes.
+
+# Requirements
+
+1. Replace the stacked-card Threads flow with a native conversation workflow:
+   - searchable/filterable conversation list
+   - selected conversation summary
+   - message list
+   - composer attached to the bottom safe area
+2. Add explicit keyboard management:
+   - use `@FocusState` for composer and searchable fields
+   - add keyboard toolbar with `Done`
+   - support tap/scroll background dismissal
+   - avoid hiding Send/Capture/Voice behind the keyboard
+3. Use a safe-area inset for the composer instead of placing it as a normal scroll card.
+4. Keep the message list stable when sending:
+   - optimistic local state where already available
+   - scroll to newest message after send or selection change
+   - preserve selected conversation when refresh completes
+5. Remove debug-only content from the default Threads screen:
+   - runtime card
+   - raw selected ID display
+   - recent signal dump
+   - duplicated recent messages section when message list is already visible
+6. Keep voice and capture entry points reachable but secondary to the composer.
+7. Keep archived/historical thread access possible when the user asks for it, but do not load historical archives in the base refresh.
+
+# Non-Goals
+
+- No broad chat protocol redesign.
+- No new assistant behavior.
+- No watch thread-management expansion.
+- No replacement of backend-owned continuation semantics.
+
+# Acceptance Criteria
+
+1. When the keyboard is open, a visible `Done` affordance dismisses it.
+2. Send, voice, and capture actions remain reachable while composing.
+3. The bottom tab bar and keyboard do not obscure the active composer.
+4. Selecting a conversation loads messages and keeps the list/composer visually attached.
+5. There is no duplicate recent-message section below the main message list.
+6. The screen matches the web flow conceptually: list/detail/messages/composer, not diagnostics-first cards.
+
+# Verification
+
+- Physical iPhone screenshots from Xcode Devices:
+  - Threads with keyboard closed
+  - Threads with keyboard open
+  - selected conversation with messages
+- Manual keyboard checks:
+  - tap composer, type, dismiss with Done
+  - scroll messages while keyboard is open
+  - send a message or verify disabled state for empty composer
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
+- `git diff --check -- clients/apple/Apps/VeliOS`

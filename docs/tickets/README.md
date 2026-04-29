@@ -91,6 +91,16 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 - [040-web-build-type-drift.md](phase-5/040-web-build-type-drift.md) `[complete]` Web TypeScript build drift repair
 - [041-llm-env-token-autodetect.md](phase-5/041-llm-env-token-autodetect.md) `[complete]` Daemon-held env-token autodetection for direct OpenAI API model profiles
 
+## Native Apple Surface Cleanup
+
+Ticket pack: [apple/README.md](apple/README.md)
+
+- [001-ios-surface-architecture-and-shared-chrome.md](apple/001-ios-surface-architecture-and-shared-chrome.md) `[planned]` Decompose native SwiftUI surfaces and centralize repeated shell/status chrome
+- [002-ios-now-surface-web-parity-and-scroll-polish.md](apple/002-ios-now-surface-web-parity-and-scroll-polish.md) `[planned]` Clean up Now hierarchy, clipping, scroll behavior, and web-parity presentation
+- [003-ios-threads-composer-and-keyboard-ergonomics.md](apple/003-ios-threads-composer-and-keyboard-ergonomics.md) `[planned]` Rework Threads around list/detail/messages/composer and add keyboard dismissal
+- [004-ios-system-pairing-and-settings-information-architecture.md](apple/004-ios-system-pairing-and-settings-information-architecture.md) `[planned]` Make System pairing/settings concise, grouped, and Apple-native
+- [005-ios-real-device-visual-verification-matrix.md](apple/005-ios-real-device-visual-verification-matrix.md) `[planned]` Close the Apple UI cleanup with physical-device screenshots and visual checks
+
 ## Phase 6: Local Memory, Sync, And Recall Expansion
 
 Ticket pack: [phase-6/README.md](phase-6/README.md)

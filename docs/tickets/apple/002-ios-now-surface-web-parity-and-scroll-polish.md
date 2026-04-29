@@ -1,0 +1,76 @@
+---
+title: iOS Now Surface Web Parity And Scroll Polish
+status: planned
+owner: staff-eng
+type: implementation
+priority: high
+created: 2026-04-29
+depends_on:
+  - 001-ios-surface-architecture-and-shared-chrome.md
+labels:
+  - apple
+  - ios
+  - now
+  - ui
+---
+
+# Context
+
+The native Now screen is now receiving live data, but the presentation still feels like debug cards stacked in a scroll view. Recent screenshots showed:
+
+- duplicate Now identity in the hero and the Now content card
+- horizontal chip strips where text and controls can be clipped
+- large runtime/status cards consuming prime space
+- bottom tab bar overlap risk handled by per-screen padding
+- too much supporting detail visible before the active task flow is resolved
+
+The web Now surface provides the parity target: current state, metric strip, task lane, nudges, schedule, and compact supporting detail should be separate, scannable regions with clear hierarchy.
+
+# Ownership
+
+- `clients/apple/Apps/VeliOS/Views/Now/`: owns the native Now screen and view-specific model helpers.
+- `clients/apple/Apps/VeliOS/Views/Core/`: owns reusable metric chip, section card, object row, and status state components introduced by ticket `001`.
+- `clients/apple/Apps/VeliOS/ContentView.swift`: route only, after ticket `001`.
+
+# Requirements
+
+1. Make the first viewport match the product priority:
+   - live/cached and route state in shared chrome only
+   - compact date/context line
+   - current state metric strip
+   - task lane next action
+   - nudge/thread counts as compact controls
+2. Remove duplicate `Now` section heading when the screen navigation title and surface chrome already identify the surface.
+3. Replace horizontal chip strips with one of:
+   - wrapping `LazyVGrid` chips
+   - segmented controls for mutually exclusive filters
+   - disclosure rows for lower-priority buckets
+4. Ensure long backend text wraps cleanly in cards and never hides actions.
+5. Keep runtime diagnostics out of the main Now body except for a compact offline state; detailed route failures belong in System.
+6. Preserve direct actions:
+   - refresh
+   - quick capture
+   - open threads
+   - act on current/next task where the backend route already exists
+7. Keep the data source as `store.now`, `store.nudges`, `store.commitments`, `store.actionItems`, and `store.projects`; do not reintroduce direct offline-cache reads in the view.
+
+# Non-Goals
+
+- No new backend Now contract.
+- No new task-lane mutation semantics beyond existing actions.
+- No major visual theme change unrelated to hierarchy and clipping.
+
+# Acceptance Criteria
+
+1. The iPhone first viewport no longer shows duplicate Now headers or a full runtime diagnostic card when live.
+2. No chip/control in Now is partially cut off on iPhone portrait at default Dynamic Type.
+3. Bottom tab bar does not cover the final visible Now content.
+4. Pull-to-refresh and the explicit refresh button both repaint the visible Now state.
+5. The screen remains useful when offline: compact cached state appears, but detailed route failure logs are not repeated across cards.
+
+# Verification
+
+- Physical iPhone screenshot from Xcode Devices for default portrait.
+- iPhone screenshot after increasing Dynamic Type at least one step, or simulator equivalent if physical setting change is impractical.
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build`
+- If touched helpers have pure formatting logic, add focused Swift tests or previews where practical.

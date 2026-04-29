@@ -233,6 +233,7 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 ### 5.6 Responsive Platform Surface Baseline **[BASELINE SHIPPED]**
 *   *Ticket*: `039-webui-ios-ipados-watch-plan.md`
 *   *Status*: baseline shipped — iOS/iPadOS responsive web work, reduced watch edge-client scope, and related checklist evidence are recorded in the Phase 5 ticket pack. Further platform expansion remains future scheduled work, not implicit active scope.
+*   *Follow-up*: `docs/tickets/apple/` — native iOS/iPadOS surface cleanup is now scheduled as a focused Apple ticket pack for web-parity information architecture, SwiftUI decomposition, keyboard ergonomics, pairing/System cleanup, and real-device screenshot verification.
 
 ---
 
