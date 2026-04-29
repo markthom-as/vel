@@ -191,7 +191,14 @@ final class VelClientStore: ObservableObject {
                     sessionDate: currentDailyLoopSessionDate(),
                     phase: .standup
                 )
+                let now = await loadNowForActiveCandidate(
+                    companionAccessUsed: companionAccessUsed,
+                    bootstrap: bootstrap
+                )
                 offlineStore.hydrate(from: bootstrap)
+                if let now {
+                    offlineStore.saveCachedNow(now)
+                }
                 offlineStore.saveCachedLinkedNodes(linkedNodes)
                 persistDiscoveryRoutes(
                     activeCandidate: candidate,
@@ -276,6 +283,16 @@ final class VelClientStore: ObservableObject {
             )
             return (bootstrap, true)
         }
+    }
+
+    private func loadNowForActiveCandidate(
+        companionAccessUsed: Bool,
+        bootstrap: SyncBootstrapData
+    ) async -> NowData? {
+        if companionAccessUsed {
+            return bootstrap.now
+        }
+        return (try? await client.now()) ?? bootstrap.now
     }
 
     private func persistDiscoveryRoutes(
