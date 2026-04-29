@@ -80,7 +80,7 @@ struct OpenAIRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     temperature: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    max_tokens: Option<u32>,
+    max_completion_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<OpenAITool>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -217,7 +217,7 @@ impl LlmProvider for OpenAiApiProvider {
             model: self.config.model_id.clone(),
             messages,
             temperature: Some(req.temperature),
-            max_tokens: Some(req.max_output_tokens),
+            max_completion_tokens: Some(req.max_output_tokens),
             tools,
             response_format,
         };
@@ -370,5 +370,69 @@ impl LlmProvider for OpenAiApiProvider {
                 supports_json: self.config.supports_json,
             })
             .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{Message, ResponseFormat};
+
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    fn minimal_request() -> LlmRequest {
+        LlmRequest {
+            system: String::new(),
+            messages: vec![Message {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+            tools: vec![],
+            response_format: ResponseFormat::Text,
+            model_profile: "openai-api-env".to_string(),
+            temperature: 0.0,
+            max_output_tokens: 64,
+            metadata: serde_json::Value::Null,
+        }
+    }
+
+    async fn make_provider(base_url: &str) -> OpenAiApiProvider {
+        OpenAiApiProvider::new(OpenAiApiConfig {
+            base_url: base_url.to_string(),
+            api_key: "sk-test".to_string(),
+            model_id: "gpt-5.4".to_string(),
+            context_window: None,
+            supports_tools: true,
+            supports_json: true,
+        })
+    }
+
+    #[tokio::test]
+    async fn generate_sends_max_completion_tokens_for_direct_openai() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "ok"
+                    },
+                    "finish_reason": "stop"
+                }],
+                "usage": { "prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4 }
+            })))
+            .mount(&server)
+            .await;
+
+        let provider = make_provider(&format!("{}/v1", server.uri())).await;
+
+        provider.generate(&minimal_request()).await.unwrap();
+
+        let requests = server.received_requests().await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+        assert_eq!(body["max_completion_tokens"], 64);
+        assert!(body.get("max_tokens").is_none());
     }
 }
