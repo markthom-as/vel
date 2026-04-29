@@ -3033,7 +3033,7 @@ private struct VoiceTab: View {
 
             Section("Record") {
                 Button {
-                    Task { await voiceModel.toggleRecording() }
+                    Task { await voiceModel.toggleRecording(using: store) }
                 } label: {
                     Label(
                         voiceModel.isRecording ? "Stop recording" : "Start recording",
@@ -3235,7 +3235,7 @@ private struct VoiceTab: View {
                             .foregroundStyle(.secondary)
                     }
                     Button("Speak response") {
-                        voiceModel.speakLatestResponse()
+                        Task { await voiceModel.speakLatestResponse(using: store) }
                     }
                     .velActionButtonStyle()
                 } else {
@@ -5925,6 +5925,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
     @Published var suggestedText = ""
     @Published var history: [VoiceCaptureEntry] = []
     @Published var latestResponse: VoiceResponse?
+    @Published private(set) var latestDuplexState: SpeechTurnStateData = .idle
 
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en_US"))
     private let speechSynthesizer = AVSpeechSynthesizer()
@@ -5934,6 +5935,9 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var didSaveCurrentSession = false
+    private var duplexEvents: [SpeechClientEventData] = []
+    private var duplexConversationID: String?
+    private var duplexAudioSequenceID = 0
 
     var hasTranscript: Bool {
         !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -5991,7 +5995,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         errorMessage = nil
     }
 
-    func speakLatestResponse() {
+    func speakLatestResponse(using store: VelClientStore) async {
         guard let latestResponse else { return }
         let parts = [latestResponse.summary, latestResponse.detail].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
         let text = parts.joined(separator: " ")
@@ -6001,13 +6005,16 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         utterance.voice = AVSpeechSynthesisVoice(language: "en-US")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.95
         speechSynthesizer.speak(utterance)
+        appendDuplexEvent(.assistantPlaybackStarted)
+        await submitDuplexEventsIfReachable(using: store)
     }
 
-    func toggleRecording() async {
+    func toggleRecording(using store: VelClientStore) async {
         if isRecording {
             stopRecording(saveEntry: true)
+            await submitDuplexEventsIfReachable(using: store)
         } else {
-            await startRecording()
+            await startRecording(using: store)
         }
     }
 
@@ -6065,7 +6072,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         return ""
     }
 
-    private func startRecording() async {
+    private func startRecording(using store: VelClientStore) async {
         errorMessage = nil
         transcript = ""
         suggestedIntent = .capture
@@ -6073,6 +6080,11 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         latestResponse = nil
         didSaveCurrentSession = false
         offlineStore.clearVoiceDraft()
+        if speechSynthesizer.isSpeaking {
+            appendDuplexEvent(.bargeIn)
+        } else {
+            resetDuplexEvents()
+        }
         speechSynthesizer.stopSpeaking(at: .immediate)
 
         if speechPermission == .unknown || microphonePermission == .unknown {
@@ -6113,6 +6125,9 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
             audioEngine.prepare()
             try audioEngine.start()
             isRecording = true
+            appendDuplexEvent(.startListening(surface: .ios, conversationID: currentDuplexConversationID()))
+            appendDuplexAudioInput(format: recordingFormat)
+            await submitDuplexEventsIfReachable(using: store)
 
             recognitionTask = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
                 guard let self else { return }
@@ -6401,6 +6416,8 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
 
         if store.isReachable {
             do {
+                appendDuplexEvent(.finalTranscript(transcript))
+                appendDuplexEvent(.assistantStarted)
                 let response = try await store.client.appleVoiceTurn(
                     AppleVoiceTurnRequestData(
                         transcript: transcript,
@@ -6413,6 +6430,7 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
                 await refreshBackendCaches(using: store)
                 await store.refresh()
                 setResponse(from: response, offlineStore: store.offlineStore)
+                await submitDuplexEventsIfReachable(using: store)
                 return VoiceSubmitResult(
                     committedIntent: intent,
                     historyStatus: response.queued_mutation?.queued == true ? "queued" : historyStatus(for: intent, isReachable: true),
@@ -6438,6 +6456,55 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
             intent: intent,
             underlyingError: nil
         )
+    }
+
+    private func resetDuplexEvents() {
+        latestDuplexState = .idle
+        duplexEvents = []
+        duplexConversationID = "conv_ios_voice_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())"
+        duplexAudioSequenceID = 0
+    }
+
+    private func currentDuplexConversationID() -> String {
+        if let duplexConversationID {
+            return duplexConversationID
+        }
+        let id = "conv_ios_voice_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())"
+        duplexConversationID = id
+        return id
+    }
+
+    private func appendDuplexEvent(_ event: SpeechClientEventData) {
+        duplexEvents.append(event)
+    }
+
+    private func appendDuplexAudioInput(format: AVAudioFormat) {
+        duplexAudioSequenceID += 1
+        appendDuplexEvent(
+            .audioInput(
+                buffer: SpeechAudioBufferDescriptorData(
+                    sequenceID: duplexAudioSequenceID,
+                    frameCount: 1024,
+                    format: SpeechAudioFormatData(
+                        sampleRateHz: Int(format.sampleRate.rounded()),
+                        channels: Int(format.channelCount),
+                        sampleFormat: .f32
+                    )
+                )
+            )
+        )
+    }
+
+    private func submitDuplexEventsIfReachable(using store: VelClientStore) async {
+        guard store.isReachable, !duplexEvents.isEmpty else { return }
+        do {
+            let response = try await store.client.appleDuplexVoiceEvents(
+                AppleDuplexVoiceEventsRequestData(events: duplexEvents)
+            )
+            latestDuplexState = response.state.turn_state
+        } catch {
+            // The transcript-first Apple voice turn remains authoritative while the bridge is proved.
+        }
     }
 
     private func submitOverdueVoiceAction(

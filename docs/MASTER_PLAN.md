@@ -341,7 +341,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 
 ### 7.4 iOS Duplex Bridge Real-Device Proof **[PLANNED]**
 *   *Ticket*: `048-ios-duplex-bridge-device-proof.md`
-*   *Status*: in progress — backend and `VelAPI` now expose an authenticated typed event-batch seam for shared duplex semantics; VeliOS UI wiring and physical iPhone evidence remain before closeout.
+*   *Status*: in progress — backend and `VelAPI` now expose an authenticated typed event-batch seam for shared duplex semantics, and VeliOS emits bounded lifecycle events into that seam; physical iPhone evidence remains before closeout.
 
 ### 7.5 Watch Duplex Proxy Companion Proof **[PLANNED]**
 *   *Ticket*: `049-watch-duplex-proxy-companion-proof.md`
