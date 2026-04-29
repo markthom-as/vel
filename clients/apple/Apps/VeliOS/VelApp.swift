@@ -65,8 +65,11 @@ final class VelClientStore: ObservableObject {
     @Published var companionPairingFeedback: String?
 
     @Published var context: CurrentContextData?
+    @Published var now: NowData?
     @Published var nudges: [NudgeData] = []
     @Published var commitments: [CommitmentData] = []
+    @Published var projects: [ProjectRecordData] = []
+    @Published var actionItems: [ActionItemData] = []
     @Published var signals: [SignalData] = []
     @Published var morningDailyLoop: DailyLoopSessionData?
     @Published var standupDailyLoop: DailyLoopSessionData?
@@ -240,8 +243,11 @@ final class VelClientStore: ObservableObject {
                 fallbackDiscoveredWorkers = workersResult.fallbackWorkers
 
                 context = bootstrap.current_context ?? offlineStore.cachedContext()
+                self.now = now ?? offlineStore.cachedNow()
                 nudges = offlineStore.cachedNudgesApplyingPendingActions()
                 commitments = offlineStore.cachedCommitmentsApplyingPendingActions()
+                projects = offlineStore.cachedProjects()
+                actionItems = offlineStore.cachedActionItems()
                 self.linkedNodes = linkedNodes
                 self.planningProfile = planningProfile
                 self.operatorSettings = operatorSettings
@@ -848,8 +854,11 @@ final class VelClientStore: ObservableObject {
 
     private func applyCachedState() {
         context = offlineStore.cachedContext()
+        now = offlineStore.cachedNow()
         nudges = offlineStore.cachedNudgesApplyingPendingActions()
         commitments = offlineStore.cachedCommitmentsApplyingPendingActions()
+        projects = offlineStore.cachedProjects()
+        actionItems = offlineStore.cachedActionItems()
         linkedNodes = offlineStore.cachedLinkedNodes()
         signals = offlineStore.cachedSignals()
         morningDailyLoop = offlineStore.cachedDailyLoopSession(phase: .morningOverview)

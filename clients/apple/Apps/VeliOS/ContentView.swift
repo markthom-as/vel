@@ -570,17 +570,17 @@ private struct TodayTab: View {
     @State private var captureText = ""
 
     private var cachedProjects: [ProjectRecordData] {
-        Array(store.offlineStore.cachedProjects().prefix(5))
+        Array(store.projects.prefix(5))
     }
 
     private var actionItems: [ActionItemData] {
-        store.offlineStore.cachedActionItems()
+        store.actionItems
             .filter { $0.surface == .now }
             .sorted { $0.rank < $1.rank }
     }
 
     private var cachedNow: NowData? {
-        store.offlineStore.cachedNow()
+        store.now
     }
 
     private var visibleNudgeBars: [NowNudgeBarData] {
@@ -678,7 +678,7 @@ private struct TodayTab: View {
     }
 
     private var triageActionCount: Int {
-        store.offlineStore.cachedActionItems()
+        store.actionItems
             .filter { $0.surface == .inbox }
             .count
     }
@@ -895,7 +895,7 @@ private struct TodayTab: View {
 
     private func projectLabel(for projectID: String?) -> String? {
         guard let projectID else { return nil }
-        return store.offlineStore.cachedProjects().first(where: { $0.id == projectID })?.name
+        return store.projects.first(where: { $0.id == projectID })?.name
     }
 
     @ViewBuilder
@@ -1840,7 +1840,7 @@ private struct ThreadsTab: View {
 
                 SurfaceSectionCard("Continuity") {
                     VStack(alignment: .leading, spacing: 10) {
-                        if let now = store.offlineStore.cachedNow(),
+                        if let now = store.now,
                            let contextLine = now.context_line {
                             Text(contextLine.text)
                                 .font(.caption)
@@ -1975,7 +1975,7 @@ private struct ThreadsTab: View {
         guard !text.isEmpty else { return }
 
         sending = true
-        let currentConversationID = conversationID ?? resolveConversationID(from: store.offlineStore.cachedNow())
+        let currentConversationID = conversationID ?? resolveConversationID(from: store.now)
         conversationHistory.append(.init(role: .user, text: text))
 
         if let response = await store.submitAssistantEntry(
@@ -2047,7 +2047,7 @@ private struct ThreadsTab: View {
     }
 
     private var cachedNow: NowData? {
-        store.offlineStore.cachedNow()
+        store.now
     }
 
     private var threadHints: [ThreadHint] {
@@ -3393,7 +3393,7 @@ private struct SettingsTab: View {
         if let clusterProjects = store.clusterBootstrap?.projects, !clusterProjects.isEmpty {
             return clusterProjects
         }
-        return store.offlineStore.cachedProjects()
+        return store.projects
     }
 
     private var advertisedCapabilities: [String] {

@@ -107,6 +107,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 11. [x] Paired iOS refresh prefers trusted LAN/private authority endpoints ahead of stale cached routes and falls back to companion read bootstrap when LAN operator routes return 401.
 12. [x] Companion read bootstrap hydrates fresh `Now` state so the iOS Now page does not keep rendering stale cached availability after pairing succeeds.
 13. [x] iOS launch and manual refresh explicitly refresh the cached `Now` payload: operator refreshes use `/v1/now`, while companion refreshes use the companion bootstrap `now`.
+14. [x] iOS renders hydrated `Now`, projects, and action items from published store state instead of direct cache reads, so launch/refresh writes repaint `Now` and thread-continuity hints.
 
 ## Slice 5: Real-Device Proof
 
