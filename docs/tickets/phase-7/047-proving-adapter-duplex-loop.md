@@ -1,6 +1,6 @@
 ---
 title: Proving Adapter And Duplex Loop
-status: planned
+status: complete
 owner: staff-eng
 type: implementation
 priority: high
@@ -42,22 +42,22 @@ This ticket proves the portable duplex loop before iOS/watch bridge work claims 
 
 # Implementation Steps
 
-1. Use the `veld` fake-audio harness/integration test as the first proving adapter target.
-2. Add deterministic fixtures for duplex turn scenarios.
-3. Drive the Rust speech engine through the proving adapter.
-4. Add automated tests and one manual execution-backed smoke command.
-5. Document remaining iOS real-device and watch proxy/companion proof requirements.
+1. Use the `veld` fake-audio harness/integration test as the first proving adapter target. **Status: complete.**
+2. Add deterministic fixtures for duplex turn scenarios. **Status: complete.**
+3. Drive the Rust speech engine through the proving adapter. **Status: complete.**
+4. Add automated tests and one manual execution-backed smoke command. **Status: complete for automated proof; no CLI/daemon smoke command was added in this slice.**
+5. Document remaining iOS real-device and watch proxy/companion proof requirements. **Status: complete; bridge closeout remains follow-on work.**
 
 # Acceptance Criteria
 
-1. Duplex turn loop is executed through a real adapter or harness.
-2. Interruption, cancellation, and recovery paths are covered by tests or fixture proof.
-3. Thread continuity is preserved through existing durable state, not shadow voice state.
-4. The next iOS/watch bridge tickets can start from proof evidence rather than architecture assumptions.
+1. Duplex turn loop is executed through a real adapter or harness. **Status: complete through `crates/veld/tests/duplex_speech_engine.rs`.**
+2. Interruption, cancellation, and recovery paths are covered by tests or fixture proof. **Status: complete.**
+3. Thread continuity is preserved through existing durable state, not shadow voice state. **Status: complete for the harness boundary; it carries `ConversationId` through the Rust session.**
+4. The next iOS/watch bridge tickets can start from proof evidence rather than architecture assumptions. **Status: complete.**
 
 # Verification
 
-- `cargo test -p veld duplex`
-- `cargo test -p veld speech`
-- manual harness command selected by implementation ticket, if a CLI/daemon smoke surface is added
-- `git diff --check -- docs/tickets/phase-7/047-proving-adapter-duplex-loop.md`
+- `cargo test -p veld --test duplex_speech_engine`
+- `cargo test -p veld speech_engine`
+- `cargo fmt --all --check`
+- `git diff --check -- crates/veld/tests/duplex_speech_engine.rs docs/tickets/phase-7/047-proving-adapter-duplex-loop.md docs/tickets/phase-7/README.md docs/tickets/README.md docs/MASTER_PLAN.md`

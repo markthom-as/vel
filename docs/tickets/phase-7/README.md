@@ -36,6 +36,6 @@ Treat those artifacts as source material, not shipped behavior.
 
 ### Wave 3: Proof Before Platform Closeout
 
-1. `047-proving-adapter-duplex-loop.md`
+1. `047-proving-adapter-duplex-loop.md` - complete
 
-Future tickets may add iOS-native bridge work, watch proxy/companion work, and real-device closeout only after the proving adapter demonstrates the portable loop.
+Future tickets may add iOS-native bridge work, watch proxy/companion work, and real-device closeout now that the fake-audio proving adapter demonstrates the portable loop. Those follow-ons still require real-device evidence before closeout.

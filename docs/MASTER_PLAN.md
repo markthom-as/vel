@@ -335,9 +335,9 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 *   *Ticket*: `046-rust-speech-engine-spine.md`
 *   *Status*: shipped — `vel-core` now owns portable speech/duplex state and `veld` has a fake-audio service wrapper for proof seams, without moving native Apple session policy into Rust.
 
-### 7.3 Proving Adapter And Duplex Loop **[PLANNED]**
+### 7.3 Proving Adapter And Duplex Loop **[BASELINE SHIPPED]**
 *   *Ticket*: `047-proving-adapter-duplex-loop.md`
-*   *Status*: planned — prove turn state, interruption, cancellation, and recovery through a harness or desktop adapter before iOS/watch bridge closeout.
+*   *Status*: shipped — a `veld` fake-audio harness now drives the portable speech engine through duplex turn, barge-in, cancellation, recovery, and terminal paths before iOS/watch bridge closeout claims.
 
 ---
 
