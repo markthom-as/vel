@@ -862,7 +862,6 @@ private struct TodayTab: View {
                 }
             }
 
-            ConnectionSummaryRow(store: store)
         }
         .padding(14)
         .background(
@@ -1037,8 +1036,8 @@ private struct TodayTab: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
-                } else if let configuredBaseURLHint = store.configuredBaseURLHint {
-                    Text("Configured route: \(configuredBaseURLHint)")
+                } else if let routeBaseURLHint = store.routeBaseURLHint {
+                    Text(routeBaseURLHint)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.enabled)
@@ -1052,6 +1051,13 @@ private struct TodayTab: View {
                     Text(message)
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+
+                if let routeAttemptSummary = store.routeAttemptSummary, !routeAttemptSummary.isEmpty {
+                    Text(routeAttemptSummary)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2463,12 +2469,6 @@ private struct SurfaceHeroHeader: View {
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            if let errorMessage = store.errorMessage, !errorMessage.isEmpty {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

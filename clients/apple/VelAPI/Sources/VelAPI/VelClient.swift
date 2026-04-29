@@ -27,8 +27,8 @@ public final class VelClient {
 
     // MARK: - Health
 
-    public func health() async throws -> HealthData {
-        try await get("/v1/health")
+    public func health(timeoutInterval: TimeInterval? = nil) async throws -> HealthData {
+        try await get("/v1/health", timeoutInterval: timeoutInterval)
     }
 
     public func clusterBootstrap() async throws -> ClusterBootstrapData {
@@ -43,20 +43,22 @@ public final class VelClient {
         try await get("/v1/cluster/workers")
     }
 
-    public func syncBootstrap() async throws -> SyncBootstrapData {
-        try await get("/v1/sync/bootstrap")
+    public func syncBootstrap(timeoutInterval: TimeInterval? = nil) async throws -> SyncBootstrapData {
+        try await get("/v1/sync/bootstrap", timeoutInterval: timeoutInterval)
     }
 
     public func companionSyncBootstrap(
         nodeID: String,
-        accessToken: String
+        accessToken: String,
+        timeoutInterval: TimeInterval? = nil
     ) async throws -> SyncBootstrapData {
         try await get(
             "/v1/linking/companions/bootstrap",
             additionalHeaders: [
                 "x-vel-companion-node-id": nodeID,
                 "x-vel-companion-token": accessToken,
-            ]
+            ],
+            timeoutInterval: timeoutInterval
         )
     }
 
@@ -458,15 +460,17 @@ public final class VelClient {
 
     private func get<T: Decodable>(
         _ path: String,
-        additionalHeaders: [String: String] = [:]
+        additionalHeaders: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil
     ) async throws -> T {
         let data = try await request(
             path: path,
             method: "GET",
             body: nil as Data?,
-            additionalHeaders: additionalHeaders
+            additionalHeaders: additionalHeaders,
+            timeoutInterval: timeoutInterval
         )
-        let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
+        let envelope: APIEnvelope<T> = try decodeEnvelope(from: data)
         guard envelope.ok, let value = envelope.data else {
             throw VelClientError.apiError(envelope.error?.message ?? "No data")
         }
@@ -480,7 +484,7 @@ public final class VelClient {
             method: "POST",
             body: bodyData
         )
-        let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
+        let envelope: APIEnvelope<T> = try decodeEnvelope(from: data)
         guard envelope.ok, let value = envelope.data else {
             throw VelClientError.apiError(envelope.error?.message ?? "No data")
         }
@@ -490,7 +494,7 @@ public final class VelClient {
     private func patch<T: Decodable, B: Encodable>(_ path: String, body: B?) async throws -> T {
         let bodyData = body.flatMap { try? JSONEncoder().encode($0) }
         let data = try await request(path: path, method: "PATCH", body: bodyData)
-        let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
+        let envelope: APIEnvelope<T> = try decodeEnvelope(from: data)
         guard envelope.ok, let value = envelope.data else {
             throw VelClientError.apiError(envelope.error?.message ?? "No data")
         }
@@ -501,13 +505,15 @@ public final class VelClient {
         path: String,
         method: String,
         body: Data?,
-        additionalHeaders: [String: String] = [:]
+        additionalHeaders: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil
     ) async throws -> Data {
         let request = try makeRequest(
             path: path,
             method: method,
             body: body,
-            additionalHeaders: additionalHeaders
+            additionalHeaders: additionalHeaders,
+            timeoutInterval: timeoutInterval
         )
         let (data, response) = try await send(request)
         guard let http = response as? HTTPURLResponse else { return data }
@@ -523,12 +529,16 @@ public final class VelClient {
         method: String,
         body: Data?,
         accept: String = "application/json",
-        additionalHeaders: [String: String] = [:]
+        additionalHeaders: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil
     ) throws -> URLRequest {
         guard let url = URL(string: path, relativeTo: baseURL) else {
             throw VelClientError.apiError("Invalid URL path: \(path)")
         }
         var request = URLRequest(url: url)
+        if let timeoutInterval {
+            request.timeoutInterval = timeoutInterval
+        }
         request.httpMethod = method
         request.setValue(accept, forHTTPHeaderField: "Accept")
         applyAuthHeaders(to: &request)
@@ -556,6 +566,14 @@ public final class VelClient {
                 continuation.resume(returning: (data, response))
             }
             task.resume()
+        }
+    }
+
+    private func decodeEnvelope<T: Decodable>(from data: Data) throws -> APIEnvelope<T> {
+        do {
+            return try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
+        } catch {
+            throw VelClientError.decoding(error)
         }
     }
 
@@ -626,17 +644,17 @@ public enum VelEndpointResolver {
             candidates.append(explicitBaseURL)
         }
 
-        append(userDefaults.string(forKey: "vel_tailscale_url"))
-        append(userDefaults.string(forKey: "tailscale_base_url"))
-        append(userDefaults.string(forKey: "vel_base_url"))
-        append(userDefaults.string(forKey: "base_url"))
         append(userDefaults.string(forKey: "vel_lan_base_url"))
         append(userDefaults.string(forKey: "lan_base_url"))
-        for url in discoveredBaseURLs(userDefaults: userDefaults) {
+        append(userDefaults.string(forKey: "vel_base_url"))
+        append(userDefaults.string(forKey: "base_url"))
+        for url in phonePairingBaseURLs(discoveredBaseURLs(userDefaults: userDefaults)) {
             if !candidates.contains(url) {
                 candidates.append(url)
             }
         }
+        append(userDefaults.string(forKey: "vel_tailscale_url"))
+        append(userDefaults.string(forKey: "tailscale_base_url"))
         if shouldIncludeLoopbackFallbacks() {
             append("http://127.0.0.1:4130")
             append("http://localhost:4130")
@@ -1188,7 +1206,28 @@ extension VelClientError: LocalizedError {
             let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? "The Vel API returned an empty error." : trimmed
         case let .decoding(error):
-            return "Could not decode Vel API response. \(error.localizedDescription)"
+            return "Could not decode Vel API response. \(Self.describeDecodingError(error))"
+        }
+    }
+
+    private static func describeDecodingError(_ error: Error) -> String {
+        func path(_ codingPath: [CodingKey]) -> String {
+            let value = codingPath.map(\.stringValue).joined(separator: ".")
+            return value.isEmpty ? "<root>" : value
+        }
+
+        switch error {
+        case let DecodingError.typeMismatch(type, context):
+            return "Type mismatch for \(type) at \(path(context.codingPath)): \(context.debugDescription)"
+        case let DecodingError.valueNotFound(type, context):
+            return "Missing value for \(type) at \(path(context.codingPath)): \(context.debugDescription)"
+        case let DecodingError.keyNotFound(key, context):
+            let fullPath = path(context.codingPath + [key])
+            return "Missing key at \(fullPath): \(context.debugDescription)"
+        case let DecodingError.dataCorrupted(context):
+            return "Data corrupted at \(path(context.codingPath)): \(context.debugDescription)"
+        default:
+            return error.localizedDescription
         }
     }
 }

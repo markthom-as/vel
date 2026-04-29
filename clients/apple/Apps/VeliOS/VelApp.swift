@@ -53,6 +53,7 @@ final class VelClientStore: ObservableObject {
     @Published var activeBaseURL: String?
     @Published var activeTransport: String?
     @Published var authorityLabel: String?
+    @Published var routeAttemptSummary: String?
     @Published var pendingActionCount = 0
     @Published var lastSyncAt: Date?
     @Published var clusterBootstrap: ClusterBootstrapData?
@@ -97,6 +98,24 @@ final class VelClientStore: ObservableObject {
         return nil
     }
 
+    var routeBaseURLHint: String? {
+        if let configuredBaseURLHint {
+            return "Configured route: \(configuredBaseURLHint)"
+        }
+        if let trusted = Self.baseURLSummary(
+            label: "Trusted routes",
+            urls: trustedAuthorityBaseURLs()
+        ) {
+            return trusted
+        }
+        return Self.baseURLSummary(
+            label: "Discovered routes",
+            urls: VelEndpointResolver.discoveredBaseURLs()
+        )
+    }
+
+    private var routeAttemptFailures: [String] = []
+
     init(
         embeddedBridge: any EmbeddedBridgeSurface = NoopEmbeddedBridgeSurface(),
         companionTrustStore: VelCompanionTrustStore = VelCompanionTrustStore()
@@ -115,27 +134,27 @@ final class VelClientStore: ObservableObject {
         defer { isSyncing = false }
 
         client.configuration = .shared()
-        applyCachedState()
+        routeAttemptFailures = []
+        routeAttemptSummary = nil
         var attemptedCandidates: [URL] = []
         let trustedCandidates = trustedAuthorityBaseURLs()
-        let initialCandidates = trustedCandidates.isEmpty ? VelEndpointResolver.candidateBaseURLs() : trustedCandidates
+        let configuredCandidates = VelEndpointResolver.candidateBaseURLs()
+        let initialCandidates = Self.uniqueBaseURLs([trustedCandidates, configuredCandidates])
         if trustedCandidates.isEmpty {
             print("Vel refresh: using configured/discovered routes: \(initialCandidates.map(\.absoluteString).joined(separator: ", "))")
         } else {
-            print("Vel refresh: using trusted authority routes: \(trustedCandidates.map(\.absoluteString).joined(separator: ", "))")
+            print("Vel refresh: using trusted routes first, then configured/discovered routes: \(initialCandidates.map(\.absoluteString).joined(separator: ", "))")
         }
 
         if let lastError = await refresh(using: initialCandidates, attemptedCandidates: &attemptedCandidates) {
-            if !trustedCandidates.isEmpty {
-                applyOfflineFallback(lastError: lastError)
-                return
-            }
             let discoveredCandidates = await VelEndpointResolver.discoverLANBaseURLs()
                 .filter { candidate in
                     !attemptedCandidates.contains(candidate)
                 }
-            if discoveredCandidates.isEmpty == false,
-               await refresh(using: discoveredCandidates, attemptedCandidates: &attemptedCandidates) == nil {
+            if discoveredCandidates.isEmpty == false {
+                if let discoveredError = await refresh(using: discoveredCandidates, attemptedCandidates: &attemptedCandidates) {
+                    applyOfflineFallback(lastError: discoveredError)
+                }
                 return
             }
             applyOfflineFallback(lastError: lastError)
@@ -158,6 +177,14 @@ final class VelClientStore: ObservableObject {
         return lanRoutes.isEmpty ? sorted : lanRoutes
     }
 
+    private static func uniqueBaseURLs(_ groups: [[URL]]) -> [URL] {
+        groups.flatMap { $0 }.reduce(into: [URL]()) { partial, url in
+            if !partial.contains(url) {
+                partial.append(url)
+            }
+        }
+    }
+
     private func refresh(
         using candidates: [URL],
         attemptedCandidates: inout [URL]
@@ -168,9 +195,11 @@ final class VelClientStore: ObservableObject {
             attemptedCandidates.append(candidate)
             client.baseURL = candidate
             do {
-                _ = try await client.health()
+                _ = try await client.health(timeoutInterval: 3.0)
+                print("Vel refresh: health ok for \(candidate.absoluteString)")
 
                 let (bootstrap, companionAccessUsed) = try await loadSyncBootstrapForActiveCandidate()
+                print("Vel refresh: bootstrap loaded from \(companionAccessUsed ? "companion" : "operator") route \(candidate.absoluteString)")
                 if !companionAccessUsed {
                     _ = await offlineStore.drainQueuedActions(using: client)
                 }
@@ -210,12 +239,6 @@ final class VelClientStore: ObservableObject {
                     workers: workers?.workers ?? workersResult.fallbackWorkers,
                     linkedNodes: linkedNodes
                 )
-                if companionAccessUsed {
-                    let trustedRoutes = trustedAuthorityBaseURLs()
-                    if !trustedRoutes.isEmpty {
-                        VelEndpointResolver.replaceDiscoveredBaseURLs(trustedRoutes)
-                    }
-                }
                 if let morningDailyLoop {
                     offlineStore.saveCachedDailyLoopSession(morningDailyLoop)
                 } else {
@@ -234,6 +257,8 @@ final class VelClientStore: ObservableObject {
 
                 isReachable = true
                 errorMessage = nil
+                routeAttemptFailures = []
+                routeAttemptSummary = nil
                 activeBaseURL = candidate.absoluteString
                 activeTransport = bootstrap.cluster.sync_transport
                 authorityLabel = bootstrap.cluster.node_display_name
@@ -261,6 +286,10 @@ final class VelClientStore: ObservableObject {
                 return nil
             } catch {
                 lastError = error
+                let failure = Self.routeAttemptFailureDescription(candidate: candidate, error: error)
+                routeAttemptFailures.append(failure)
+                routeAttemptSummary = Self.routeAttemptSummary(routeAttemptFailures)
+                print("Vel refresh: \(failure)")
                 continue
             }
         }
@@ -269,27 +298,36 @@ final class VelClientStore: ObservableObject {
     }
 
     private func loadSyncBootstrapForActiveCandidate() async throws -> (SyncBootstrapData, Bool) {
-        do {
-            return (try await client.syncBootstrap(), false)
-        } catch {
-            guard let identity = phoneCompanionIdentity,
-                  let trustedAuthority,
-                  trustedAuthority.granted_scopes.read_context else {
-                throw error
-            }
-            guard let accessToken = trustedAuthority.companion_access_token?.trimmingCharacters(in: .whitespacesAndNewlines),
-                  !accessToken.isEmpty else {
-                throw VelClientError.apiError(
-                    "This phone was paired before companion access tokens were issued. Re-scan a fresh desktop pairing QR to upgrade the link."
+        if let companionAccess = try companionBootstrapAccess() {
+            do {
+                let bootstrap = try await client.companionSyncBootstrap(
+                    nodeID: companionAccess.nodeID,
+                    accessToken: companionAccess.accessToken,
+                    timeoutInterval: 12.0
                 )
+                return (bootstrap, true)
+            } catch {
+                print("Vel refresh: companion bootstrap failed for paired phone: \(error.localizedDescription)")
             }
-
-            let bootstrap = try await client.companionSyncBootstrap(
-                nodeID: identity.node_id,
-                accessToken: accessToken
-            )
-            return (bootstrap, true)
         }
+
+        return (try await client.syncBootstrap(timeoutInterval: 12.0), false)
+    }
+
+    private func companionBootstrapAccess() throws -> (nodeID: String, accessToken: String)? {
+        guard let identity = phoneCompanionIdentity,
+              let trustedAuthority,
+              trustedAuthority.granted_scopes.read_context
+        else {
+            return nil
+        }
+        guard let accessToken = trustedAuthority.companion_access_token?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !accessToken.isEmpty else {
+            throw VelClientError.apiError(
+                "This phone was paired before companion access tokens were issued. Re-scan a fresh desktop pairing QR to upgrade the link."
+            )
+        }
+        return (identity.node_id, accessToken)
     }
 
     private func loadNowForActiveCandidate(
@@ -352,6 +390,7 @@ final class VelClientStore: ObservableObject {
         operatorIntegrations = nil
         integrationConnections = []
         applyCachedState()
+        routeAttemptSummary = Self.routeAttemptSummary(routeAttemptFailures)
 
         if let lastError {
             errorMessage = appShellFeedback(
@@ -363,6 +402,26 @@ final class VelClientStore: ObservableObject {
                 scenario: "no_reachable_endpoint"
             ) ?? "No reachable Vel endpoint. Configure vel_tailscale_url or vel_base_url."
         }
+    }
+
+    private static func baseURLSummary(label: String, urls: [URL]) -> String? {
+        guard let first = urls.first else { return nil }
+        if urls.count == 1 {
+            return "\(label): \(first.absoluteString)"
+        }
+        return "\(label): \(first.absoluteString) (+\(urls.count - 1) more)"
+    }
+
+    private static func routeAttemptFailureDescription(candidate: URL, error: Error) -> String {
+        "\(candidate.absoluteString): \(error.localizedDescription)"
+    }
+
+    private static func routeAttemptSummary(_ failures: [String]) -> String? {
+        guard !failures.isEmpty else { return nil }
+        let visibleFailures = failures.suffix(4)
+        let omittedCount = failures.count - visibleFailures.count
+        let suffix = omittedCount > 0 ? "\n+\(omittedCount) earlier route failure\(omittedCount == 1 ? "" : "s")" : ""
+        return "Route failures:\n\(visibleFailures.joined(separator: "\n"))\(suffix)"
     }
 
     func refreshSignals() async {
@@ -734,7 +793,10 @@ final class VelClientStore: ObservableObject {
             reachability: isReachable ? "reachable" : "unknown"
         )
         VelEndpointResolver.replaceDiscoveredBaseURLs(
-            Self.trustedAuthorityBaseURLs(from: enrollment.authority_bootstrap_artifact)
+            Self.uniqueBaseURLs([
+                [client.baseURL],
+                Self.trustedAuthorityBaseURLs(from: enrollment.authority_bootstrap_artifact),
+            ])
         )
         let updatedLinkedNodes = [linkedNode] + linkedNodes.filter { $0.node_id != linkedNode.node_id }
         self.linkedNodes = updatedLinkedNodes
@@ -897,6 +959,9 @@ final class VelClientStore: ObservableObject {
             }
             return (try await client.clusterWorkers(), [], nil)
         } catch {
+            if companionAccessUsed {
+                return (nil, [], clusterWorkersFeedback(for: error, fallbackCount: 0))
+            }
             let fallbackWorkers = await loadFallbackDiscoveredWorkers(
                 activeCandidate: activeCandidate,
                 localBootstrap: localBootstrap
@@ -1108,6 +1173,7 @@ final class VelClientStore: ObservableObject {
         }
 
         var request = URLRequest(url: url)
+        request.timeoutInterval = 5.0
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil {

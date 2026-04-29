@@ -1181,6 +1181,7 @@ public struct NowTaskLaneData: Codable, Sendable {
 
 public enum NowDockedInputIntentData: String, Codable, Sendable {
     case task
+    case url
     case question
     case note
     case command
@@ -1457,6 +1458,7 @@ public enum ActionKindData: String, Codable, Sendable {
     case blocked
     case conflict
     case linking
+    case recovery
 }
 
 public enum ActionStateData: String, Codable, Sendable {
@@ -2015,6 +2017,59 @@ public struct CommitmentData: Codable, Sendable, Identifiable {
     public let due_at: Int?
     public let project: String?
     public let commitment_kind: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case text
+        case status
+        case due_at
+        case project
+        case commitment_kind
+    }
+
+    public init(
+        id: String,
+        text: String,
+        status: String,
+        due_at: Int?,
+        project: String?,
+        commitment_kind: String?
+    ) {
+        self.id = id
+        self.text = text
+        self.status = status
+        self.due_at = due_at
+        self.project = project
+        self.commitment_kind = commitment_kind
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        text = try container.decode(String.self, forKey: .text)
+        status = try container.decode(String.self, forKey: .status)
+        due_at = try Self.decodeTimestamp(from: container, forKey: .due_at)
+        project = try container.decodeIfPresent(String.self, forKey: .project)
+        commitment_kind = try container.decodeIfPresent(String.self, forKey: .commitment_kind)
+    }
+
+    private static func decodeTimestamp(
+        from container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) throws -> Int? {
+        if let value = try? container.decode(Int.self, forKey: key) {
+            return value
+        }
+        guard let raw = try? container.decode(String.self, forKey: key),
+              !raw.isEmpty
+        else {
+            return nil
+        }
+        if let value = Int(raw) {
+            return value
+        }
+        return ISO8601DateFormatter().date(from: raw).map { Int($0.timeIntervalSince1970) }
+    }
 }
 
 // MARK: - Captures

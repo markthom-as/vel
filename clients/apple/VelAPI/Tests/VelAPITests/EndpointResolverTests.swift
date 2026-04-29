@@ -2,7 +2,7 @@ import XCTest
 @testable import VelAPI
 
 final class EndpointResolverTests: XCTestCase {
-    func testCandidateBaseURLsPreferConfiguredThenDiscoveredThenLoopback() {
+    func testCandidateBaseURLsPreferLocalRoutesThenDiscoveredThenTailscale() {
         let suiteName = "VelEndpointResolverTests.candidates.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
@@ -23,10 +23,10 @@ final class EndpointResolverTests: XCTestCase {
             candidates.map(\.absoluteString),
             [
                 "https://explicit.example.com",
-                "https://tail.example.ts.net:4130",
                 "http://192.168.1.44:4130",
                 "http://192.168.1.55:4130",
                 "http://192.168.1.56:4130",
+                "https://tail.example.ts.net:4130",
             ] + expectedLoopbackFallbacks()
         )
     }

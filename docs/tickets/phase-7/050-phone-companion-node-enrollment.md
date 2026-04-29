@@ -1,6 +1,6 @@
 ---
 title: Phone Companion Node Enrollment
-status: implemented-pending-real-device-proof
+status: implemented-pending-revoke-proof
 owner: staff-eng
 type: architecture-plus-implementation
 priority: high
@@ -112,11 +112,11 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 
 ## Slice 5: Real-Device Proof
 
-1. Run on a physical iPhone against local desktop `veld`.
-2. Pair with token or QR/deep link.
-3. Confirm desktop status shows the phone node ID.
-4. Confirm phone status shows desktop authority trust.
-5. Confirm unreachable state does not imply unpaired.
+1. [x] Run on a physical iPhone against local desktop `veld`.
+2. [x] Pair with token or QR/deep link.
+3. [x] Confirm desktop status shows the phone node ID.
+4. [x] Confirm phone status shows desktop authority trust.
+5. [x] Confirm unreachable state does not imply unpaired.
 6. Revoke and record fail-closed behavior.
 
 # Acceptance Criteria
@@ -144,6 +144,14 @@ Required before marking complete:
 - physical iPhone pairing proof against desktop `veld`
 - revoke/repair manual proof
 - `git diff --check -- docs/cognitive-agent-architecture/devices/phone-companion-node-runtime.md docs/tickets/phase-7/050-phone-companion-node-enrollment.md`
+
+Current real-device evidence:
+
+- `swift test --package-path clients/apple/VelAPI` **(passing; 27 tests, including companion trust, endpoint route ordering, and decoding coverage for current Now/action-item/commitment payload drift)**
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination id=00008150-001243922130401C build` **(passing for the physical iPhone app build)**
+- `xcrun devicectl device install app --device 00008150-001243922130401C /Users/jove/Library/Developer/Xcode/DerivedData/Vel-aioxrzplwysuckfabojsmdzczbpu/Build/Products/Debug-iphoneos/VeliOS.app` **(installed on the physical iPhone)**
+- `xcrun devicectl device process launch --device 00008150-001243922130401C --terminate-existing --console vel.VeliOS` **(confirmed refresh route order and live companion bootstrap: trusted LAN route `http://192.168.1.66:4130` was tried before Tailscale, health passed, and bootstrap loaded from the companion route)**
+- Xcode Devices screenshot `Screenshot 2026-04-29 at 1.29.18 AM.png` **(confirmed VeliOS shows `Live`, authority `vel-mbp`, active route `http://192.168.1.66:4130`, and hydrated Now current-state/thread/nudge data)**
 
 # Notes For Implementers
 
