@@ -62,6 +62,40 @@ final class EndpointResolverTests: XCTestCase {
         )
     }
 
+    func testReplaceDiscoveredBaseURLsClearsStaleValues() {
+        let suiteName = "VelEndpointResolverTests.replace.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        VelEndpointResolver.saveDiscoveredBaseURLs([
+            URL(string: "http://192.168.1.55:4130")!,
+            URL(string: "http://192.168.1.56:4130")!,
+        ], userDefaults: defaults)
+
+        VelEndpointResolver.replaceDiscoveredBaseURLs([
+            URL(string: "http://192.168.1.99:4130")!,
+            URL(string: "http://127.0.0.1:4130")!,
+            URL(string: "http://192.168.1.99:4130")!,
+        ], userDefaults: defaults)
+
+        XCTAssertEqual(
+            VelEndpointResolver.discoveredBaseURLs(userDefaults: defaults).map(\.absoluteString),
+            ["http://192.168.1.99:4130"]
+        )
+    }
+
+    func testClearDiscoveredBaseURLsRemovesCachedValues() {
+        let suiteName = "VelEndpointResolverTests.clear.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        VelEndpointResolver.saveDiscoveredBaseURLs([
+            URL(string: "http://192.168.1.55:4130")!,
+        ], userDefaults: defaults)
+
+        VelEndpointResolver.clearDiscoveredBaseURLs(userDefaults: defaults)
+
+        XCTAssertEqual(VelEndpointResolver.discoveredBaseURLs(userDefaults: defaults), [])
+    }
+
     private func expectedLoopbackFallbacks() -> [String] {
         #if targetEnvironment(simulator)
         return [

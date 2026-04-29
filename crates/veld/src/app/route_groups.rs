@@ -29,6 +29,10 @@ pub(super) fn public_routes(state: AppState) -> Router<AppState> {
                     "/v1/linking/public-redeem",
                     post(routes::linking::public_redeem_pairing_token),
                 )
+                .route(
+                    "/v1/linking/companions/redeem",
+                    post(routes::linking::redeem_companion_pairing_token),
+                )
                 .layer(axum_middleware::from_fn_with_state(
                     state,
                     crate::middleware::enforce_public_linking_abuse_guard,
@@ -242,10 +246,6 @@ pub(super) fn operator_authenticated_routes() -> Router<AppState> {
         .route(
             "/v1/linking/redeem",
             post(routes::linking::redeem_pairing_token),
-        )
-        .route(
-            "/v1/linking/companions/redeem",
-            post(routes::linking::redeem_companion_pairing_token),
         )
         .route("/v1/linking/status", get(routes::linking::linking_status))
         .route(

@@ -185,6 +185,11 @@ fn public_linking_limit(path: &str) -> Option<(&'static str, usize, Duration)> {
     match path {
         "/v1/linking/prompts" => Some(("public-linking-prompt", 20, Duration::from_secs(60))),
         "/v1/linking/public-redeem" => Some(("public-linking-redeem", 8, Duration::from_secs(60))),
+        "/v1/linking/companions/redeem" => Some((
+            "public-linking-companion-redeem",
+            8,
+            Duration::from_secs(60),
+        )),
         "/v1/linking/public-revoke" => Some(("public-linking-revoke", 20, Duration::from_secs(60))),
         _ => None,
     }

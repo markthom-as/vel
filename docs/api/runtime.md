@@ -267,6 +267,7 @@ Repo-local supervised workflow:
 - guided linking backend for short-lived scoped pairing tokens and durable linked-node trust state
 - operators can inspect current linked-node status plus granted scopes before trusting a link
 - redemption fails closed for malformed, expired, already-redeemed, or out-of-scope tokens
+- companion enrollment redemption is a local-public, token-authenticated route so a newly scanned phone does not need the desktop operator API token before pairing
 - companion enrollment uses a phone-owned `companion_node_id` and records the linked node with `node_class: phone`, `tablet`, or `watch`
 - companion enrollment returns an `authority_bootstrap_artifact` containing the desktop authority identity and all advertised local route endpoints
 - desktop QR/deep-link payloads use `vel://pair` with `key`, primary `url`, and per-route parameters such as `tailscale_url`, `lan_url`, `localhost_url`, plus repeated `route=<kind>|<url>` entries

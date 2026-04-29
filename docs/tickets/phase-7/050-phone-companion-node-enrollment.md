@@ -83,7 +83,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 2. [x] Validate token code, expiry, one-use state, scopes, companion node ID, and self-pairing.
 3. [x] Persist the phone as a linked companion node.
 4. [x] Return desktop trust bootstrap artifact and linked node summary.
-5. [x] Add focused service and route tests.
+5. [x] Add focused service and route tests, including no-operator-token companion redemption for newly scanned phones.
 
 ## Slice 3: iOS Companion Identity
 
@@ -100,6 +100,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 4. [x] Add desktop web/CLI copy if needed so operators understand this is phone companion enrollment.
 5. [x] Desktop pairing surfaces should render a QR code that encodes a pairing URL with the reachable desktop URL and pairing key, so generated keys can be stronger than manual-only codes.
 6. [x] Desktop pairing QR/deep-link payloads include all advertised local routes, not only the primary URL.
+7. [x] iOS replaces stale cached discovered routes with the scanned pairing routes before redeeming.
 
 ## Slice 5: Real-Device Proof
 

@@ -656,8 +656,10 @@ final class VelClientStore: ObservableObject {
         }
         let routeURLs = Self.pairingRouteURLs(from: url)
         if !routeURLs.isEmpty {
-            VelEndpointResolver.saveDiscoveredBaseURLs(routeURLs)
+            VelEndpointResolver.replaceDiscoveredBaseURLs(routeURLs)
             client.baseURL = routeURLs[0]
+        } else {
+            VelEndpointResolver.clearDiscoveredBaseURLs()
         }
 
         let tokenCode = normalizePairingTokenInput(url.absoluteString)

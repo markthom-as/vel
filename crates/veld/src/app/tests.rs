@@ -12422,7 +12422,7 @@ async fn linking_routes_issue_redeem_and_revoke_tokens() {
 }
 
 #[tokio::test]
-async fn linking_routes_redeem_phone_companion_token() {
+async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let app = test_app_with_policy(
@@ -12475,7 +12475,6 @@ async fn linking_routes_redeem_phone_companion_token() {
             Request::builder()
                 .method(Method::POST)
                 .uri("/v1/linking/companions/redeem")
-                .header(OPERATOR_AUTH_HEADER, "operator-secret")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(
                     serde_json::json!({

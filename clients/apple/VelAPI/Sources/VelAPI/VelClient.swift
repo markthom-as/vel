@@ -630,6 +630,26 @@ public enum VelEndpointResolver {
         )
     }
 
+    public static func replaceDiscoveredBaseURLs(
+        _ urls: [URL],
+        userDefaults: UserDefaults = .standard
+    ) {
+        let replaced = urls.reduce(into: [URL]()) { partial, url in
+            guard !isLoopbackURL(url), !partial.contains(url) else { return }
+            partial.append(url)
+        }
+        userDefaults.set(
+            replaced.prefix(12).map(\.absoluteString),
+            forKey: discoveredBaseURLsKey
+        )
+    }
+
+    public static func clearDiscoveredBaseURLs(
+        userDefaults: UserDefaults = .standard
+    ) {
+        userDefaults.removeObject(forKey: discoveredBaseURLsKey)
+    }
+
     public static func discoverLANBaseURLs(
         session: URLSession = .shared,
         userDefaults: UserDefaults = .standard

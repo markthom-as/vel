@@ -296,7 +296,7 @@ Suggested response:
 
 Compatibility note: the existing `/v1/linking/redeem` route may keep accepting daemon node redemption. Phone companion enrollment should either add an explicit `/v1/linking/companions/redeem` route or add a clearly named `companion_kind`/`enrollment_claim` branch with tests proving daemon-to-daemon behavior does not regress.
 
-Current implementation note: phone companion enrollment uses the explicit `POST /v1/linking/companions/redeem` route. The daemon-to-daemon `/v1/linking/redeem` route remains compatible. Desktop pairing QR/deep-link payloads include the primary URL, pairing key, route-specific URL parameters, and repeated `route=<kind>|<url>` entries so a phone can retain the full advertised desktop endpoint inventory after pairing.
+Current implementation note: phone companion enrollment uses the explicit local-public `POST /v1/linking/companions/redeem` route. The route is still token-authenticated by the short-lived pairing key and public linking rate limit, but it does not require a pre-existing desktop operator API token. The daemon-to-daemon `/v1/linking/redeem` route remains compatible. Desktop pairing QR/deep-link payloads include the primary URL, pairing key, route-specific URL parameters, and repeated `route=<kind>|<url>` entries so a phone can retain the full advertised desktop endpoint inventory after pairing. When iOS opens a pairing URL with advertised routes, it replaces the cached discovered-route list with the scanned route list instead of keeping stale endpoints ahead of the current desktop.
 
 # Scope Semantics
 
