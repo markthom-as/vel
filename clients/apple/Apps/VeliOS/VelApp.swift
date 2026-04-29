@@ -114,8 +114,14 @@ final class VelClientStore: ObservableObject {
         client.configuration = .shared()
         applyCachedState()
         var attemptedCandidates: [URL] = []
+        let trustedCandidates = trustedAuthorityBaseURLs()
+        let initialCandidates = trustedCandidates.isEmpty ? VelEndpointResolver.candidateBaseURLs() : trustedCandidates
 
-        if let lastError = await refresh(using: refreshCandidateBaseURLs(), attemptedCandidates: &attemptedCandidates) {
+        if let lastError = await refresh(using: initialCandidates, attemptedCandidates: &attemptedCandidates) {
+            if !trustedCandidates.isEmpty {
+                applyOfflineFallback(lastError: lastError)
+                return
+            }
             let discoveredCandidates = await VelEndpointResolver.discoverLANBaseURLs()
                 .filter { candidate in
                     !attemptedCandidates.contains(candidate)
@@ -129,14 +135,6 @@ final class VelClientStore: ObservableObject {
         }
     }
 
-    private func refreshCandidateBaseURLs() -> [URL] {
-        var candidates = trustedAuthorityBaseURLs()
-        for candidate in VelEndpointResolver.candidateBaseURLs() where !candidates.contains(candidate) {
-            candidates.append(candidate)
-        }
-        return candidates
-    }
-
     private func trustedAuthorityBaseURLs() -> [URL] {
         guard let trustedAuthority else { return [] }
         return Self.trustedAuthorityBaseURLs(from: trustedAuthority.bootstrap_artifact)
@@ -144,7 +142,12 @@ final class VelClientStore: ObservableObject {
 
     private static func trustedAuthorityBaseURLs(from artifact: TrustBootstrapArtifactData) -> [URL] {
         let urls = artifact.endpoints.compactMap { URL(string: $0.base_url) }
-        return VelEndpointResolver.phonePairingBaseURLs(urls)
+        let sorted = VelEndpointResolver.phonePairingBaseURLs(urls)
+        let lanRoutes = sorted.filter { url in
+            guard let host = url.host?.lowercased() else { return false }
+            return isLocalLANHost(host)
+        }
+        return lanRoutes.isEmpty ? sorted : lanRoutes
     }
 
     private func refresh(
@@ -189,6 +192,12 @@ final class VelClientStore: ObservableObject {
                     workers: workers?.workers ?? workersResult.fallbackWorkers,
                     linkedNodes: linkedNodes
                 )
+                if companionAccessUsed {
+                    let trustedRoutes = trustedAuthorityBaseURLs()
+                    if !trustedRoutes.isEmpty {
+                        VelEndpointResolver.replaceDiscoveredBaseURLs(trustedRoutes)
+                    }
+                }
                 if let morningDailyLoop {
                     offlineStore.saveCachedDailyLoopSession(morningDailyLoop)
                 } else {
@@ -965,6 +974,21 @@ final class VelClientStore: ObservableObject {
         case (192, 168):
             return true
         case (100, 64...127):
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isLocalLANHost(_ host: String) -> Bool {
+        let octets = host.split(separator: ".").compactMap { Int($0) }
+        guard octets.count == 4 else { return false }
+        switch (octets[0], octets[1]) {
+        case (10, _):
+            return true
+        case (172, 16...31):
+            return true
+        case (192, 168):
             return true
         default:
             return false
