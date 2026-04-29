@@ -74,5 +74,7 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 - `cargo fmt --all --check` **(passing)**
 - `xcodebuild -checkFirstLaunchStatus` **(passing after local Xcode setup was completed)**
 - `make apple-build` **(passing for the iOS simulator app target, including the partial/final transcript bridge and playback cancel/recover bridge; real-device iPhone proof remains required before closeout)**
+- `make apple-list-devices` **(passing; physical iPhone `8BE64173-E259-5E0E-BE09-7AC12A2EBD96` is visible as available/paired)**
+- `APPLE_DEVICE_ID=8BE64173-E259-5E0E-BE09-7AC12A2EBD96 APPLE_WATCH_DEVICE_ID=1A76B2C5-C401-5828-AD85-A2CAFA8FFDA9 make apple-install-devices` **(iOS device build, signing, and embedded bridge packaging succeeded; install blocked before launch because `devicectl` could not mount the developer disk image while the iPhone was locked: `kAMDMobileImageMounterDeviceLocked`)**
 - iPhone real-device run of `VeliOS`, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/048-ios-duplex-bridge-device-proof.md`
