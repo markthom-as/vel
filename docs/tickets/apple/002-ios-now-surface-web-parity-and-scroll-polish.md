@@ -64,7 +64,7 @@ The web Now surface provides the parity target: current state, metric strip, tas
 
 1. The iPhone first viewport no longer shows duplicate Now headers or a full runtime diagnostic card when live.
 2. No chip/control in Now is partially cut off on iPhone portrait at default Dynamic Type.
-3. Bottom tab bar does not cover the final visible Now content.
+3. The replacement composer/navigation dock does not cover the final visible Now content.
 4. Pull-to-refresh and the explicit refresh button both repaint the visible Now state.
 5. The screen remains useful when offline: compact cached state appears, but detailed route failure logs are not repeated across cards.
 
@@ -124,3 +124,19 @@ Verified:
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
 - `swift test --package-path clients/apple/VelAPI`
 - `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
+
+## 2026-04-29 shared composer dock replacement
+
+Simulator screenshot evidence:
+
+- Now with replacement dock and no native tab bar: `/tmp/vel-ios-dock-now-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Removed the Now-only bottom composer safe-area inset.
+- Uses the shared `FloatingComposerDock` for capture, text entry, first-class voice input, and surface switching.
+- Keeps the web-like Now hierarchy intact while replacing the native tab bar with the custom Liquid Glass dock.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`

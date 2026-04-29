@@ -39,7 +39,7 @@ The web target is `clients/web/src/views/threads/ThreadView.tsx` plus `clients/w
    - add keyboard toolbar with `Done`
    - support tap/scroll background dismissal
    - avoid hiding Send/Capture/Voice behind the keyboard
-3. Use a safe-area inset for the composer instead of placing it as a normal scroll card.
+3. Use the shared shell-level composer dock instead of placing the composer as a normal scroll card.
 4. Keep the message list stable when sending:
    - optimistic local state where already available
    - scroll to newest message after send or selection change
@@ -63,7 +63,7 @@ The web target is `clients/web/src/views/threads/ThreadView.tsx` plus `clients/w
 
 1. When the keyboard is open, a visible `Done` affordance dismisses it.
 2. Send, voice, and capture actions remain reachable while composing.
-3. The bottom tab bar and keyboard do not obscure the active composer.
+3. The replacement composer/navigation dock and keyboard do not obscure the active composer.
 4. Selecting a conversation loads messages and keeps the list/composer visually attached.
 5. There is no duplicate recent-message section below the main message list.
 6. The screen matches the web flow conceptually: list/detail/messages/composer, not diagnostics-first cards.
@@ -120,3 +120,19 @@ Verified:
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
 - `swift test --package-path clients/apple/VelAPI`
 - `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
+
+## 2026-04-29 shared composer dock replacement
+
+Simulator screenshot evidence:
+
+- Threads with the replacement dock: `/tmp/vel-ios-dock-threads-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Removed the Threads-only bottom composer safe-area inset.
+- Uses the shared `FloatingComposerDock` for capture, text entry, voice input, and surface switching.
+- Keeps Threads selected through the Liquid Glass orb cluster instead of the native iOS tab bar.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`

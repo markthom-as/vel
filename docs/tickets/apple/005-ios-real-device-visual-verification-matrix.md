@@ -110,3 +110,22 @@ Remaining matrix gaps after simulator iteration:
 - Physical iPhone re-capture for all three surfaces.
 - Keyboard-open captures for Now/Threads/System text entry.
 - Pairing subsection capture and manual pairing smoke.
+
+## 2026-04-29 Composer Dock Replacement Evidence
+
+Simulator screenshot evidence:
+
+- Now with replacement dock and no native tab bar: `/tmp/vel-ios-dock-now-2.png`
+- Threads selected through the dock orb cluster: `/tmp/vel-ios-dock-threads-2.png`
+- System selected through the dock orb cluster: `/tmp/vel-ios-dock-system.png`
+
+Observed from simulator:
+
+- The iPhone native tab bar no longer renders under the dock.
+- The shared dock keeps plus, text entry, microphone, and surface navigation visible on all three surfaces.
+- The right-side orbs expose `Now`, `Threads`, and `System` as accessible buttons, with the active surface marked selected.
+
+Remaining matrix gaps:
+
+- Physical iPhone re-capture after the dock replacement.
+- Keyboard-open capture for the shared dock text field.

@@ -41,6 +41,7 @@ The Apple client should mirror that separation in SwiftUI while staying native.
    - authority label
    - active/configured/trusted route summary
    - primary quick actions
+   - iPhone bottom composer/navigation dock
 3. Remove duplicate `ConnectionSummaryRow` usage from surface bodies when the same state is already visible in shared chrome or the System status subsection.
 4. Replace ad hoc status text blocks with one shared native `SurfaceState` equivalent inspired by `clients/web/src/core/SurfaceState`.
 5. Replace repeated section/card modifiers with shared components that enforce consistent padding, corner radius, text wrapping, and Dynamic Type behavior.
@@ -59,7 +60,7 @@ The Apple client should mirror that separation in SwiftUI while staying native.
 2. Connection state appears once per screen unless a System diagnostic subsection explicitly expands it.
 3. Now, Threads, and System use the same surface header/chrome component.
 4. Shared card/chip/row components have stable dimensions and wrap long text instead of forcing horizontal overflow by default.
-5. The native shell still supports iPhone `TabView` and iPad `NavigationSplitView`.
+5. The native shell still supports iPhone surface switching through the custom composer/navigation dock and iPad `NavigationSplitView`.
 
 # Verification
 
@@ -76,3 +77,17 @@ The Apple client should mirror that separation in SwiftUI while staying native.
 - Added a shared keyboard `Done` toolbar path through `SurfaceNavigationScaffold`.
 - Removed repeated runtime/status chrome from the default Now and Threads bodies where the shared header already carries the live route state.
 - File extraction into `Views/Shell`, `Views/Core`, and surface-specific folders remains outstanding, so this ticket stays `in_progress`.
+
+## 2026-04-29 composer dock replacement slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced the iPhone `TabView` shell with a single `NavigationStack` plus `FloatingComposerDock`, removing the native tab bar entirely.
+- Moved capture, text entry, first-class voice input, and surface switching into one shared bottom dock.
+- Added the right-side surface orb cluster with tap and horizontal drag navigation; on iOS 26+ the cluster uses `GlassEffectContainer`, per-orb `glassEffectID`, and interactive Liquid Glass effects so the active/inactive orbs morph together.
+- Left the iPad split-view shell unchanged.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- Simulator screenshots show the native tab bar is gone on Now, Threads, and System.

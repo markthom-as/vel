@@ -253,6 +253,7 @@ struct ContentView: View {
     @State private var captureSeed: CaptureDraftSeed?
     @State private var quickEntrySurface: QuickEntrySurface?
     @State private var systemLaunchSection: SystemLaunchSection = .overview
+    @State private var dockComposerText = ""
 
     init(appEnvironment: VelAppEnvironment, voiceOfflineStore: VelOfflineStore = VelOfflineStore()) {
         self.appEnvironment = appEnvironment
@@ -277,18 +278,21 @@ struct ContentView: View {
 
     private var iPhoneShell: some View {
         attachQuickEntrySheet {
-            TabView(selection: $selectedTab) {
-                ForEach(AppleSurface.allCases) { surface in
-                    NavigationStack {
-                        iPhoneSurfaceContent(for: surface)
-                    }
-                    .tag(surface)
-                    .tabItem {
-                        Label(surface.title, systemImage: surface.systemImage)
-                    }
-                }
+            NavigationStack {
+                iPhoneSurfaceContent(for: selectedTab)
+                    .id(selectedTab)
             }
             .tint(.orange)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                FloatingComposerDock(
+                    selectedSurface: $selectedTab,
+                    text: $dockComposerText,
+                    isSyncing: store.isSyncing,
+                    onOpenCapture: { quickEntrySurface = .capture },
+                    onOpenVoice: { quickEntrySurface = .voice },
+                    onSubmitText: submitDockComposerText
+                )
+            }
             .task {
                 await store.refresh()
                 voiceModel.reconcileRecoveryState(using: store)
@@ -566,6 +570,19 @@ struct ContentView: View {
         }
     }
 
+    private func submitDockComposerText(_ rawText: String) {
+        let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            quickEntrySurface = .capture
+            return
+        }
+
+        Task {
+            await store.createCapture(text: text)
+            dockComposerText = ""
+        }
+    }
+
 }
 
 private struct TodayTab: View {
@@ -575,7 +592,6 @@ private struct TodayTab: View {
     let onOpenVoice: () -> Void
     let onOpenThreads: () -> Void
     @State private var commitmentText = ""
-    @State private var captureText = ""
 
     private var cachedProjects: [ProjectRecordData] {
         Array(store.projects.prefix(5))
@@ -691,10 +707,6 @@ private struct TodayTab: View {
             .count
     }
 
-    private var nowComposerPlaceholder: String {
-        "Capture, ask, or hand off..."
-    }
-
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
@@ -712,9 +724,6 @@ private struct TodayTab: View {
         }
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            nowComposerBar
-        }
         .refreshable { await store.refresh() }
     }
 
@@ -1241,58 +1250,6 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private var nowComposerBar: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
-                Button {
-                    onOpenVoice()
-                } label: {
-                    Image(systemName: "mic.fill")
-                        .font(.headline)
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.white)
-                .background(Color.orange, in: Circle())
-
-                TextField(nowComposerPlaceholder, text: $captureText, axis: .vertical)
-                    .textInputAutocapitalization(.sentences)
-                    .lineLimit(1...3)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-                Button {
-                    let text = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !text.isEmpty else {
-                        onOpenCapture()
-                        return
-                    }
-                    Task {
-                        await store.createCapture(text: text)
-                        captureText = ""
-                    }
-                } label: {
-                    Image(systemName: captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "square.and.pencil" : "arrow.up.circle.fill")
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.orange)
-            }
-
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.08))
-                .frame(height: 1)
-        }
-    }
-
-    @ViewBuilder
     private func summaryBadge(_ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title.uppercased())
@@ -1622,8 +1579,6 @@ private struct ThreadsTab: View {
     let onOpenSystem: () -> Void
     let onOpenLinking: () -> Void
 
-    @State private var composerText = ""
-    @State private var sending = false
     @State private var conversationID: String?
     @State private var routeTarget: String?
     @State private var lastStatus: String?
@@ -1656,9 +1611,6 @@ private struct ThreadsTab: View {
         }
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            threadComposerBar
-        }
         .refreshable {
             await store.refresh()
             await store.refreshSignals()
@@ -1905,136 +1857,6 @@ private struct ThreadsTab: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder
-    private var threadComposerBar: some View {
-        HStack(alignment: .center, spacing: 10) {
-            Button { onOpenVoice() } label: {
-                Image(systemName: "waveform")
-                    .font(.headline)
-                    .frame(width: 42, height: 42)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(Color.orange, in: Circle())
-            .disabled(sending)
-
-            TextField("Message thread...", text: $composerText, axis: .vertical)
-                .textInputAutocapitalization(.sentences)
-                .lineLimit(1...3)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            if composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Button { onOpenCapture() } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.orange)
-            } else {
-                Button {
-                    Task { await submitMessage() }
-                } label: {
-                    Image(systemName: sending ? "hourglass" : "paperplane.fill")
-                        .font(.title3)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.orange)
-                .disabled(composerText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.08))
-                .frame(height: 1)
-        }
-    }
-
-    private func submitMessage() async {
-        await submitMessage(rawText: nil, clearComposer: true)
-    }
-
-    private func submitMessage(rawText: String?, clearComposer: Bool) async {
-        let text = (rawText ?? composerText).trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
-
-        sending = true
-        let currentConversationID = conversationID ?? resolveConversationID(from: store.now)
-        conversationHistory.append(.init(role: .user, text: text))
-
-        if let response = await store.submitAssistantEntry(
-            text: text,
-            conversationID: currentConversationID
-        ) {
-            if let resolved = response.conversation?.id {
-                conversationID = resolved
-            }
-            routeTarget = response.route_target ?? "inline"
-            if let error = response.assistant_error, !error.isEmpty {
-                lastStatus = error
-                conversationHistory.append(
-                    .init(role: .system, text: "Assistant returned an error.", detail: error)
-                )
-            } else {
-                lastStatus = "Message sent to \(routeTarget ?? "inline")."
-                conversationHistory.append(
-                    .init(
-                        role: .assistant,
-                        text: "Message acknowledged for \(routeTarget ?? "inline").",
-                        detail: conversationHistory.count < 2 ? "Conversation starts now." : nil
-                    )
-                )
-            }
-        } else {
-            if let currentConversationID {
-                routeTarget = "threads (queued)"
-                conversationID = currentConversationID
-            } else {
-                routeTarget = "inline (queued)"
-            }
-            if let error = store.errorMessage, !error.isEmpty {
-                lastStatus = error
-            } else {
-                lastStatus = "Message queued for sync."
-            }
-            conversationHistory.append(
-                .init(role: .system, text: "Send failed; queued for sync.", detail: routeTarget)
-            )
-        }
-
-        if clearComposer {
-            composerText = ""
-        }
-        sending = false
-        await store.refresh()
-        await refreshThreads()
-    }
-
-    private func appendVoiceTranscript() {
-        guard let transcript = latestVoiceTranscript else { return }
-        if composerText.isEmpty {
-            composerText = transcript
-        } else {
-            composerText = "\(composerText)\n\(transcript)"
-        }
-    }
-
-    private var latestVoiceTranscript: String? {
-        let trimmedCurrent = voiceModel.transcript.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedCurrent.isEmpty {
-            return trimmedCurrent
-        }
-        if let historyTop = voiceModel.history.first?.transcript.trimmingCharacters(in: .whitespacesAndNewlines), !historyTop.isEmpty {
-            return historyTop
-        }
-        return nil
     }
 
     private var cachedNow: NowData? {
@@ -2364,6 +2186,227 @@ private struct SurfaceSectionCard<Content: View>: View {
                 .stroke(Color.primary.opacity(0.05), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.04), radius: 14, x: 0, y: 8)
+    }
+}
+
+private struct FloatingComposerDock: View {
+    @Binding var selectedSurface: AppleSurface
+    @Binding var text: String
+    let isSyncing: Bool
+    let onOpenCapture: () -> Void
+    let onOpenVoice: () -> Void
+    let onSubmitText: (String) -> Void
+
+    @FocusState private var composerFocused: Bool
+
+    private var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            Button(action: onOpenCapture) {
+                Image(systemName: "plus")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 38, height: 38)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.orange)
+            .background(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.72), in: Circle())
+            .accessibilityLabel("New capture")
+
+            TextField("Capture or hand off...", text: $text, axis: .vertical)
+                .focused($composerFocused)
+                .textInputAutocapitalization(.sentences)
+                .submitLabel(.send)
+                .lineLimit(1...2)
+                .font(.callout)
+                .padding(.leading, 12)
+                .padding(.trailing, trimmedText.isEmpty ? 12 : 36)
+                .padding(.vertical, 9)
+                .frame(minHeight: 38)
+                .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.82), in: Capsule())
+                .overlay(alignment: .trailing) {
+                    if !trimmedText.isEmpty {
+                        Button {
+                            onSubmitText(trimmedText)
+                            composerFocused = false
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.title3)
+                                .symbolRenderingMode(.hierarchical)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.orange)
+                        .padding(.trailing, 7)
+                        .accessibilityLabel("Send capture")
+                    }
+                }
+                .onSubmit {
+                    onSubmitText(trimmedText)
+                    composerFocused = false
+                }
+
+            Button(action: onOpenVoice) {
+                Image(systemName: "mic.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 42, height: 42)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.white)
+            .background(Color.orange, in: Circle())
+            .accessibilityLabel("Start voice capture")
+
+            SurfaceOrbCluster(selectedSurface: $selectedSurface, isSyncing: isSyncing)
+                .frame(width: 116, height: 52)
+        }
+        .padding(7)
+        .frame(maxWidth: 430)
+        .background {
+            FloatingComposerDockBackground()
+        }
+        .overlay {
+            Capsule()
+                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+        }
+        .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 8)
+        .padding(.horizontal, 12)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
+    }
+}
+
+private struct FloatingComposerDockBackground: View {
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            Capsule()
+                .fill(Color.clear)
+                .glassEffect(.regular.tint(Color(uiColor: .systemBackground).opacity(0.18)).interactive(), in: .capsule)
+        } else {
+            Capsule()
+                .fill(.ultraThinMaterial)
+        }
+    }
+}
+
+private struct SurfaceOrbCluster: View {
+    @Binding var selectedSurface: AppleSurface
+    let isSyncing: Bool
+
+    @Namespace private var glassNamespace
+
+    private var orderedSurfaces: [AppleSurface] {
+        AppleSurface.allCases.filter { $0 != selectedSurface } + [selectedSurface]
+    }
+
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 4) {
+                    orbStack(useGlass: true)
+                }
+            } else {
+                orbStack(useGlass: false)
+            }
+
+            if isSyncing {
+                ProgressView()
+                    .scaleEffect(0.68)
+                    .tint(.orange)
+                    .offset(x: -2, y: -20)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 14)
+                .onEnded { value in
+                    if value.translation.width < -18 {
+                        cycleSurface(by: 1)
+                    } else if value.translation.width > 18 {
+                        cycleSurface(by: -1)
+                    }
+                }
+        )
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func orbStack(useGlass: Bool) -> some View {
+        HStack(alignment: .center, spacing: -8) {
+            ForEach(orderedSurfaces) { surface in
+                surfaceOrb(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+                    .zIndex(surface == selectedSurface ? 10 : 1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder
+    private func surfaceOrb(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
+        Button {
+            selectSurface(surface)
+        } label: {
+            Image(systemName: surface.systemImage)
+                .font(.system(size: isActive ? 20 : 14, weight: .semibold))
+                .frame(width: isActive ? 50 : 34, height: isActive ? 50 : 34)
+                .foregroundStyle(isActive ? Color.white : Color.secondary)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(surface.title)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
+        .modifier(SurfaceOrbGlassModifier(
+            id: surface.id,
+            namespace: glassNamespace,
+            isActive: isActive,
+            useGlass: useGlass
+        ))
+    }
+
+    private func selectSurface(_ surface: AppleSurface) {
+        guard selectedSurface != surface else { return }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
+            selectedSurface = surface
+        }
+    }
+
+    private func cycleSurface(by offset: Int) {
+        let surfaces = AppleSurface.allCases
+        guard let index = surfaces.firstIndex(of: selectedSurface) else { return }
+        let nextIndex = (index + offset + surfaces.count) % surfaces.count
+        selectSurface(surfaces[nextIndex])
+    }
+}
+
+private struct SurfaceOrbGlassModifier: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+    let isActive: Bool
+    let useGlass: Bool
+
+    func body(content: Content) -> some View {
+        if useGlass, #available(iOS 26.0, *) {
+            content
+                .glassEffect(
+                    .regular
+                        .tint(isActive ? Color.orange.opacity(0.38) : Color(uiColor: .systemBackground).opacity(0.14))
+                        .interactive(),
+                    in: .circle
+                )
+                .glassEffectID("surface-orb-\(id)", in: namespace)
+        } else {
+            content
+                .background(
+                    Circle()
+                        .fill(isActive ? Color.orange : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.88))
+                )
+                .overlay {
+                    Circle()
+                        .stroke(Color.primary.opacity(isActive ? 0.08 : 0.06), lineWidth: 1)
+                }
+        }
     }
 }
 
