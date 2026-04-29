@@ -70,6 +70,7 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 - `swift test --package-path clients/apple/VelAPI` **(passing for the shared Swift client helper; does not compile the watch app target)**
 - `xcodebuild -checkFirstLaunchStatus` **(passing after local Xcode setup was completed)**
 - `make apple-build-watch-sim` **(passing for the watch simulator app target, including the deduplicated proxy transcript bridge; physical watch or accepted paired-device proof remains required before closeout)**
-- `make apple-list-devices` **(passing; physical Apple Watch `1A76B2C5-C401-5828-AD85-A2CAFA8FFDA9` is visible as available/paired, but combined device install did not reach watch install because the iPhone install was blocked by a locked-device developer-disk-image mount error)**
+- `make apple-list-devices` **(passing; physical Apple Watch `1A76B2C5-C401-5828-AD85-A2CAFA8FFDA9` is visible as available/paired)**
+- `APPLE_DEVELOPMENT_TEAM=XSG3QYM364 APPLE_WATCH_DEVICE_ID=1A76B2C5-C401-5828-AD85-A2CAFA8FFDA9 make apple-install-watch-device` **(watch device build and signing succeeded; install blocked because CoreDevice remote pairing rejected the connection request and reported `Ensure the device is paired with this machine`)**
 - physical watch or accepted paired-device run, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/049-watch-duplex-proxy-companion-proof.md`

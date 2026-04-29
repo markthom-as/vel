@@ -7,7 +7,7 @@ SCHEME="${APPLE_IOS_SCHEME:-VeliOS}"
 CONFIGURATION="${APPLE_BUILD_CONFIGURATION:-Debug}"
 DERIVED_DATA_PATH="${APPLE_IOS_DERIVED_DATA_PATH:-$ROOT/var/apple-device-build/ios}"
 TEAM_ID="${APPLE_DEVELOPMENT_TEAM:-}"
-BUNDLE_ID="${APPLE_IOS_BUNDLE_ID:-vel.VeliOS}"
+BUNDLE_ID="${APPLE_IOS_BUNDLE_ID:-}"
 
 if [[ ! -d "$PROJECT" ]]; then
   echo "apple-build-ios-device: missing Xcode project at $PROJECT" >&2
@@ -45,7 +45,9 @@ if [[ -n "$TEAM_ID" ]]; then
   BUILD_ARGS+=(DEVELOPMENT_TEAM="$TEAM_ID")
 fi
 
-BUILD_ARGS+=(PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID")
+if [[ -n "$BUNDLE_ID" ]]; then
+  BUILD_ARGS+=(PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID")
+fi
 
 xcodebuild "${BUILD_ARGS[@]}" build
 
