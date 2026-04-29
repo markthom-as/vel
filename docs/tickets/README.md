@@ -122,7 +122,7 @@ Ticket pack: [phase-7/README.md](phase-7/README.md)
 - [046-rust-speech-engine-spine.md](phase-7/046-rust-speech-engine-spine.md) `[baseline shipped]` Portable Rust speech-engine state and service wrapper for buffers, turn state, cancellation, and proof seams
 - [047-proving-adapter-duplex-loop.md](phase-7/047-proving-adapter-duplex-loop.md) `[baseline shipped]` Fake-audio harness proof for duplex turn, barge-in, cancellation, recovery, and terminal paths
 - [048-ios-duplex-bridge-device-proof.md](phase-7/048-ios-duplex-bridge-device-proof.md) `[in progress]` iOS on-device speech bridge proof against shared duplex semantics with real-device evidence
-- [049-watch-duplex-proxy-companion-proof.md](phase-7/049-watch-duplex-proxy-companion-proof.md) `[planned]` Watch companion/proxy proof for shared duplex semantics without watch-only engine authority
+- [049-watch-duplex-proxy-companion-proof.md](phase-7/049-watch-duplex-proxy-companion-proof.md) `[in progress]` Watch companion/proxy proof for shared duplex semantics without watch-only engine authority
 
 ## Phase 8: Supervised External Runtime And SDK Closure
 

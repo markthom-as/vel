@@ -1,6 +1,6 @@
 ---
 title: Watch Duplex Proxy Companion Proof
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -48,9 +48,9 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 
 # Implementation Steps
 
-1. Audit current VelWatch quick capture and voice code against the Phase 7 speech-event boundary.
-2. Choose the smallest proxy path: direct backend submission from watch, paired-phone relay, or a documented split if platform constraints require it.
-3. Add focused Swift tests for watch request packaging or proxy client helpers where practical.
+1. Audit current VelWatch quick capture and voice code against the Phase 7 speech-event boundary. **Status: in progress; current VelWatch owns native speech capture, haptics, transcript display, quick thread append, watch capture, and overdue shortcut submission.**
+2. Choose the smallest proxy path: direct backend submission from watch, paired-phone relay, or a documented split if platform constraints require it. **Status: in progress; the first implementation uses direct backend submission through the existing shared `VelClient` because there is no accepted paired-phone relay seam yet.**
+3. Add focused Swift tests for watch request packaging or proxy client helpers where practical. **Status: in progress; the shared `VelAPI` duplex event client helper is already covered by `AppleDuplexVoiceEventsTests`, and VelWatch reuses that helper rather than adding a watch-only wire shape.**
 4. Add focused Rust tests only if the proxy path introduces backend DTO or service behavior.
 5. Run a physical watch or accepted paired-device proof and record whether capture/control is watch-local, phone-proxied, or partially unsupported.
 6. Update this ticket with shipped status, exact verification commands, and remaining platform caveats.
@@ -67,6 +67,7 @@ The goal is to prove that VelWatch can participate in the same duplex conversati
 
 - `cargo test -p veld speech_engine`
 - `cargo test -p veld --test duplex_speech_engine`
-- `swift test --package-path clients/apple/VelAPI`
+- `swift test --package-path clients/apple/VelAPI` **(passing for the shared Swift client helper; does not compile the watch app target)**
+- `make apple-build-watch-sim` **(not yet rerun; app-target builds remain blocked by local Xcode first-launch status until `xcodebuild -runFirstLaunch` completes outside this slice)**
 - physical watch or accepted paired-device run, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/049-watch-duplex-proxy-companion-proof.md`

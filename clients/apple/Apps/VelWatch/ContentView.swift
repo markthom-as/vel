@@ -275,7 +275,7 @@ struct ContentView: View {
             HStack {
                 Button(voiceModel.isRecording ? "Stop" : "Start capture") {
                     playHaptic(voiceModel.isRecording ? .stop : .start)
-                    Task { await voiceModel.toggleRecording() }
+                    Task { await voiceModel.toggleRecording(using: store) }
                 }
                 .buttonStyle(.borderedProminent)
 
@@ -464,6 +464,7 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
     @Published var isRecording = false
     @Published var transcript = ""
     @Published var errorMessage: String?
+    @Published private(set) var latestDuplexState: SpeechTurnStateData = .idle
 
 #if canImport(Speech)
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en_US"))
@@ -471,6 +472,9 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
 #endif
     private let audioEngine = AVAudioEngine()
+    private var duplexEvents: [SpeechClientEventData] = []
+    private var duplexConversationID: String?
+    private var duplexAudioSequenceID = 0
 
     func ensurePermissionsKnown() async {
 #if canImport(Speech)
@@ -505,11 +509,12 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
         microphonePermission = micGranted ? .granted : .denied
     }
 
-    func toggleRecording() async {
+    func toggleRecording(using store: VelWatchStore) async {
         if isRecording {
             stopRecording(save: true)
+            await submitDuplexEventsIfReachable(using: store)
         } else {
-            await startRecording()
+            await startRecording(using: store)
         }
     }
 
@@ -518,9 +523,10 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
         errorMessage = nil
     }
 
-    private func startRecording() async {
+    private func startRecording(using store: VelWatchStore) async {
         errorMessage = nil
         transcript = ""
+        resetDuplexEvents()
 
 #if !canImport(Speech)
         speechPermission = .denied
@@ -565,14 +571,21 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
             audioEngine.prepare()
             try audioEngine.start()
             isRecording = true
+            appendDuplexEvent(.startListening(surface: .watchProxy, conversationID: currentDuplexConversationID()))
+            appendDuplexAudioInput(format: format)
+            await submitDuplexEventsIfReachable(using: store)
 
             recognitionTask = speechRecognizer.recognitionTask(with: request) { [weak self] result, error in
                 guard let self else { return }
                 Task { @MainActor in
                     if let result {
-                        self.transcript = result.bestTranscription.formattedString
+                        let text = result.bestTranscription.formattedString
+                        self.transcript = text
+                        self.appendDuplexEvent(.partialTranscript(text))
                         if result.isFinal {
+                            self.appendDuplexEvent(.finalTranscript(text))
                             self.stopRecording(save: true)
+                            await self.submitDuplexEventsIfReachable(using: store)
                         }
                     }
 
@@ -607,6 +620,55 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
 
         if !save {
             transcript = ""
+        }
+    }
+
+    private func resetDuplexEvents() {
+        latestDuplexState = .idle
+        duplexEvents = []
+        duplexConversationID = "conv_watch_voice_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())"
+        duplexAudioSequenceID = 0
+    }
+
+    private func currentDuplexConversationID() -> String {
+        if let duplexConversationID {
+            return duplexConversationID
+        }
+        let id = "conv_watch_voice_\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased())"
+        duplexConversationID = id
+        return id
+    }
+
+    private func appendDuplexEvent(_ event: SpeechClientEventData) {
+        duplexEvents.append(event)
+    }
+
+    private func appendDuplexAudioInput(format: AVAudioFormat) {
+        duplexAudioSequenceID += 1
+        appendDuplexEvent(
+            .audioInput(
+                buffer: SpeechAudioBufferDescriptorData(
+                    sequenceID: duplexAudioSequenceID,
+                    frameCount: 1024,
+                    format: SpeechAudioFormatData(
+                        sampleRateHz: Int(format.sampleRate.rounded()),
+                        channels: Int(format.channelCount),
+                        sampleFormat: .f32
+                    )
+                )
+            )
+        )
+    }
+
+    private func submitDuplexEventsIfReachable(using store: VelWatchStore) async {
+        guard !duplexEvents.isEmpty else { return }
+        do {
+            let response = try await store.client.appleDuplexVoiceEvents(
+                AppleDuplexVoiceEventsRequestData(events: duplexEvents)
+            )
+            latestDuplexState = response.state.turn_state
+        } catch {
+            // Watch voice capture remains an edge transcript source while the duplex bridge is proved.
         }
     }
 

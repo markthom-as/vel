@@ -345,7 +345,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 
 ### 7.5 Watch Duplex Proxy Companion Proof **[PLANNED]**
 *   *Ticket*: `049-watch-duplex-proxy-companion-proof.md`
-*   *Status*: planned — prove watch voice/control participation through the shared duplex semantics, initially allowed to proxy through paired iPhone, without creating watch-only engine or conversation authority.
+*   *Status*: in progress — VelWatch now emits bounded watch-proxy lifecycle events into the shared duplex event seam through `VelAPI`; paired-device or physical watch evidence remains before closeout.
 
 ---
 
