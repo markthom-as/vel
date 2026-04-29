@@ -48,6 +48,7 @@ pub mod scheduler;
 pub mod seeded_workflows;
 pub mod semantic;
 pub mod skill_runtime;
+pub mod speech;
 pub mod time;
 pub mod types;
 pub mod uncertainty;
@@ -230,6 +231,10 @@ pub use semantic::{
     SemanticQueryFilters, SemanticRecordId, SemanticSourceKind,
 };
 pub use skill_runtime::{SkillInvocation, SkillInvocationMode, SkillInvocationOutcome};
+pub use speech::{
+    SpeechAudioBufferDescriptor, SpeechAudioFormat, SpeechClientEvent, SpeechClientSurface,
+    SpeechEngineState, SpeechSampleFormat, SpeechTransition, SpeechTurnState,
+};
 pub use time::{Clock, FixedClock, SystemClock};
 pub use types::{ConversationId, IntegrationConnectionId, InterventionId, MessageId};
 pub use uncertainty::{ResolutionMode, UncertaintyStatus};

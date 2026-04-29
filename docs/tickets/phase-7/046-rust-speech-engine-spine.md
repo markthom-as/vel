@@ -45,17 +45,17 @@ After the duplex architecture is reconfirmed, this ticket owns the portable Rust
 
 # Implementation Steps
 
-1. Add `crates/vel-core/src/speech.rs` and re-export its public domain types from `crates/vel-core/src/lib.rs`.
-2. Implement typed engine state and deterministic transition tests before provider integration.
+1. Add `crates/vel-core/src/speech.rs` and re-export its public domain types from `crates/vel-core/src/lib.rs`. **Status: complete for the core-only first slice.**
+2. Implement typed engine state and deterministic transition tests before provider integration. **Status: complete for listening, partial/final transcript, assistant speaking, barge-in, cancellation, recovery, and terminal paths.**
 3. Add `crates/veld/src/services/speech_engine.rs` with fake VAD/STT/TTS seams suitable for harness proof, and register it in `crates/veld/src/services/mod.rs`.
 4. Add focused tests for listening, partial speech, assistant speaking, interruption/barge-in, cancellation, recovery, and terminal state.
 5. Document any provider, iOS bridge, or watch proxy event boundary needed by the proving adapter.
 
 # Acceptance Criteria
 
-1. Speech-engine state is portable Rust code with deterministic tests.
+1. Speech-engine state is portable Rust code with deterministic tests. **Status: complete in `vel-core`; `veld` service wrapper remains pending.**
 2. Native session policy remains outside the Rust engine.
-3. Turn interruption and cancellation behavior is explicit and test-covered.
+3. Turn interruption and cancellation behavior is explicit and test-covered. **Status: complete in `vel-core`.**
 4. A follow-on proving adapter can drive the engine without inventing state semantics.
 
 # Verification
