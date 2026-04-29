@@ -1,10 +1,13 @@
-use axum::{extract::State, Json};
+use axum::{extract::State, http::HeaderMap, Json};
 use vel_api_types::{
     ApiResponse, BranchSyncRequestData, ClusterBootstrapData, ClusterWorkersData,
     QueuedWorkRoutingData, ValidationRequestData,
 };
 
 use crate::{errors::AppError, routes::response, state::AppState};
+
+const COMPANION_NODE_ID_HEADER: &str = "x-vel-companion-node-id";
+const COMPANION_ACCESS_TOKEN_HEADER: &str = "x-vel-companion-token";
 
 fn cluster_bootstrap_to_api(
     data: crate::services::client_sync::ClusterBootstrap,
@@ -114,6 +117,22 @@ pub async fn workers(
 ) -> Result<Json<ApiResponse<ClusterWorkersData>>, AppError> {
     state.storage.healthcheck().await?;
     let data = crate::services::client_sync::cluster_workers_data(&state).await?;
+    Ok(response::success(cluster_workers_to_api(data)))
+}
+
+pub async fn companion_workers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ApiResponse<ClusterWorkersData>>, AppError> {
+    authorize_companion_read_context_from_headers(&state, &headers).await?;
+    state.storage.healthcheck().await?;
+    let data = crate::services::client_sync::cluster_workers_data(&state).await?;
+    Ok(response::success(cluster_workers_to_api(data)))
+}
+
+fn cluster_workers_to_api(
+    data: crate::services::client_sync::ClusterWorkers,
+) -> ClusterWorkersData {
     let workers = data
         .workers
         .into_iter()
@@ -158,12 +177,36 @@ pub async fn workers(
         })
         .collect();
 
-    Ok(response::success(vel_api_types::ClusterWorkersData {
+    vel_api_types::ClusterWorkersData {
         active_authority_node_id: data.active_authority_node_id,
         active_authority_epoch: data.active_authority_epoch,
         generated_at: data.generated_at,
         workers,
-    }))
+    }
+}
+
+async fn authorize_companion_read_context_from_headers(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(), AppError> {
+    let companion_node_id = required_header(headers, COMPANION_NODE_ID_HEADER)?;
+    let companion_access_token = required_header(headers, COMPANION_ACCESS_TOKEN_HEADER)?;
+    crate::services::linking::authorize_companion_read_context(
+        state,
+        companion_node_id,
+        companion_access_token,
+    )
+    .await
+    .map(|_| ())
+}
+
+fn required_header<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, AppError> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::unauthorized(format!("missing {name}")))
 }
 
 pub async fn branch_sync_request(

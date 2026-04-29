@@ -12427,6 +12427,40 @@ async fn linking_routes_issue_redeem_and_revoke_tokens() {
 async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
+    let active_conversation = storage
+        .create_conversation(vel_storage::ConversationInsert {
+            id: "conv_companion_current".to_string(),
+            title: Some("Current companion thread".to_string()),
+            kind: "general".to_string(),
+            pinned: false,
+            archived: false,
+            call_mode_active: false,
+        })
+        .await
+        .unwrap();
+    storage
+        .create_message(vel_storage::MessageInsert {
+            id: "msg_companion_current".to_string(),
+            conversation_id: active_conversation.id.to_string(),
+            role: "user".to_string(),
+            kind: "text".to_string(),
+            content_json: serde_json::json!({"text": "current thread state"}).to_string(),
+            status: None,
+            importance: None,
+        })
+        .await
+        .unwrap();
+    let archived_conversation = storage
+        .create_conversation(vel_storage::ConversationInsert {
+            id: "conv_companion_archived".to_string(),
+            title: Some("Archived companion thread".to_string()),
+            kind: "general".to_string(),
+            pinned: false,
+            archived: true,
+            call_mode_active: false,
+        })
+        .await
+        .unwrap();
     let app = test_app_with_policy(
         storage,
         HttpExposurePolicy {
@@ -12520,7 +12554,7 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
             Request::builder()
                 .uri("/v1/linking/companions/bootstrap")
                 .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
-                .header("x-vel-companion-token", companion_access_token)
+                .header("x-vel-companion-token", companion_access_token.clone())
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -12539,6 +12573,104 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         companion_json["data"]["now"]["computed_at"].is_number(),
         "companion bootstrap should hydrate fresh Now state"
     );
+
+    let companion_workers = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/companions/cluster/workers")
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token.clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(companion_workers.status(), StatusCode::OK);
+    let companion_workers_body = axum::body::to_bytes(companion_workers.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let companion_workers_json: serde_json::Value =
+        serde_json::from_slice(&companion_workers_body).unwrap();
+    assert_eq!(
+        companion_workers_json["data"]["active_authority_node_id"],
+        local_node_id
+    );
+    assert!(companion_workers_json["data"]["workers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|worker| worker["node_id"] == local_node_id));
+
+    let companion_conversations = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/companions/conversations?limit=10")
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token.clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(companion_conversations.status(), StatusCode::OK);
+    let companion_conversations_body =
+        axum::body::to_bytes(companion_conversations.into_body(), usize::MAX)
+            .await
+            .unwrap();
+    let companion_conversations_json: serde_json::Value =
+        serde_json::from_slice(&companion_conversations_body).unwrap();
+    let companion_conversations_data = companion_conversations_json["data"].as_array().unwrap();
+    assert!(companion_conversations_data
+        .iter()
+        .any(|conversation| conversation["id"] == active_conversation.id.as_ref()));
+    assert!(!companion_conversations_data
+        .iter()
+        .any(|conversation| conversation["id"] == archived_conversation.id.as_ref()));
+
+    let companion_messages = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/v1/linking/companions/conversations/{}/messages?limit=10",
+                    active_conversation.id
+                ))
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token.clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(companion_messages.status(), StatusCode::OK);
+    let companion_messages_body = axum::body::to_bytes(companion_messages.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let companion_messages_json: serde_json::Value =
+        serde_json::from_slice(&companion_messages_body).unwrap();
+    assert_eq!(
+        companion_messages_json["data"][0]["content"]["text"].as_str(),
+        Some("current thread state")
+    );
+
+    let archived_companion_messages = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/v1/linking/companions/conversations/{}/messages?limit=10",
+                    archived_conversation.id
+                ))
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token.clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(archived_companion_messages.status(), StatusCode::NOT_FOUND);
 
     let bad_companion_bootstrap = app
         .clone()

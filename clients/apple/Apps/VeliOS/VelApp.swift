@@ -176,7 +176,8 @@ final class VelClientStore: ObservableObject {
                 }
                 let workersResult = await loadClusterWorkers(
                     activeCandidate: candidate,
-                    localBootstrap: bootstrap.cluster
+                    localBootstrap: bootstrap.cluster,
+                    companionAccessUsed: companionAccessUsed
                 )
                 let workers = workersResult.workers
                 let linkedNodes = companionAccessUsed
@@ -525,6 +526,13 @@ final class VelClientStore: ObservableObject {
     }
 
     func listConversations(archived: Bool = false, limit: Int = 40) async throws -> [AppleConversationData] {
+        if let companionHeaders = companionReadHeaders(), !archived {
+            return try await authorizedGet(
+                "/v1/linking/companions/conversations?limit=\(limit)",
+                as: [AppleConversationData].self,
+                additionalHeaders: companionHeaders
+            )
+        }
         let archivedValue = archived ? "true" : "false"
         let path = "/api/conversations?archived=\(archivedValue)&limit=\(limit)"
         return try await authorizedGet(path, as: [AppleConversationData].self)
@@ -535,6 +543,13 @@ final class VelClientStore: ObservableObject {
         limit: Int = 120
     ) async throws -> [AppleMessageData] {
         let encodedID = conversationID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? conversationID
+        if let companionHeaders = companionReadHeaders() {
+            return try await authorizedGet(
+                "/v1/linking/companions/conversations/\(encodedID)/messages?limit=\(limit)",
+                as: [AppleMessageData].self,
+                additionalHeaders: companionHeaders
+            )
+        }
         return try await authorizedGet("/api/conversations/\(encodedID)/messages?limit=\(limit)", as: [AppleMessageData].self)
     }
 
@@ -868,9 +883,18 @@ final class VelClientStore: ObservableObject {
 
     private func loadClusterWorkers(
         activeCandidate: URL,
-        localBootstrap: ClusterBootstrapData
+        localBootstrap: ClusterBootstrapData,
+        companionAccessUsed: Bool
     ) async -> (workers: ClusterWorkersData?, fallbackWorkers: [WorkerPresenceData], message: String?) {
         do {
+            if companionAccessUsed, let companionHeaders = companionReadHeaders() {
+                let workers = try await authorizedGet(
+                    "/v1/linking/companions/cluster/workers",
+                    as: ClusterWorkersData.self,
+                    additionalHeaders: companionHeaders
+                )
+                return (workers, [], nil)
+            }
             return (try await client.clusterWorkers(), [], nil)
         } catch {
             let fallbackWorkers = await loadFallbackDiscoveredWorkers(
@@ -1028,8 +1052,32 @@ final class VelClientStore: ObservableObject {
         }
     }
 
-    private func authorizedGet<T: Decodable>(_ path: String, as type: T.Type) async throws -> T {
-        try await authorizedRequest(path, method: "GET", body: Optional<EmptyJSONBody>.none, as: type)
+    private func companionReadHeaders() -> [String: String]? {
+        guard let identity = phoneCompanionIdentity,
+              let trustedAuthority,
+              trustedAuthority.granted_scopes.read_context,
+              let accessToken = trustedAuthority.companion_access_token?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !accessToken.isEmpty else {
+            return nil
+        }
+        return [
+            "x-vel-companion-node-id": identity.node_id,
+            "x-vel-companion-token": accessToken,
+        ]
+    }
+
+    private func authorizedGet<T: Decodable>(
+        _ path: String,
+        as type: T.Type,
+        additionalHeaders: [String: String] = [:]
+    ) async throws -> T {
+        try await authorizedRequest(
+            path,
+            method: "GET",
+            body: Optional<EmptyJSONBody>.none,
+            as: type,
+            additionalHeaders: additionalHeaders
+        )
     }
 
     private func authorizedPost<T: Decodable, B: Encodable>(
@@ -1052,7 +1100,8 @@ final class VelClientStore: ObservableObject {
         _ path: String,
         method: String,
         body: B?,
-        as type: T.Type
+        as type: T.Type,
+        additionalHeaders: [String: String] = [:]
     ) async throws -> T {
         guard let url = URL(string: path, relativeTo: client.baseURL) else {
             throw VelClientError.apiError("Invalid URL path: \(path)")
@@ -1074,6 +1123,9 @@ final class VelClientStore: ObservableObject {
         if let operatorToken = client.configuration.operatorToken?.trimmingCharacters(in: .whitespacesAndNewlines),
            !operatorToken.isEmpty {
             request.setValue(operatorToken, forHTTPHeaderField: "x-vel-operator-token")
+        }
+        for (name, value) in additionalHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
         }
 
         let (data, response) = try await URLSession.shared.data(for: request)

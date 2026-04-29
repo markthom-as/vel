@@ -37,6 +37,18 @@ pub(super) fn public_routes(state: AppState) -> Router<AppState> {
                     "/v1/linking/companions/bootstrap",
                     get(routes::sync::companion_sync_bootstrap),
                 )
+                .route(
+                    "/v1/linking/companions/cluster/workers",
+                    get(routes::cluster::companion_workers),
+                )
+                .route(
+                    "/v1/linking/companions/conversations",
+                    get(routes::chat::companion_list_conversations),
+                )
+                .route(
+                    "/v1/linking/companions/conversations/:id/messages",
+                    get(routes::chat::companion_list_messages),
+                )
                 .layer(axum_middleware::from_fn_with_state(
                     state,
                     crate::middleware::enforce_public_linking_abuse_guard,

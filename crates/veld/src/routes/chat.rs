@@ -3,6 +3,7 @@
 
 use axum::{
     extract::{Path, Query, State},
+    http::HeaderMap,
     routing::{get, post},
     Json, Router,
 };
@@ -42,6 +43,9 @@ use crate::services::chat::{
     settings::settings_payload,
 };
 use crate::{errors::AppError, state::AppState};
+
+const COMPANION_NODE_ID_HEADER: &str = "x-vel-companion-node-id";
+const COMPANION_ACCESS_TOKEN_HEADER: &str = "x-vel-companion-token";
 
 fn map_conversation_data(
     data: crate::services::chat::mapping::ConversationServiceData,
@@ -256,6 +260,36 @@ pub async fn list_conversations(
     Ok(Json(ApiResponse::success(data, request_id)))
 }
 
+pub async fn companion_list_conversations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListConversationsQuery>,
+) -> Result<Json<ApiResponse<Vec<ConversationData>>>, AppError> {
+    authorize_companion_read_context_from_headers(&state, &headers).await?;
+
+    let limit = q.limit.unwrap_or(40).min(100);
+    let list = state.storage.list_conversations(Some(false), limit).await?;
+    let mut data = Vec::with_capacity(list.len());
+    for conversation in list
+        .into_iter()
+        .map(conversation_record_to_data)
+        .collect::<Vec<_>>()
+    {
+        let continuation =
+            crate::services::chat::thread_continuation::conversation_continuation_data(
+                &state.storage,
+                &conversation.id,
+            )
+            .await?;
+        data.push(conversation_data_with_continuation(
+            conversation,
+            continuation,
+        ));
+    }
+    let request_id = format!("req_{}", Uuid::new_v4().simple());
+    Ok(Json(ApiResponse::success(data, request_id)))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ListConversationsQuery {
     pub archived: Option<bool>,
@@ -344,6 +378,60 @@ pub async fn list_messages(
     }
     let request_id = format!("req_{}", Uuid::new_v4().simple());
     Ok(Json(ApiResponse::success(data, request_id)))
+}
+
+pub async fn companion_list_messages(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(conversation_id): Path<String>,
+    Query(q): Query<ListMessagesQuery>,
+) -> Result<Json<ApiResponse<Vec<MessageData>>>, AppError> {
+    authorize_companion_read_context_from_headers(&state, &headers).await?;
+
+    let conversation = state
+        .storage
+        .get_conversation(conversation_id.trim())
+        .await?
+        .ok_or_else(|| AppError::not_found("conversation not found"))?;
+    if conversation.archived {
+        return Err(AppError::not_found("conversation not found"));
+    }
+
+    let limit = q.limit.unwrap_or(120).min(200);
+    let list = state
+        .storage
+        .list_messages_by_conversation(conversation.id.as_ref(), limit)
+        .await?;
+    let mut data = Vec::with_capacity(list.len());
+    for r in list {
+        data.push(map_message_data(message_record_to_data(r)?));
+    }
+    let request_id = format!("req_{}", Uuid::new_v4().simple());
+    Ok(Json(ApiResponse::success(data, request_id)))
+}
+
+async fn authorize_companion_read_context_from_headers(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<(), AppError> {
+    let companion_node_id = required_header(headers, COMPANION_NODE_ID_HEADER)?;
+    let companion_access_token = required_header(headers, COMPANION_ACCESS_TOKEN_HEADER)?;
+    crate::services::linking::authorize_companion_read_context(
+        state,
+        companion_node_id,
+        companion_access_token,
+    )
+    .await
+    .map(|_| ())
+}
+
+fn required_header<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, AppError> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::unauthorized(format!("missing {name}")))
 }
 
 #[derive(Debug, Deserialize)]

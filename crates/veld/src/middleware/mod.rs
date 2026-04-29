@@ -195,7 +195,26 @@ fn public_linking_limit(path: &str) -> Option<(&'static str, usize, Duration)> {
             120,
             Duration::from_secs(60),
         )),
+        "/v1/linking/companions/cluster/workers" => Some((
+            "public-linking-companion-cluster-workers",
+            120,
+            Duration::from_secs(60),
+        )),
+        "/v1/linking/companions/conversations" => Some((
+            "public-linking-companion-conversations",
+            120,
+            Duration::from_secs(60),
+        )),
         "/v1/linking/public-revoke" => Some(("public-linking-revoke", 20, Duration::from_secs(60))),
+        _ if path.starts_with("/v1/linking/companions/conversations/")
+            && path.ends_with("/messages") =>
+        {
+            Some((
+                "public-linking-companion-conversation-messages",
+                120,
+                Duration::from_secs(60),
+            ))
+        }
         _ => None,
     }
 }
