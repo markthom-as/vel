@@ -612,28 +612,16 @@ final class VelClientStore: ObservableObject {
         tokenCode: String,
         requestedScopes: LinkScopeData
     ) async throws -> LinkedNodeData {
-        let bootstrap = try await ensureLinkingBootstrap()
         let identity = try companionTrustStore.loadOrCreatePhoneIdentity(
             deviceClass: Self.companionDeviceClass(),
             displayName: Self.defaultCompanionDisplayName()
         )
         phoneCompanionIdentity = identity
-        let packet = embeddedBridge.linkingRequestBridge.preparePairingTokenRedeemRequest(
-            tokenCode: tokenCode,
-            nodeID: identity.node_id,
-            nodeDisplayName: identity.node_display_name,
-            transportHint: bootstrap.sync_transport,
-            syncBaseURL: bootstrap.sync_base_url,
-            tailscaleBaseURL: bootstrap.tailscale_base_url,
-            lanBaseURL: bootstrap.lan_base_url,
-            localhostBaseURL: bootstrap.localhost_base_url,
-            publicBaseURL: nil
-        )
         let enrollment = try await client.redeemCompanionPairingToken(
             CompanionEnrollmentRedeemRequestData(
-                token_code: packet.tokenCode,
-                companion_node_id: packet.nodeID,
-                companion_display_name: packet.nodeDisplayName,
+                token_code: tokenCode,
+                companion_node_id: identity.node_id,
+                companion_display_name: identity.node_display_name,
                 companion_kind: identity.companion_kind,
                 requested_scopes: requestedScopes,
             )
@@ -655,15 +643,17 @@ final class VelClientStore: ObservableObject {
             return
         }
         let routeURLs = Self.pairingRouteURLs(from: url)
+        var redeemCandidates: [URL]
         if !routeURLs.isEmpty {
             VelEndpointResolver.replaceDiscoveredBaseURLs(routeURLs)
-            guard let reachableURL = VelEndpointResolver.firstNonLoopbackBaseURL(routeURLs) else {
+            redeemCandidates = VelEndpointResolver.nonLoopbackBaseURLs(routeURLs)
+            guard !redeemCandidates.isEmpty else {
                 errorMessage = "Pairing link only included localhost routes. Regenerate the QR after the desktop advertises a LAN or Tailscale URL."
                 return
             }
-            client.baseURL = reachableURL
         } else {
             VelEndpointResolver.clearDiscoveredBaseURLs()
+            redeemCandidates = [client.baseURL]
         }
 
         let tokenCode = normalizePairingTokenInput(url.absoluteString)
@@ -672,14 +662,31 @@ final class VelClientStore: ObservableObject {
             return
         }
 
-        do {
-            _ = try await redeemPairingToken(
-                tokenCode: tokenCode,
-                requestedScopes: Self.defaultCompanionPairingScopes()
-            )
-            errorMessage = nil
-        } catch {
-            errorMessage = userFacingErrorMessage(error, context: "Could not pair from the scanned link.")
+        var lastError: Error?
+        for candidate in redeemCandidates {
+            client.baseURL = candidate
+            print("Vel pairing: attempting companion redeem via \(candidate.absoluteString)")
+            do {
+                _ = try await redeemPairingToken(
+                    tokenCode: tokenCode,
+                    requestedScopes: Self.defaultCompanionPairingScopes()
+                )
+                print("Vel pairing: companion redeem succeeded via \(candidate.absoluteString)")
+                errorMessage = nil
+                return
+            } catch {
+                print("Vel pairing: companion redeem failed via \(candidate.absoluteString): \(error.localizedDescription)")
+                lastError = error
+                if !Self.shouldTryNextPairingRoute(after: error) {
+                    break
+                }
+            }
+        }
+
+        if let lastError {
+            errorMessage = userFacingErrorMessage(lastError, context: "Could not pair from the scanned link.")
+        } else {
+            errorMessage = "Could not pair from the scanned link. No reachable pairing route was available."
         }
     }
 
@@ -1113,6 +1120,18 @@ final class VelClientStore: ObservableObject {
             }
         }
         return urls
+    }
+
+    private static func shouldTryNextPairingRoute(after error: Error) -> Bool {
+        if let clientError = error as? VelClientError {
+            switch clientError {
+            case let .http(statusCode, _) where (400..<500).contains(statusCode):
+                return false
+            case .http, .apiError, .decoding:
+                return true
+            }
+        }
+        return true
     }
 
     private static func companionDeviceClass() -> String {

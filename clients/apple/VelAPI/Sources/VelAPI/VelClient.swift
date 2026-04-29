@@ -654,6 +654,10 @@ public enum VelEndpointResolver {
         urls.first { !isLoopbackURL($0) }
     }
 
+    public static func nonLoopbackBaseURLs(_ urls: [URL]) -> [URL] {
+        urls.filter { !isLoopbackURL($0) }
+    }
+
     public static func discoverLANBaseURLs(
         session: URLSession = .shared,
         userDefaults: UserDefaults = .standard
