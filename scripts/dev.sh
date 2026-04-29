@@ -3,6 +3,7 @@
 set -e
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/load-local-env.sh"
 
 config_value() {
   local key="$1"

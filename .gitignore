@@ -1,5 +1,8 @@
 target/
 .env
+.env.local
+.env.development
+.env.development.local
 var/
 *.db
 *.db-shm

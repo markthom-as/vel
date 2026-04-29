@@ -36,6 +36,8 @@ Direct OpenAI API profiles should be usable from daemon-held environment tokens 
 3. Keep API responses limited to token presence/source metadata, never token values.
 4. Allow web handshakes and routing controls to use server-detected env tokens without client-side secret entry.
 5. Keep `openai_oauth` localhost safety unchanged.
+6. Synthesize an `openai-api-env` profile when a direct OpenAI token exists but no checked-in profile is present, and use it as the chat profile when routing has no `chat` entry.
+7. Ensure local dev launchers load ignored env files before spawning `veld`, so env-token detection works when the token is repo-local instead of exported by the parent shell.
 
 # Supported Env Vars
 
@@ -52,6 +54,8 @@ Lookup order for `openai_api` profile `my-profile`:
 3. [x] `GET /api/settings` reports `has_api_key` and `api_key_source` without exposing the token.
 4. [x] Web LLM routing maps env-token metadata and enables OpenAI API handshakes when an env token is detected.
 5. [x] User docs name the supported env vars and preserve the daemon-owned secret boundary.
+6. [x] Env-token-only hosts get a synthetic `openai-api-env` profile so `veld` and web can use the token without hand-written TOML.
+7. [x] `make dev` and `make dev-api` source local env files before `veld` starts, without logging token values.
 
 # Verification
 

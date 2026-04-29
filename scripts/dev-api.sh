@@ -5,6 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
+source "$ROOT/scripts/load-local-env.sh"
 
 models_dir="${VEL_MODELS_DIR:-$ROOT/configs/models}"
 routing_file="$models_dir/routing.toml"

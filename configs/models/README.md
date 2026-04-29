@@ -23,7 +23,11 @@ Direct `openai_api` profiles keep API tokens out of checked-in TOML. `veld` reso
 2. `VEL_OPENAI_API_KEY`
 3. `OPENAI_API_KEY`
 
-For example, profile `openai-api-1` can use `VEL_LLM_OPENAI_API_KEY_OPENAI_API_1`. The web Settings surface only receives token presence/source metadata such as `Saved`, `Env`, or `Missing`; it never receives the token value.
+For example, profile `openai-api-1` can use `VEL_LLM_OPENAI_API_KEY_OPENAI_API_1`. If an env token is present but no `openai_api` TOML profile exists, `veld` exposes a synthetic `openai-api-env` profile and uses it as chat routing when `routing.toml` has no `chat` entry. The synthetic profile defaults to `https://api.openai.com/v1` and `gpt-5.4`; override the model with `VEL_LLM_OPENAI_MODEL`, `VEL_OPENAI_MODEL`, or `OPENAI_MODEL`, and override the base URL with `VEL_OPENAI_BASE_URL` or `OPENAI_BASE_URL`.
+
+The web Settings surface only receives token presence/source metadata such as `Saved`, `Env`, or `Missing`; it never receives the token value.
+
+`make dev` and `make dev-api` load ignored local env files before starting `veld`: `../.env`, `.env`, `.env.local`, `.env.development`, then `.env.development.local`. Already-exported shell variables take precedence over file values.
 
 ## Local dev (make dev)
 

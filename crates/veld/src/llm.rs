@@ -229,7 +229,14 @@ fn build_chat_router_from_models_dir(
 ) -> (Option<Router>, Option<String>, Option<String>) {
     let models_dir_str = models_dir.to_string_lossy().to_string();
     let profiles = match load_model_profiles(&models_dir_str) {
-        Ok(p) => p,
+        Ok(mut p) => {
+            if let Some(profile) = crate::services::llm_settings::openai_api_env_profile() {
+                if !p.iter().any(|candidate| candidate.id == profile.id) {
+                    p.push(profile);
+                }
+            }
+            p
+        }
         Err(e) => {
             tracing::debug!(error = %e, "no model profiles loaded");
             return (None, None, None);
@@ -246,7 +253,11 @@ fn build_chat_router_from_models_dir(
         .filter(|id| !id.is_empty())
         .filter(|id| chat_profile_id.as_ref() != Some(id));
 
-    let chat_profile_id = chat_profile_id.or_else(|| fallback_profile_id.clone());
+    let chat_profile_id = chat_profile_id
+        .or_else(|| fallback_profile_id.clone())
+        .or_else(|| {
+            crate::services::llm_settings::openai_api_env_profile().map(|profile| profile.id)
+        });
     if chat_profile_id.is_none() {
         tracing::debug!("no chat profile in routing");
         return (None, None, None);
@@ -589,6 +600,32 @@ mod tests {
         std::env::remove_var("VEL_LLM_OPENAI_API_KEY_OPENAI_API");
 
         assert!(provider.is_some());
+    }
+
+    #[test]
+    fn build_chat_router_autodetects_env_openai_profile_when_chat_route_is_unset() {
+        let dir = temp_models_dir("openai_api_env_autoroute");
+        fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
+
+        std::env::set_var("OPENAI_API_KEY", "sk-env-test");
+        let (router, chat_profile_id, fallback_profile_id) =
+            build_chat_router_from_models_dir(&dir, None);
+        std::env::remove_var("OPENAI_API_KEY");
+
+        let profile_ids = router
+            .expect("router should be built from env profile")
+            .registry()
+            .profile_ids();
+
+        assert_eq!(
+            chat_profile_id.as_deref(),
+            Some(crate::services::llm_settings::OPENAI_API_ENV_PROFILE_ID)
+        );
+        assert_eq!(fallback_profile_id, None);
+        assert_eq!(
+            profile_ids,
+            vec![crate::services::llm_settings::OPENAI_API_ENV_PROFILE_ID.to_string()]
+        );
     }
 
     #[tokio::test]

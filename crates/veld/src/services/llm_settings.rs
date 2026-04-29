@@ -11,7 +11,14 @@ use crate::errors::AppError;
 
 const DEFAULT_MODELS_DIR: &str = "configs/models";
 pub(crate) const OPENAI_API_SECRET_SETTINGS_PREFIX: &str = "llm_openai_api_secret_";
+pub(crate) const OPENAI_API_ENV_PROFILE_ID: &str = "openai-api-env";
 const OPENAI_API_ENV_KEYS: &[&str] = &["VEL_OPENAI_API_KEY", "OPENAI_API_KEY"];
+const OPENAI_API_MODEL_ENV_KEYS: &[&str] =
+    &["VEL_LLM_OPENAI_MODEL", "VEL_OPENAI_MODEL", "OPENAI_MODEL"];
+const OPENAI_API_BASE_URL_ENV_KEYS: &[&str] = &["VEL_OPENAI_BASE_URL", "OPENAI_BASE_URL"];
+const DEFAULT_OPENAI_API_MODEL: &str = "gpt-5.4";
+const DEFAULT_OPENAI_API_BASE_URL: &str = "https://api.openai.com/v1";
+const DEFAULT_OPENAI_API_CONTEXT_WINDOW: u32 = 32768;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct LlmProfileSettingsData {
@@ -207,6 +214,38 @@ fn openai_api_env_token_available() -> bool {
     OPENAI_API_ENV_KEYS
         .iter()
         .any(|key| env_value(key).is_some())
+}
+
+pub(crate) fn openai_api_env_model() -> String {
+    OPENAI_API_MODEL_ENV_KEYS
+        .iter()
+        .find_map(|key| env_value(key))
+        .unwrap_or_else(|| DEFAULT_OPENAI_API_MODEL.to_string())
+}
+
+pub(crate) fn openai_api_env_base_url() -> String {
+    OPENAI_API_BASE_URL_ENV_KEYS
+        .iter()
+        .find_map(|key| env_value(key))
+        .unwrap_or_else(|| DEFAULT_OPENAI_API_BASE_URL.to_string())
+}
+
+pub(crate) fn openai_api_env_profile() -> Option<ModelProfile> {
+    if openai_api_key_from_env(OPENAI_API_ENV_PROFILE_ID).is_none() {
+        return None;
+    }
+    Some(ModelProfile {
+        id: OPENAI_API_ENV_PROFILE_ID.to_string(),
+        provider: "openai_api".to_string(),
+        base_url: openai_api_env_base_url(),
+        model: openai_api_env_model(),
+        context_window: Some(DEFAULT_OPENAI_API_CONTEXT_WINDOW),
+        max_output_tokens: None,
+        temperature: None,
+        supports_tools: true,
+        supports_json: true,
+        enabled: true,
+    })
 }
 
 fn openai_api_key_source(
@@ -432,7 +471,18 @@ fn load_llm_settings_from_map(
     settings: Option<&HashMap<String, serde_json::Value>>,
 ) -> Result<LlmSettingsData, AppError> {
     let models_dir = models_dir();
-    let profile_sources = load_profile_sources(&models_dir)?;
+    let mut profile_sources = load_profile_sources(&models_dir)?;
+    if let Some(profile) = openai_api_env_profile() {
+        if !profile_sources
+            .iter()
+            .any(|source| source.profile.id == profile.id)
+        {
+            profile_sources.push(ProfileSource {
+                path: models_dir.join(format!("{}.toml", profile.id)),
+                profile,
+            });
+        }
+    }
     let routing = load_routing(routing_path(&models_dir)).unwrap_or_default();
 
     let mut profiles = profile_sources
@@ -461,7 +511,12 @@ fn load_llm_settings_from_map(
 
     Ok(LlmSettingsData {
         models_dir: models_dir.to_string_lossy().to_string(),
-        default_chat_profile_id: routing.profile_for_task("chat").map(ToString::to_string),
+        default_chat_profile_id: routing
+            .profile_for_task("chat")
+            .map(ToString::to_string)
+            .or_else(|| {
+                openai_api_env_token_available().then(|| OPENAI_API_ENV_PROFILE_ID.to_string())
+            }),
         fallback_chat_profile_id: routing.fallback_remote_profile().map(ToString::to_string),
         openai_api_env_token_available: openai_api_env_token_available(),
         profiles,
@@ -797,5 +852,29 @@ mod tests {
         assert_eq!(profile.api_key_source.as_deref(), Some("env"));
         let serialized = serde_json::to_string(&settings).unwrap();
         assert!(!serialized.contains("sk-env-secret"));
+    }
+
+    #[test]
+    fn load_llm_settings_synthesizes_env_openai_profile_without_toml() {
+        let dir = temp_models_dir("openai_api_env_synthetic");
+        fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
+        std::env::set_var("VEL_MODELS_DIR", &dir);
+        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
+
+        let settings = load_llm_settings_from_disk().unwrap();
+        std::env::remove_var("OPENAI_API_KEY");
+
+        assert_eq!(
+            settings.default_chat_profile_id.as_deref(),
+            Some(OPENAI_API_ENV_PROFILE_ID)
+        );
+        let profile = settings
+            .profiles
+            .iter()
+            .find(|profile| profile.id == OPENAI_API_ENV_PROFILE_ID)
+            .expect("env openai profile");
+        assert_eq!(profile.provider, "openai_api");
+        assert_eq!(profile.api_key_source.as_deref(), Some("env"));
+        assert!(profile.has_api_key);
     }
 }
