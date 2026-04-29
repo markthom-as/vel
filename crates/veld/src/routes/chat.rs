@@ -267,8 +267,12 @@ pub async fn companion_list_conversations(
 ) -> Result<Json<ApiResponse<Vec<ConversationData>>>, AppError> {
     authorize_companion_read_context_from_headers(&state, &headers).await?;
 
+    let archived = q.archived.unwrap_or(false);
     let limit = q.limit.unwrap_or(40).min(100);
-    let list = state.storage.list_conversations(Some(false), limit).await?;
+    let list = state
+        .storage
+        .list_conversations(Some(archived), limit)
+        .await?;
     let mut data = Vec::with_capacity(list.len());
     for conversation in list
         .into_iter()
@@ -393,10 +397,6 @@ pub async fn companion_list_messages(
         .get_conversation(conversation_id.trim())
         .await?
         .ok_or_else(|| AppError::not_found("conversation not found"))?;
-    if conversation.archived {
-        return Err(AppError::not_found("conversation not found"));
-    }
-
     let limit = q.limit.unwrap_or(120).min(200);
     let list = state
         .storage

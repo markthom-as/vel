@@ -12461,6 +12461,18 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         })
         .await
         .unwrap();
+    storage
+        .create_message(vel_storage::MessageInsert {
+            id: "msg_companion_archived".to_string(),
+            conversation_id: archived_conversation.id.to_string(),
+            role: "assistant".to_string(),
+            kind: "text".to_string(),
+            content_json: serde_json::json!({"text": "archived thread state"}).to_string(),
+            status: None,
+            importance: None,
+        })
+        .await
+        .unwrap();
     let app = test_app_with_policy(
         storage,
         HttpExposurePolicy {
@@ -12629,6 +12641,35 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         .iter()
         .any(|conversation| conversation["id"] == archived_conversation.id.as_ref()));
 
+    let archived_companion_conversations = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/companions/conversations?archived=true&limit=10")
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token.clone())
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(archived_companion_conversations.status(), StatusCode::OK);
+    let archived_companion_conversations_body =
+        axum::body::to_bytes(archived_companion_conversations.into_body(), usize::MAX)
+            .await
+            .unwrap();
+    let archived_companion_conversations_json: serde_json::Value =
+        serde_json::from_slice(&archived_companion_conversations_body).unwrap();
+    let archived_companion_conversations_data = archived_companion_conversations_json["data"]
+        .as_array()
+        .unwrap();
+    assert!(archived_companion_conversations_data
+        .iter()
+        .any(|conversation| conversation["id"] == archived_conversation.id.as_ref()));
+    assert!(!archived_companion_conversations_data
+        .iter()
+        .any(|conversation| conversation["id"] == active_conversation.id.as_ref()));
+
     let companion_messages = app
         .clone()
         .oneshot(
@@ -12670,7 +12711,17 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         )
         .await
         .unwrap();
-    assert_eq!(archived_companion_messages.status(), StatusCode::NOT_FOUND);
+    assert_eq!(archived_companion_messages.status(), StatusCode::OK);
+    let archived_companion_messages_body =
+        axum::body::to_bytes(archived_companion_messages.into_body(), usize::MAX)
+            .await
+            .unwrap();
+    let archived_companion_messages_json: serde_json::Value =
+        serde_json::from_slice(&archived_companion_messages_body).unwrap();
+    assert_eq!(
+        archived_companion_messages_json["data"][0]["content"]["text"].as_str(),
+        Some("archived thread state")
+    );
 
     let bad_companion_bootstrap = app
         .clone()

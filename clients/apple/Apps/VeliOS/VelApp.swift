@@ -526,14 +526,14 @@ final class VelClientStore: ObservableObject {
     }
 
     func listConversations(archived: Bool = false, limit: Int = 40) async throws -> [AppleConversationData] {
-        if let companionHeaders = companionReadHeaders(), !archived {
+        let archivedValue = archived ? "true" : "false"
+        if let companionHeaders = companionReadHeaders() {
             return try await authorizedGet(
-                "/v1/linking/companions/conversations?limit=\(limit)",
+                "/v1/linking/companions/conversations?archived=\(archivedValue)&limit=\(limit)",
                 as: [AppleConversationData].self,
                 additionalHeaders: companionHeaders
             )
         }
-        let archivedValue = archived ? "true" : "false"
         let path = "/api/conversations?archived=\(archivedValue)&limit=\(limit)"
         return try await authorizedGet(path, as: [AppleConversationData].self)
     }
