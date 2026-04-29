@@ -253,11 +253,7 @@ fn build_chat_router_from_models_dir(
         .filter(|id| !id.is_empty())
         .filter(|id| chat_profile_id.as_ref() != Some(id));
 
-    let chat_profile_id = chat_profile_id
-        .or_else(|| fallback_profile_id.clone())
-        .or_else(|| {
-            crate::services::llm_settings::openai_api_env_profile().map(|profile| profile.id)
-        });
+    let chat_profile_id = chat_profile_id.or_else(|| fallback_profile_id.clone());
     if chat_profile_id.is_none() {
         tracing::debug!("no chat profile in routing");
         return (None, None, None);
@@ -603,7 +599,7 @@ mod tests {
     }
 
     #[test]
-    fn build_chat_router_autodetects_env_openai_profile_when_chat_route_is_unset() {
+    fn build_chat_router_does_not_autoroute_env_openai_profile_when_chat_route_is_unset() {
         let dir = temp_models_dir("openai_api_env_autoroute");
         fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
 
@@ -612,20 +608,9 @@ mod tests {
             build_chat_router_from_models_dir(&dir, None);
         std::env::remove_var("OPENAI_API_KEY");
 
-        let profile_ids = router
-            .expect("router should be built from env profile")
-            .registry()
-            .profile_ids();
-
-        assert_eq!(
-            chat_profile_id.as_deref(),
-            Some(crate::services::llm_settings::OPENAI_API_ENV_PROFILE_ID)
-        );
+        assert!(router.is_none());
+        assert_eq!(chat_profile_id, None);
         assert_eq!(fallback_profile_id, None);
-        assert_eq!(
-            profile_ids,
-            vec![crate::services::llm_settings::OPENAI_API_ENV_PROFILE_ID.to_string()]
-        );
     }
 
     #[tokio::test]

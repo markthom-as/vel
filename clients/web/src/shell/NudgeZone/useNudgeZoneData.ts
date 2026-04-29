@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  loadSettings,
   loadIntegrations,
   operatorQueryKeys,
   updateGoogleCalendarIntegration,
@@ -18,7 +19,7 @@ import {
 import {
   invalidateInboxQueries,
 } from '../../data/chat';
-import type { IntegrationsData, NowData, NowEventData } from '../../types';
+import type { IntegrationsData, NowData, NowEventData, SettingsData } from '../../types';
 
 function calendarEventDuration(event: NowEventData): number {
   if (!event.end_ts || event.end_ts <= event.start_ts) {
@@ -45,6 +46,13 @@ export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations']
     integrationsKey,
     async () => {
       const response = await loadIntegrations();
+      return response.ok ? response.data ?? null : null;
+    },
+  );
+  const { data: settings } = useQuery<SettingsData | null>(
+    settingsKey,
+    async () => {
+      const response = await loadSettings();
       return response.ok ? response.data ?? null : null;
     },
   );
@@ -147,6 +155,31 @@ export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations']
     }
   }
 
+  async function setDefaultLlmProfile(profileId: string) {
+    const trimmed = profileId.trim();
+    if (!trimmed) {
+      return;
+    }
+    setPendingActionKey(`set-default-llm:${trimmed}`);
+    try {
+      const response = await updateSettings({
+        llm: {
+          default_chat_profile_id: trimmed,
+          fallback_chat_profile_id:
+            settings?.llm?.fallback_chat_profile_id === trimmed
+              ? null
+              : settings?.llm?.fallback_chat_profile_id ?? null,
+        },
+      });
+      if (response.ok) {
+        setQueryData(settingsKey, response.data ?? null);
+        invalidateQuery(nowKey, { refetch: true });
+      }
+    } finally {
+      setPendingActionKey(null);
+    }
+  }
+
   return {
     acceptCoreSetupSuggestion,
     data,
@@ -159,6 +192,8 @@ export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations']
     pendingCalendarEventId,
     pendingCalendarToggleId,
     runNudgeMutation,
+    setDefaultLlmProfile,
+    settings: settings ?? null,
     toggleCalendar,
   };
 }

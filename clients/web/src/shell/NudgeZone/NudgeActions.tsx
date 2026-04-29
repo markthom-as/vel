@@ -36,6 +36,14 @@ function parseJumpAnchor(kind: string): string | null {
   return anchor.trim();
 }
 
+function parseSetDefaultLlmProfileId(kind: string): string | null {
+  const [prefix, profileId] = kind.split(':', 2);
+  if (prefix !== 'set_default_llm_profile' || !profileId?.trim()) {
+    return null;
+  }
+  return decodeURIComponent(profileId.trim());
+}
+
 export function NudgeActions({
   bar,
   activeView,
@@ -44,6 +52,7 @@ export function NudgeActions({
   onOpenThread,
   onOpenSystem,
   runMutation,
+  setDefaultLlmProfile,
 }: {
   bar: NowNudgeBarData;
   activeView: MainView;
@@ -52,6 +61,7 @@ export function NudgeActions({
   onOpenThread?: (conversationId: string) => void;
   onOpenSystem?: (target?: SystemNavigationTarget) => void;
   runMutation: (actionKey: string, callback: () => Promise<unknown>) => Promise<void>;
+  setDefaultLlmProfile?: (profileId: string) => Promise<void>;
 }) {
   const visibleActions = bar.id === 'core_setup_required' ? [] : bar.actions;
 
@@ -107,6 +117,25 @@ export function NudgeActions({
                 document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }}
               disabled={activeView !== 'now' || !anchor}
+              aria-label={ariaLabel}
+              className={cn(nudgeActionChipClass, actionTone)}
+            />
+          );
+        }
+        if (action.kind.startsWith('set_default_llm_profile')) {
+          const profileId = parseSetDefaultLlmProfileId(action.kind);
+          return (
+            <NudgeActionButton
+              key={actionKey}
+              kind={action.kind}
+              label={label}
+              onClick={() => {
+                if (!profileId || !setDefaultLlmProfile) {
+                  return;
+                }
+                void setDefaultLlmProfile(profileId);
+              }}
+              disabled={!profileId || !setDefaultLlmProfile || pendingActionKey === `set-default-llm:${profileId}`}
               aria-label={ariaLabel}
               className={cn(nudgeActionChipClass, actionTone)}
             />

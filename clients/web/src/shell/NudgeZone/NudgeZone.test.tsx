@@ -185,6 +185,31 @@ function buildIntegrationsData(overrides: Record<string, unknown> = {}) {
   }
 }
 
+function buildSettingsData(overrides: Record<string, unknown> = {}) {
+  return {
+    llm: {
+      models_dir: 'configs/models',
+      default_chat_profile_id: null,
+      fallback_chat_profile_id: null,
+      openai_api_env_token_available: false,
+      profiles: [
+        {
+          id: 'local-qwen3-coder',
+          provider: 'llama_cpp',
+          base_url: 'http://127.0.0.1:8012/v1',
+          model: 'qwen3-coder-30b-a3b',
+          context_window: null,
+          enabled: true,
+          editable: false,
+          has_api_key: false,
+          api_key_source: null,
+        },
+      ],
+    },
+    ...overrides,
+  }
+}
+
 function findNudgeArticle(text: string): HTMLElement {
   return screen.getAllByText(text)
     .map((node) => node.closest('article'))
@@ -207,6 +232,13 @@ describe('NudgeZone', () => {
           ok: true,
           data: buildIntegrationsData(),
           meta: { request_id: 'req_integrations' },
+        } as never
+      }
+      if (path === '/api/settings') {
+        return {
+          ok: true,
+          data: buildSettingsData(),
+          meta: { request_id: 'req_settings' },
         } as never
       }
       throw new Error(`Unmocked apiGet path: ${path}`)
@@ -719,6 +751,104 @@ describe('NudgeZone', () => {
     expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' })
 
     document.body.removeChild(backlogNode)
+  })
+
+  it('nudges before using a detected host OpenAI key as the default model', async () => {
+    clearQueryCache()
+    const onOpenSystem = vi.fn()
+    vi.mocked(api.apiGet).mockImplementation(async (path: string) => {
+      if (path === '/v1/now') {
+        return {
+          ok: true,
+          data: buildNowData({ nudge_bars: [] }),
+          meta: { request_id: 'req_now_host_key' },
+        } as never
+      }
+      if (path === '/api/integrations') {
+        return { ok: true, data: buildIntegrationsData(), meta: { request_id: 'req_integrations' } } as never
+      }
+      if (path === '/api/settings') {
+        return {
+          ok: true,
+          data: buildSettingsData({
+            llm: {
+              models_dir: 'configs/models',
+              default_chat_profile_id: null,
+              fallback_chat_profile_id: null,
+              openai_api_env_token_available: true,
+              profiles: [
+                {
+                  id: 'openai-api-env',
+                  provider: 'openai_api',
+                  base_url: 'https://api.openai.com/v1',
+                  model: 'gpt-5.4',
+                  context_window: 32768,
+                  enabled: true,
+                  editable: true,
+                  has_api_key: true,
+                  api_key_source: 'env',
+                },
+              ],
+            },
+          }),
+          meta: { request_id: 'req_settings_host_key' },
+        } as never
+      }
+      throw new Error(`Unmocked apiGet path: ${path}`)
+    })
+    vi.mocked(api.apiPatch).mockResolvedValueOnce({
+      ok: true,
+      data: buildSettingsData({
+        llm: {
+          models_dir: 'configs/models',
+          default_chat_profile_id: 'openai-api-env',
+          fallback_chat_profile_id: null,
+          openai_api_env_token_available: true,
+          profiles: [
+            {
+              id: 'openai-api-env',
+              provider: 'openai_api',
+              base_url: 'https://api.openai.com/v1',
+              model: 'gpt-5.4',
+              context_window: 32768,
+              enabled: true,
+              editable: true,
+              has_api_key: true,
+              api_key_source: 'env',
+            },
+          ],
+        },
+      }),
+      meta: { request_id: 'req_settings_patch_host_key' },
+    } as never)
+
+    render(<NudgeZone activeView="now" onOpenSystem={onOpenSystem} />)
+
+    await waitFor(() => {
+      expect(screen.getByText('Host OpenAI key detected')).toBeInTheDocument()
+    })
+    expect(screen.getByText(/will not use host keys as the default model until you explicitly opt in/i)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Open \(Host OpenAI key detected\) · host_openai_key_detected/i }))
+    expect(onOpenSystem).toHaveBeenCalledWith({
+      section: 'integrations',
+      subsection: 'models',
+      anchor: 'models-llm-routing',
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Use default \(Host OpenAI key detected\) · host_openai_key_detected/i }))
+    await waitFor(() => {
+      expect(api.apiPatch).toHaveBeenCalledWith(
+        '/api/settings',
+        {
+          llm: {
+            default_chat_profile_id: 'openai-api-env',
+            fallback_chat_profile_id: null,
+          },
+        },
+        expect.any(Function),
+      )
+    })
   })
 
   it('hides non-visible calendars and their events from the sidebar while persisting visibility changes', async () => {

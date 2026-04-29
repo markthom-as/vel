@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MainView } from '../../data/operatorSurfaces';
-import type { NowData, NowNudgeBarData } from '../../types';
+import type { NowData, NowNudgeBarData, SettingsData } from '../../types';
 import {
   WarningIcon,
 } from '../../core/Icons';
@@ -71,6 +71,27 @@ function interventionIdForBar(bar: NowNudgeBarData, data: NowData | null): strin
   return bar.id.startsWith(prefix) ? bar.id.slice(prefix.length) : null;
 }
 
+function hostKeyDefaultNudge(settings: SettingsData | null): NowNudgeBarData | null {
+  const llm = settings?.llm;
+  const envProfile = llm?.profiles.find((profile) => profile.id === 'openai-api-env' && profile.has_api_key);
+  if (!llm?.openai_api_env_token_available || !envProfile || llm.default_chat_profile_id === envProfile.id) {
+    return null;
+  }
+  return {
+    id: 'host_openai_key_detected',
+    kind: 'trust_warning',
+    title: 'Host OpenAI key detected',
+    summary: 'A server environment token is available, but Vel will not use host keys as the default model until you explicitly opt in.',
+    timestamp: null,
+    urgent: true,
+    primary_thread_id: null,
+    actions: [
+      { kind: `set_default_llm_profile:${encodeURIComponent(envProfile.id)}`, label: 'Set as default' },
+      { kind: 'open_settings:core_settings:llm_provider:missing', label: 'Open' },
+    ],
+  };
+}
+
 export function NudgeZone({
   activeView,
   variant = 'rail',
@@ -101,9 +122,16 @@ export function NudgeZone({
     pendingCalendarEventId,
     pendingCalendarToggleId,
     runNudgeMutation,
+    setDefaultLlmProfile,
+    settings,
     toggleCalendar,
   } = useNudgeZoneData();
-  const nudgeBars = [...extraNudges, ...(data?.nudge_bars ?? [])];
+  const hostKeyNudge = hostKeyDefaultNudge(settings);
+  const nudgeBars = [
+    ...extraNudges,
+    ...(hostKeyNudge ? [hostKeyNudge] : []),
+    ...(data?.nudge_bars ?? []),
+  ];
   const orderedNudges = nudgeBars
     .filter((bar, index) => nudgeBars.findIndex((item) => item.id === bar.id) === index)
     .sort((a, b) => Number(b.urgent) - Number(a.urgent));
@@ -166,6 +194,7 @@ export function NudgeZone({
                     onOpenThread={onOpenThread}
                     onOpenSystem={onOpenSystem}
                     runMutation={runNudgeMutation}
+                    setDefaultLlmProfile={setDefaultLlmProfile}
                   />
                 )}
                 checklistContent={

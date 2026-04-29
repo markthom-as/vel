@@ -463,6 +463,9 @@ fn known_profile_ids(
             ids.insert(source.profile.id.clone());
         }
     }
+    if openai_api_env_profile().is_some() {
+        ids.insert(OPENAI_API_ENV_PROFILE_ID.to_string());
+    }
 
     Ok(ids)
 }
@@ -511,12 +514,7 @@ fn load_llm_settings_from_map(
 
     Ok(LlmSettingsData {
         models_dir: models_dir.to_string_lossy().to_string(),
-        default_chat_profile_id: routing
-            .profile_for_task("chat")
-            .map(ToString::to_string)
-            .or_else(|| {
-                openai_api_env_token_available().then(|| OPENAI_API_ENV_PROFILE_ID.to_string())
-            }),
+        default_chat_profile_id: routing.profile_for_task("chat").map(ToString::to_string),
         fallback_chat_profile_id: routing.fallback_remote_profile().map(ToString::to_string),
         openai_api_env_token_available: openai_api_env_token_available(),
         profiles,
@@ -855,7 +853,7 @@ mod tests {
     }
 
     #[test]
-    fn load_llm_settings_synthesizes_env_openai_profile_without_toml() {
+    fn load_llm_settings_synthesizes_env_openai_profile_without_toml_but_not_default() {
         let dir = temp_models_dir("openai_api_env_synthetic");
         fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
         std::env::set_var("VEL_MODELS_DIR", &dir);
@@ -864,10 +862,7 @@ mod tests {
         let settings = load_llm_settings_from_disk().unwrap();
         std::env::remove_var("OPENAI_API_KEY");
 
-        assert_eq!(
-            settings.default_chat_profile_id.as_deref(),
-            Some(OPENAI_API_ENV_PROFILE_ID)
-        );
+        assert_eq!(settings.default_chat_profile_id, None);
         let profile = settings
             .profiles
             .iter()
@@ -876,5 +871,35 @@ mod tests {
         assert_eq!(profile.provider, "openai_api");
         assert_eq!(profile.api_key_source.as_deref(), Some("env"));
         assert!(profile.has_api_key);
+    }
+
+    #[tokio::test]
+    async fn apply_llm_settings_update_can_explicitly_select_env_openai_profile() {
+        let dir = temp_models_dir("openai_api_env_explicit_default");
+        fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
+        std::env::set_var("VEL_MODELS_DIR", &dir);
+        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+
+        let settings = apply_llm_settings_update(
+            &storage,
+            &LlmSettingsUpdateRequest {
+                default_chat_profile_id: Some(OPENAI_API_ENV_PROFILE_ID.to_string()),
+                fallback_chat_profile_id: None,
+                openai_compat_profiles: None,
+                openai_api_profiles: None,
+            },
+        )
+        .await
+        .unwrap();
+        std::env::remove_var("OPENAI_API_KEY");
+
+        assert_eq!(
+            settings.default_chat_profile_id.as_deref(),
+            Some(OPENAI_API_ENV_PROFILE_ID)
+        );
+        let routing = std::fs::read_to_string(dir.join("routing.toml")).unwrap();
+        assert!(routing.contains("chat = \"openai-api-env\""));
     }
 }

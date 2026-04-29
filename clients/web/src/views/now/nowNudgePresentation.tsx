@@ -193,6 +193,9 @@ export function nudgeActionToneClass(kind: string): string {
       if (kind.startsWith('jump_backlog')) {
         return `${base} !border-violet-900/40 !text-violet-400/55 shadow-[0_0_6px_rgba(167,139,250,0.08)] hover:!text-violet-200/80`;
       }
+      if (kind.startsWith('set_default_llm_profile')) {
+        return `${base} !border-emerald-900/40 !text-emerald-400/55 shadow-[0_0_6px_rgba(52,211,153,0.08)] hover:!text-emerald-200/80`;
+      }
       if (kind.startsWith('open_settings')) {
         return `${base} !border-indigo-900/40 !text-indigo-400/60 shadow-[0_0_6px_rgba(129,140,248,0.08)] hover:!text-indigo-200/85`;
       }
@@ -223,6 +226,9 @@ export function nudgeActionButtonLabel(action: { kind: string; label: string }, 
       }
       if (action.kind.startsWith('jump_backlog')) {
         return 'Backlog';
+      }
+      if (action.kind.startsWith('set_default_llm_profile')) {
+        return 'Use default';
       }
       if (action.kind.startsWith('open_settings')) {
         return action.label;

@@ -23,7 +23,7 @@ Direct `openai_api` profiles keep API tokens out of checked-in TOML. `veld` reso
 2. `VEL_OPENAI_API_KEY`
 3. `OPENAI_API_KEY`
 
-For example, profile `openai-api-1` can use `VEL_LLM_OPENAI_API_KEY_OPENAI_API_1`. If an env token is present but no `openai_api` TOML profile exists, `veld` exposes a synthetic `openai-api-env` profile and uses it as chat routing when `routing.toml` has no `chat` entry. The synthetic profile defaults to `https://api.openai.com/v1` and `gpt-5.4`; override the model with `VEL_LLM_OPENAI_MODEL`, `VEL_OPENAI_MODEL`, or `OPENAI_MODEL`, and override the base URL with `VEL_OPENAI_BASE_URL` or `OPENAI_BASE_URL`.
+For example, profile `openai-api-1` can use `VEL_LLM_OPENAI_API_KEY_OPENAI_API_1`. If an env token is present but no `openai_api` TOML profile exists, `veld` exposes a synthetic `openai-api-env` profile without silently making it the chat default. The operator can explicitly set it as default from the host-key nudge or LLM provider settings. The synthetic profile defaults to `https://api.openai.com/v1` and `gpt-5.4`; override the model with `VEL_LLM_OPENAI_MODEL`, `VEL_OPENAI_MODEL`, or `OPENAI_MODEL`, and override the base URL with `VEL_OPENAI_BASE_URL` or `OPENAI_BASE_URL`.
 
 The web Settings surface only receives token presence/source metadata such as `Saved`, `Env`, or `Missing`; it never receives the token value.
 
