@@ -129,3 +129,21 @@ Remaining matrix gaps:
 
 - Physical iPhone re-capture after the dock replacement.
 - Keyboard-open capture for the shared dock text field.
+
+## 2026-04-29 Top Chrome And Radial Dock Evidence
+
+Simulator screenshot evidence:
+
+- Now with refined top chrome and dock: `/tmp/vel-ios-now-dock-refine-2.png`
+
+Observed from simulator:
+
+- The top capture plus no longer appears on Now; capture is available from the dock.
+- The top row reads `Vel` with compact live/cached status.
+- The selected Now dock orb uses the Today calendar/checkmark icon.
+- The orb order remains fixed as Now, Threads, System while the selected orb changes size and color.
+
+Remaining matrix gaps:
+
+- Physical iPhone re-capture after top chrome refinement.
+- Keyboard-open capture for the shared dock text field.

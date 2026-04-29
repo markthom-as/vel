@@ -91,3 +91,18 @@ Verified:
 
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
 - Simulator screenshots show the native tab bar is gone on Now, Threads, and System.
+
+## 2026-04-29 top chrome and radial dock refinement
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Removed the iPhone top-right capture menu so capture now lives in the shared composer dock.
+- Replaced the navigation title area with app-owned top chrome: `Vel` on the left with live/cached status at the top of the surface.
+- Changed the Now surface icon to a calendar/checkmark-style Today symbol.
+- Changed the surface orb cluster to keep fixed Now/Threads/System ordering; selection now changes size and color only.
+- Tightened the dock height and padding so it sits closer to the bottom safe area.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- Simulator accessibility tree shows only the dock capture button and selected Now as `calendar.badge.checkmark`.

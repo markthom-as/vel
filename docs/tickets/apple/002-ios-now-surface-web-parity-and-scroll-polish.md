@@ -122,6 +122,24 @@ Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
 Verified:
 
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+
+## 2026-04-29 Now top chrome and dock fit refinement
+
+Simulator screenshot evidence:
+
+- Now with top `Vel` status chrome, dock-only plus, and radial Today orb: `/tmp/vel-ios-now-dock-refine-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Moved the Now top capture plus into the shared composer dock by removing iPhone toolbar quick actions.
+- Replaced the centered navigation title with a top-left `Vel` label and compact live/cached status.
+- Kept the Now section title inside the surface status card instead of duplicating it in the navigation bar.
+- Changed the Now orb icon from a sun to `calendar.badge.checkmark`.
+- Reduced composer dock padding and control sizes so the dock fits the bottom viewport better.
+
+Verified:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
 - `swift test --package-path clients/apple/VelAPI`
 - `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
 

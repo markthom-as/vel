@@ -33,7 +33,7 @@ private enum AppleSurface: String, Hashable, CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .now:
-            return "sun.max.fill"
+            return "calendar.badge.checkmark"
         case .threads:
             return "bubble.left.and.bubble.right.fill"
         case .system:
@@ -326,9 +326,7 @@ struct ContentView: View {
             subtitle: surfaceSubtitle(for: surface),
             store: store,
             quickActions: {
-                if surface != .system {
-                    surfaceQuickActionsMenu
-                }
+                EmptyView()
             },
             content: {
                 surfaceContent(for: surface)
@@ -2207,8 +2205,8 @@ private struct FloatingComposerDock: View {
         HStack(alignment: .center, spacing: 8) {
             Button(action: onOpenCapture) {
                 Image(systemName: "plus")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 38, height: 38)
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.orange)
@@ -2223,8 +2221,8 @@ private struct FloatingComposerDock: View {
                 .font(.callout)
                 .padding(.leading, 12)
                 .padding(.trailing, trimmedText.isEmpty ? 12 : 36)
-                .padding(.vertical, 9)
-                .frame(minHeight: 38)
+                .padding(.vertical, 8)
+                .frame(minHeight: 36)
                 .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.82), in: Capsule())
                 .overlay(alignment: .trailing) {
                     if !trimmedText.isEmpty {
@@ -2249,8 +2247,8 @@ private struct FloatingComposerDock: View {
 
             Button(action: onOpenVoice) {
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 42, height: 42)
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 38, height: 38)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
@@ -2258,9 +2256,9 @@ private struct FloatingComposerDock: View {
             .accessibilityLabel("Start voice capture")
 
             SurfaceOrbCluster(selectedSurface: $selectedSurface, isSyncing: isSyncing)
-                .frame(width: 116, height: 52)
+                .frame(width: 98, height: 46)
         }
-        .padding(7)
+        .padding(5)
         .frame(maxWidth: 430)
         .background {
             FloatingComposerDockBackground()
@@ -2269,10 +2267,10 @@ private struct FloatingComposerDock: View {
             Capsule()
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
-        .shadow(color: Color.black.opacity(0.22), radius: 18, x: 0, y: 8)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
+        .shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 6)
+        .padding(.horizontal, 10)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
     }
 }
@@ -2296,14 +2294,10 @@ private struct SurfaceOrbCluster: View {
 
     @Namespace private var glassNamespace
 
-    private var orderedSurfaces: [AppleSurface] {
-        AppleSurface.allCases.filter { $0 != selectedSurface } + [selectedSurface]
-    }
-
     var body: some View {
         ZStack(alignment: .trailing) {
             if #available(iOS 26.0, *) {
-                GlassEffectContainer(spacing: 4) {
+                GlassEffectContainer(spacing: 12) {
                     orbStack(useGlass: true)
                 }
             } else {
@@ -2334,9 +2328,10 @@ private struct SurfaceOrbCluster: View {
 
     @ViewBuilder
     private func orbStack(useGlass: Bool) -> some View {
-        HStack(alignment: .center, spacing: -8) {
-            ForEach(orderedSurfaces) { surface in
+        ZStack {
+            ForEach(AppleSurface.allCases) { surface in
                 surfaceOrb(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+                    .offset(orbOffset(for: surface))
                     .zIndex(surface == selectedSurface ? 10 : 1)
             }
         }
@@ -2349,9 +2344,9 @@ private struct SurfaceOrbCluster: View {
             selectSurface(surface)
         } label: {
             Image(systemName: surface.systemImage)
-                .font(.system(size: isActive ? 20 : 14, weight: .semibold))
-                .frame(width: isActive ? 50 : 34, height: isActive ? 50 : 34)
-                .foregroundStyle(isActive ? Color.white : Color.secondary)
+                .font(.system(size: isActive ? 18 : 13, weight: .semibold))
+                .frame(width: isActive ? 46 : 30, height: isActive ? 46 : 30)
+                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.72))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2378,6 +2373,17 @@ private struct SurfaceOrbCluster: View {
         let nextIndex = (index + offset + surfaces.count) % surfaces.count
         selectSurface(surfaces[nextIndex])
     }
+
+    private func orbOffset(for surface: AppleSurface) -> CGSize {
+        switch surface {
+        case .now:
+            return CGSize(width: -48, height: -12)
+        case .threads:
+            return CGSize(width: -30, height: 12)
+        case .system:
+            return CGSize(width: -2, height: 0)
+        }
+    }
 }
 
 private struct SurfaceOrbGlassModifier: ViewModifier {
@@ -2391,7 +2397,7 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
             content
                 .glassEffect(
                     .regular
-                        .tint(isActive ? Color.orange.opacity(0.38) : Color(uiColor: .systemBackground).opacity(0.14))
+                        .tint(isActive ? Color.orange.opacity(0.34) : Color(uiColor: .systemBackground).opacity(0.08))
                         .interactive(),
                     in: .circle
                 )
@@ -2400,7 +2406,7 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
             content
                 .background(
                     Circle()
-                        .fill(isActive ? Color.orange : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.88))
+                        .fill(isActive ? Color.orange.opacity(0.92) : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.58))
                 )
                 .overlay {
                     Circle()
@@ -2437,7 +2443,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
     var body: some View {
         content
             .background(velSurfaceBackground)
-            .navigationTitle(surface.title)
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) {
                 SurfaceHeroHeader(
@@ -2452,14 +2458,6 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 .background(.clear)
             }
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    quickActions
-                    if store.isSyncing {
-                        ProgressView()
-                            .tint(.orange)
-                    }
-                }
-
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") {
@@ -2467,6 +2465,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                     }
                 }
             }
+            .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -2478,41 +2477,58 @@ private struct SurfaceHeroHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 10) {
+            HStack(spacing: 8) {
+                Text("Vel")
+                    .font(.headline.weight(.semibold))
                 connectionBadge
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
                 Spacer(minLength: 0)
+                if store.isSyncing {
+                    ProgressView()
+                        .tint(.orange)
+                        .scaleEffect(0.82)
+                }
             }
+            .accessibilityElement(children: .combine)
 
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
-                alignment: .leading,
-                spacing: 8
-            ) {
-                surfaceStatusChip(roleLabel, systemImage: "iphone.and.arrow.right.inward")
-                if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
-                    surfaceStatusChip(authorityLabel, systemImage: "bolt.horizontal.circle")
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 10) {
+                    Text(title)
+                        .font(.headline.weight(.semibold))
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.82)
+                    Spacer(minLength: 0)
                 }
-                if let routeLabel = store.activeBaseURL ?? store.configuredBaseURLHint,
-                   !routeLabel.isEmpty {
-                    surfaceStatusChip(routeLabel.replacingOccurrences(of: "http://", with: ""), systemImage: "network")
+
+                LazyVGrid(
+                    columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
+                    alignment: .leading,
+                    spacing: 8
+                ) {
+                    surfaceStatusChip(roleLabel, systemImage: "iphone.and.arrow.right.inward")
+                    if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
+                        surfaceStatusChip(authorityLabel, systemImage: "bolt.horizontal.circle")
+                    }
+                    if let routeLabel = store.activeBaseURL ?? store.configuredBaseURLHint,
+                       !routeLabel.isEmpty {
+                        surfaceStatusChip(routeLabel.replacingOccurrences(of: "http://", with: ""), systemImage: "network")
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.86))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+            )
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.86))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.primary.opacity(0.05), lineWidth: 1)
-        )
     }
 
     @ViewBuilder
@@ -2530,17 +2546,19 @@ private struct SurfaceHeroHeader: View {
     }
 
     private var connectionBadge: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Circle()
                 .fill(store.isReachable ? Color.green : Color.orange)
-                .frame(width: 10, height: 10)
+                .frame(width: 8, height: 8)
             Text(store.isReachable ? "Live" : "Cached")
                 .font(.caption.weight(.semibold))
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .background(.ultraThinMaterial, in: Capsule())
     }
+
 }
 
 private struct CaptureTab: View {
