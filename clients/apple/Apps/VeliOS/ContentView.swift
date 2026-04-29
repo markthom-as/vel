@@ -475,8 +475,6 @@ struct ContentView: View {
             TodayTab(
                 store: store,
                 voiceModel: voiceModel,
-                onOpenCapture: { quickEntrySurface = .capture },
-                onOpenVoice: { quickEntrySurface = .voice },
                 onOpenThreads: {
                     selectedTab = .threads
                     selectedPadSection = .threads
@@ -586,10 +584,7 @@ struct ContentView: View {
 private struct TodayTab: View {
     @ObservedObject var store: VelClientStore
     @ObservedObject var voiceModel: VoiceCaptureModel
-    let onOpenCapture: () -> Void
-    let onOpenVoice: () -> Void
     let onOpenThreads: () -> Void
-    @State private var commitmentText = ""
 
     private var cachedProjects: [ProjectRecordData] {
         Array(store.projects.prefix(5))
@@ -606,15 +601,11 @@ private struct TodayTab: View {
     }
 
     private var visibleNudgeBars: [NowNudgeBarData] {
-        Array((cachedNow?.nudge_bars ?? []).prefix(1))
+        Array((cachedNow?.nudge_bars ?? []).prefix(3))
     }
 
     private var taskLane: NowTaskLaneData? {
         cachedNow?.task_lane
-    }
-
-    private var focusTask: NowTaskLaneItemData? {
-        taskLane?.active ?? taskLane?.pending.first
     }
 
     private var activeLaneItems: [NowTaskLaneItemData] {
@@ -622,6 +613,13 @@ private struct TodayTab: View {
             return [active]
         }
         return []
+    }
+
+    private var nowLaneCount: Int {
+        if !activeLaneItems.isEmpty {
+            return activeLaneItems.count
+        }
+        return cachedNow?.tasks.next_commitment == nil ? 0 : 1
     }
 
     private var pendingLaneItems: [NowTaskLaneItemData] {
@@ -655,26 +653,6 @@ private struct TodayTab: View {
         return "No backend-ranked focus is cached yet."
     }
 
-    private var commitmentItems: [NowTaskData] {
-        guard let cachedNow else { return [] }
-
-        var items: [NowTaskData] = []
-        var seen: Set<String> = []
-
-        func append(_ item: NowTaskData?) {
-            guard let item else { return }
-            if seen.insert(item.id).inserted {
-                items.append(item)
-            }
-        }
-
-        append(cachedNow.tasks.next_commitment)
-        cachedNow.tasks.todoist.prefix(4).forEach { append($0) }
-        cachedNow.tasks.other_open.prefix(4).forEach { append($0) }
-
-        return Array(items.prefix(6))
-    }
-
     private var calendarItems: [NowEventData] {
         guard let schedule = cachedNow?.schedule else { return [] }
 
@@ -696,7 +674,7 @@ private struct TodayTab: View {
     }
 
     private var activeNudges: [NudgeData] {
-        Array(store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.prefix(1))
+        Array(store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.prefix(3))
     }
 
     private var triageActionCount: Int {
@@ -709,11 +687,8 @@ private struct TodayTab: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
                 triageSection
-                activeTaskSection
-                miniThreadsSection
-                calendarSection
                 taskLaneSection
-                supportingDetailSection
+                calendarSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
@@ -725,196 +700,9 @@ private struct TodayTab: View {
         .refreshable { await store.refresh() }
     }
 
-    @ViewBuilder
-    private var todayHeader: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(cachedNow?.status_row?.date_label ?? Date.now.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                        .font(.headline)
-                    if let contextLabel = cachedNow?.status_row?.context_label, !contextLabel.isEmpty {
-                        Text(contextLabel)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    } else {
-                        Text("Current focus and follow-through")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 10) {
-                    Menu {
-                        Button {
-                            onOpenCapture()
-                        } label: {
-                            Label("Open capture", systemImage: "camera")
-                        }
-
-                        Button {
-                            onOpenVoice()
-                        } label: {
-                            Label("Open voice", systemImage: "waveform")
-                        }
-
-                        Button {
-                            onOpenThreads()
-                        } label: {
-                            Label("Open threads", systemImage: "bubble.left.and.bubble.right")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .velActionButtonStyle()
-
-                    Button {
-                        Task { await store.refresh() }
-                    } label: {
-                        if store.isSyncing {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                    .velActionButtonStyle()
-                }
-            }
-
-            if let buckets = cachedNow?.header?.buckets, !buckets.isEmpty {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 118), spacing: 8, alignment: .leading)],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    ForEach(buckets) { bucket in
-                        bucketChip(bucket)
-                    }
-                }
-            }
-
-        }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .stroke(Color.orange.opacity(0.10), lineWidth: 1)
-        )
-    }
-
-    @ViewBuilder
-    private func bucketChip(_ bucket: NowHeaderBucketData) -> some View {
-        HStack(spacing: 6) {
-            Text(nowHeaderBucketLabel(bucket.kind))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-            if showNowBucketCount(bucket) {
-                Text("\(bucket.count)")
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(Color.white.opacity(0.08), in: Capsule())
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(bucket.urgent ? Color.orange : .secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(Color.white.opacity(0.04), in: Capsule())
-    }
-
-    @ViewBuilder
-    private func todaySection<Content: View>(
-        _ title: String,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        SurfaceSectionCard(title, content: content)
-    }
-
     private func projectLabel(for projectID: String?) -> String? {
         guard let projectID else { return nil }
         return store.projects.first(where: { $0.id == projectID })?.name
-    }
-
-    @ViewBuilder
-    private var activeTaskSection: some View {
-        SurfaceSectionCard("Active task") {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    if let summary = cachedNow?.summary {
-                        Text("\(summary.mode.label) · \(summary.phase.label)")
-                    } else {
-                        Text("Current lane")
-                    }
-                    Spacer()
-                    Text("\(completedLaneItems.count)/\(laneBaseCount)")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                if let focusTask {
-                    laneItemRow(focusTask, emphasis: taskLane?.active == nil ? .pending : .active)
-                } else if let nextCommitment = cachedNow?.tasks.next_commitment {
-                    commitmentRow(nextCommitment, prominent: true)
-                } else if let action = actionItems.first {
-                    actionItemFocusRow(action)
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("No active task")
-                            .font(.headline)
-                        Text(focusSummaryText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
-    private var miniThreadsSection: some View {
-        SurfaceSectionCard("Threads") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Day thread")
-                            .font(.subheadline.weight(.semibold))
-                        Text(focusSummaryText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                    Spacer(minLength: 12)
-                    Button {
-                        onOpenThreads()
-                    } label: {
-                        Label("Open", systemImage: "bubble.left.and.bubble.right")
-                    }
-                    .labelStyle(.iconOnly)
-                    .velActionButtonStyle()
-                }
-
-                if let buckets = cachedNow?.header?.buckets, !buckets.isEmpty {
-                    LazyVGrid(
-                        columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
-                        alignment: .leading,
-                        spacing: 8
-                    ) {
-                        ForEach(buckets.prefix(4)) { bucket in
-                            bucketChip(bucket)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
     }
 
     @ViewBuilder
@@ -936,132 +724,47 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private var runtimeSection: some View {
-        SurfaceSectionCard("Vel runtime") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: store.isReachable ? "bolt.horizontal.circle.fill" : "wifi.exclamationmark")
-                        .foregroundStyle(store.isReachable ? .green : .orange)
-                    Text(store.isReachable ? "Connected to veld" : "veld not reachable")
-                        .font(.subheadline.weight(.semibold))
-                }
-
-                if let authority = store.authorityLabel, !authority.isEmpty {
-                    Text("Authority: \(authority)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let activeBaseURL = store.activeBaseURL, !activeBaseURL.isEmpty {
-                    Text("Active route: \(activeBaseURL)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                } else if let routeBaseURLHint = store.routeBaseURLHint {
-                    Text(routeBaseURLHint)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                } else {
-                    Text("No route configured yet. Open System to set `vel_tailscale_url`, `vel_base_url`, or a LAN route.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let message = store.errorMessage, !message.isEmpty {
-                    Text(message)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let routeAttemptSummary = store.routeAttemptSummary, !routeAttemptSummary.isEmpty {
-                    Text(routeAttemptSummary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
     private var taskLaneSection: some View {
-        SurfaceSectionCard("Task lane") {
-            VStack(alignment: .leading, spacing: 10) {
-                if let active = taskLane?.active {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Active")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        laneItemRow(active, emphasis: .active)
-                    }
-                }
+        SurfaceSectionCard("Tasks") {
+            VStack(alignment: .leading, spacing: 12) {
+                taskMetricStrip
 
-                if !pendingLaneItems.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Next up")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(pendingLaneItems) { item in
-                            laneItemRow(item, emphasis: .pending)
-                        }
-                    }
+                if !activeLaneItems.isEmpty {
+                    taskLaneGroup("Now", items: activeLaneItems, emphasis: .active)
                 } else if let nextCommitment = cachedNow?.tasks.next_commitment {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Next commitment")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        laneGroupHeader("Now", count: 1)
                         commitmentRow(nextCommitment, prominent: true)
                     }
                 }
 
-                if !completedLaneItems.isEmpty {
+                if !pendingLaneItems.isEmpty {
+                    taskLaneGroup("Today", items: pendingLaneItems, emphasis: .pending)
+                }
+
+                if !actionItems.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Recently completed")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(completedLaneItems) { item in
-                            laneItemRow(item, emphasis: .completed)
+                        laneGroupHeader("At risk", count: actionItems.count)
+                        ForEach(actionItems.prefix(3)) { action in
+                            actionItemFocusRow(action)
                         }
                     }
                 }
 
-                if activeLaneItems.isEmpty && pendingLaneItems.isEmpty && completedLaneItems.isEmpty && commitmentItems.isEmpty {
+                if !completedLaneItems.isEmpty {
+                    taskLaneGroup("Completed", items: completedLaneItems, emphasis: .completed)
+                }
+
+                if activeLaneItems.isEmpty && pendingLaneItems.isEmpty && completedLaneItems.isEmpty && cachedNow?.tasks.next_commitment == nil && actionItems.isEmpty {
                     Text("No current task lane is cached from the backend.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                } else if !commitmentItems.isEmpty {
-                    Divider()
-                    ForEach(commitmentItems) { item in
-                        commitmentRow(item, prominent: false)
-                    }
                 }
 
                 if let overflow = taskLane?.overflow_count, overflow > 0 {
                     Text("\(overflow) additional lane items stay in backlog on the backend.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                }
-
-                Divider()
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Capture a new commitment")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextField("New commitment", text: $commitmentText)
-                        .textInputAutocapitalization(.sentences)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Create commitment") {
-                        let text = commitmentText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        guard !text.isEmpty else { return }
-                        Task {
-                            await store.createCommitment(text: text)
-                            commitmentText = ""
-                        }
-                    }
-                    .velProminentActionButtonStyle()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1096,10 +799,10 @@ private struct TodayTab: View {
         SurfaceSectionCard("Nudges") {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("\(triageActionCount) review")
+                    Text(nudgeStatusSummary)
                     Spacer()
                     if !visibleNudgeBars.isEmpty {
-                        Text("\(visibleNudgeBars.count) active")
+                        Text("\(visibleNudgeBars.count) backend")
                     } else if !activeNudges.isEmpty {
                         Text("\(activeNudges.count) local")
                     } else {
@@ -1141,16 +844,85 @@ private struct TodayTab: View {
                     }
                 }
 
-                let totalBackendNudges = cachedNow.map { $0.nudge_bars?.count ?? 0 } ?? 0
-                let hiddenNudgeCount = max(0, totalBackendNudges + store.nudges.count - visibleNudgeBars.count - (visibleNudgeBars.isEmpty ? activeNudges.count : 0))
+                let totalBackendNudges = cachedNow?.nudge_bars?.count ?? 0
+                let totalLocalNudges = store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.count
+                let hiddenNudgeCount = max(0, totalBackendNudges + totalLocalNudges - visibleNudgeBars.count - (visibleNudgeBars.isEmpty ? activeNudges.count : 0))
                 if hiddenNudgeCount > 0 {
-                    Text("\(hiddenNudgeCount) more nudges stay available in Threads and review.")
+                    Text("\(hiddenNudgeCount) more nudges stay available outside the first view.")
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private var nudgeStatusSummary: String {
+        let backendCount = cachedNow?.nudge_bars?.count ?? 0
+        let localCount = store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.count
+        let total = backendCount > 0 ? backendCount : localCount
+        if total > 0 {
+            return "\(total) active"
+        }
+        if triageActionCount > 0 {
+            return "\(triageActionCount) review"
+        }
+        return "Clear"
+    }
+
+    @ViewBuilder
+    private var taskMetricStrip: some View {
+        LazyVGrid(
+            columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
+            alignment: .leading,
+            spacing: 8
+        ) {
+            taskMetricChip("Now", nowLaneCount, systemImage: "checklist")
+            taskMetricChip("Today", pendingLaneItems.count, systemImage: "circle")
+            taskMetricChip("Done", completedLaneItems.count, systemImage: "checkmark.circle.fill")
+        }
+    }
+
+    @ViewBuilder
+    private func taskMetricChip(_ title: String, _ value: Int, systemImage: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .foregroundStyle(title == "Done" ? Color.green : Color.orange)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title.uppercased())
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                Text("\(value)")
+                    .font(.subheadline.weight(.semibold))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    @ViewBuilder
+    private func taskLaneGroup(_ title: String, items: [NowTaskLaneItemData], emphasis: LaneItemEmphasis) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            laneGroupHeader(title, count: items.count)
+            ForEach(items) { item in
+                laneItemRow(item, emphasis: emphasis)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func laneGroupHeader(_ title: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checklist")
+                .font(.caption2)
+            Text(title.uppercased())
+            Text("\(count)")
+                .foregroundStyle(.tertiary)
+        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder
@@ -2476,73 +2248,25 @@ private struct SurfaceHeroHeader: View {
     @ObservedObject var store: VelClientStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                Text("Vel")
-                    .font(.headline.weight(.semibold))
-                connectionBadge
-                Spacer(minLength: 0)
-                if store.isSyncing {
-                    ProgressView()
-                        .tint(.orange)
-                        .scaleEffect(0.82)
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(title)
-                        .font(.headline.weight(.semibold))
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.82)
-                    Spacer(minLength: 0)
-                }
-
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 112), spacing: 8, alignment: .leading)],
-                    alignment: .leading,
-                    spacing: 8
-                ) {
-                    surfaceStatusChip(roleLabel, systemImage: "iphone.and.arrow.right.inward")
-                    if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
-                        surfaceStatusChip(authorityLabel, systemImage: "bolt.horizontal.circle")
-                    }
-                    if let routeLabel = store.activeBaseURL ?? store.configuredBaseURLHint,
-                       !routeLabel.isEmpty {
-                        surfaceStatusChip(routeLabel.replacingOccurrences(of: "http://", with: ""), systemImage: "network")
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.86))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .stroke(Color.primary.opacity(0.05), lineWidth: 1)
-            )
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func surfaceStatusChip(_ text: String, systemImage: String) -> some View {
-        Label {
-            Text(text)
+        HStack(spacing: 9) {
+            Text("Vel")
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(Color.orange)
+            Text(title)
+                .font(.headline.weight(.semibold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
-                .minimumScaleFactor(0.78)
-        } icon: {
-            Image(systemName: systemImage)
+            Spacer(minLength: 0)
+            connectionBadge
+            if store.isSyncing {
+                ProgressView()
+                    .tint(.orange)
+                    .scaleEffect(0.82)
+            }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 2)
+        .accessibilityElement(children: .combine)
     }
 
     private var connectionBadge: some View {
@@ -2550,13 +2274,25 @@ private struct SurfaceHeroHeader: View {
             Circle()
                 .fill(store.isReachable ? Color.green : Color.orange)
                 .frame(width: 8, height: 8)
-            Text(store.isReachable ? "Live" : "Cached")
+            Text("\(store.isReachable ? "Live" : "Cached") · \(connectedClientLabel)")
                 .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
         .background(.ultraThinMaterial, in: Capsule())
+    }
+
+    private var connectedClientLabel: String {
+        if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
+            return authorityLabel
+        }
+        if let authorityLabel = store.now?.mesh_summary?.authority_label, !authorityLabel.isEmpty {
+            return authorityLabel
+        }
+        return roleLabel
     }
 
 }

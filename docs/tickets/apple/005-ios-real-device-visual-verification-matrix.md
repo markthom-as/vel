@@ -147,3 +147,21 @@ Remaining matrix gaps:
 
 - Physical iPhone re-capture after top chrome refinement.
 - Keyboard-open capture for the shared dock text field.
+
+## 2026-04-29 Now Lanes And Nudge Evidence
+
+Simulator screenshot evidence:
+
+- Now with one-line `Vel Now` chrome, real nudge copy, and task lanes: `/tmp/vel-ios-now-lanes-refine-2.png`
+
+Observed from simulator:
+
+- The first Now viewport no longer shows the mini Threads card, inline commitment capture form, or supporting-detail disclosure.
+- The top row combines brand, surface, and connected authority state as `Vel`, `Now`, and `Cached · vel-mbp`.
+- The Nudge card shows backend nudge title, detail, and actions instead of only a count.
+- The Tasks card uses checklist affordances and lane grouping for `Now`, `Today`, and completed counts.
+
+Remaining matrix gaps:
+
+- Physical iPhone re-capture after Now lane refinement.
+- Keyboard-open capture for the shared dock text field.

@@ -143,6 +143,25 @@ Verified:
 - `swift test --package-path clients/apple/VelAPI`
 - `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift`
 
+## 2026-04-29 Now lanes and real nudges refinement
+
+Simulator screenshot evidence:
+
+- Now with one-line top chrome, real nudge content, and web-like task lanes: `/tmp/vel-ios-now-lanes-refine-2.png`
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Collapsed the shared iPhone surface header to one line: brand-orange `Vel`, active surface title, and combined live/cached plus connected authority label.
+- Removed the Now-page mini Threads card, inline commitment capture form, and supporting-detail disclosure from the primary Now stack.
+- Changed `Nudges` to render up to three real backend or local nudges before summarizing overflow.
+- Replaced the separate active-task and task-lane cards with a single `Tasks` card using checkbox/checklist affordances, metric chips, and `Now`, `Today`, `At risk`, and `Completed` lane groups.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift docs/tickets/apple/002-ios-now-surface-web-parity-and-scroll-polish.md docs/tickets/apple/005-ios-real-device-visual-verification-matrix.md`
+
 ## 2026-04-29 shared composer dock replacement
 
 Simulator screenshot evidence:
