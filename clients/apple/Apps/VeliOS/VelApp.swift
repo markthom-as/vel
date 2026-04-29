@@ -657,7 +657,11 @@ final class VelClientStore: ObservableObject {
         let routeURLs = Self.pairingRouteURLs(from: url)
         if !routeURLs.isEmpty {
             VelEndpointResolver.replaceDiscoveredBaseURLs(routeURLs)
-            client.baseURL = routeURLs[0]
+            guard let reachableURL = VelEndpointResolver.firstNonLoopbackBaseURL(routeURLs) else {
+                errorMessage = "Pairing link only included localhost routes. Regenerate the QR after the desktop advertises a LAN or Tailscale URL."
+                return
+            }
+            client.baseURL = reachableURL
         } else {
             VelEndpointResolver.clearDiscoveredBaseURLs()
         }

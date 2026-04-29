@@ -116,6 +116,15 @@ function routeSummary(node: {
   return routes.length > 0 ? routes.join(' | ') : 'No route advertised';
 }
 
+function isLoopbackBaseUrl(value: string): boolean {
+  try {
+    const host = new URL(value).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 function bootstrapArtifactRouteSummary(artifact: {
   endpoints: Array<{ kind: string; base_url: string }>;
 } | null | undefined): string | null {
@@ -130,9 +139,14 @@ function pairingQrTarget(token: PairingTokenData): {
   transportHint: string;
   label: string;
 } | null {
+  const routes = pairingQrRoutes(token);
+  const nonLoopbackRoute = routes.find((route) => !isLoopbackBaseUrl(route.baseUrl));
   const suggested = token.suggested_targets.find((target) => target.recommended)
     ?? token.suggested_targets[0];
   if (suggested) {
+    if (isLoopbackBaseUrl(suggested.base_url) && nonLoopbackRoute) {
+      return nonLoopbackRoute;
+    }
     return {
       baseUrl: suggested.base_url,
       transportHint: suggested.transport_hint,
@@ -143,13 +157,18 @@ function pairingQrTarget(token: PairingTokenData): {
   const preferredEndpoint = token.bootstrap_artifact?.endpoints.find(
     (endpoint) => endpoint.kind === token.bootstrap_artifact?.preferred_transport_hint,
   ) ?? token.bootstrap_artifact?.endpoints[0];
-  if (!preferredEndpoint) {
+  const preferredNonLoopbackEndpoint = token.bootstrap_artifact?.endpoints.find(
+    (endpoint) => !isLoopbackBaseUrl(endpoint.base_url)
+      && endpoint.kind === token.bootstrap_artifact?.preferred_transport_hint,
+  ) ?? token.bootstrap_artifact?.endpoints.find((endpoint) => !isLoopbackBaseUrl(endpoint.base_url));
+  const selectedEndpoint = preferredNonLoopbackEndpoint ?? preferredEndpoint;
+  if (!selectedEndpoint) {
     return null;
   }
   return {
-    baseUrl: preferredEndpoint.base_url,
-    transportHint: preferredEndpoint.kind,
-    label: preferredEndpoint.kind,
+    baseUrl: selectedEndpoint.base_url,
+    transportHint: selectedEndpoint.kind,
+    label: selectedEndpoint.kind,
   };
 }
 

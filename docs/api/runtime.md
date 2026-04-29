@@ -271,6 +271,7 @@ Repo-local supervised workflow:
 - companion enrollment uses a phone-owned `companion_node_id` and records the linked node with `node_class: phone`, `tablet`, or `watch`
 - companion enrollment returns an `authority_bootstrap_artifact` containing the desktop authority identity and all advertised local route endpoints
 - desktop QR/deep-link payloads use `vel://pair` with `key`, primary `url`, and per-route parameters such as `tailscale_url`, `lan_url`, `localhost_url`, plus repeated `route=<kind>|<url>` entries
+- phone clients must prefer non-loopback QR routes for redemption; `localhost` / `127.0.0.1` entries may be carried as metadata but are not reachable desktop endpoints from a physical phone
 
 CLI fallback when the web shell is unavailable:
 

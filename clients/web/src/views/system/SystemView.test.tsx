@@ -850,6 +850,28 @@ describe('SystemView', () => {
   })
 
   it('adds node pairing controls to the domain group and runs issue redeem revoke flows', async () => {
+    issuePairingToken.mockResolvedValueOnce({
+      ok: true,
+      data: buildPairingToken({
+        suggested_targets: [
+          {
+            label: 'Localhost',
+            base_url: 'http://127.0.0.1:4130',
+            transport_hint: 'localhost',
+            recommended: true,
+            redeem_command_hint: 'vel --base-url http://127.0.0.1:4130 node link redeem VEL-PAIR-123 --node-id <node_id> --node-display-name <name> --transport-hint localhost',
+          },
+          {
+            label: 'Tailscale',
+            base_url: 'http://vel-desktop.tailnet.ts.net:4130',
+            transport_hint: 'tailscale',
+            recommended: false,
+            redeem_command_hint: 'vel --base-url http://vel-desktop.tailnet.ts.net:4130 node link redeem VEL-PAIR-123 --node-id <node_id> --node-display-name <name> --transport-hint tailscale',
+          },
+        ],
+      }),
+      meta: { request_id: 'req_pair_issue' },
+    })
     render(<SystemView target={{ section: 'core', subsection: 'pairing' }} />)
 
     await waitFor(() => {
@@ -883,6 +905,12 @@ describe('SystemView', () => {
 
     expect((await screen.findAllByText('VEL-PAIR-123')).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('img', { name: 'Pairing QR for VEL-PAIR-123' }).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(
+        (_content, node) => (node?.textContent?.includes('QR primary route')
+          && node.textContent.includes('tailscale: http://vel-desktop.tailnet.ts.net:4130')) ?? false,
+      ).length,
+    ).toBeGreaterThan(0)
     expect(
       screen.getAllByText(
         (_content, node) => node?.textContent?.includes('lan_url=http%3A%2F%2F192.168.1.20%3A4130') ?? false,

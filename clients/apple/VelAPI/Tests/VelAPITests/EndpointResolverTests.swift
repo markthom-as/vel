@@ -96,6 +96,16 @@ final class EndpointResolverTests: XCTestCase {
         XCTAssertEqual(VelEndpointResolver.discoveredBaseURLs(userDefaults: defaults), [])
     }
 
+    func testFirstNonLoopbackBaseURLSkipsPhoneLocalhostRoutes() {
+        let preferred = VelEndpointResolver.firstNonLoopbackBaseURL([
+            URL(string: "http://127.0.0.1:4130")!,
+            URL(string: "http://localhost:4130")!,
+            URL(string: "http://192.168.1.20:4130")!,
+        ])
+
+        XCTAssertEqual(preferred?.absoluteString, "http://192.168.1.20:4130")
+    }
+
     private func expectedLoopbackFallbacks() -> [String] {
         #if targetEnvironment(simulator)
         return [

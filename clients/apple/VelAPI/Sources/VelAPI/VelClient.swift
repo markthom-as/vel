@@ -650,6 +650,10 @@ public enum VelEndpointResolver {
         userDefaults.removeObject(forKey: discoveredBaseURLsKey)
     }
 
+    public static func firstNonLoopbackBaseURL(_ urls: [URL]) -> URL? {
+        urls.first { !isLoopbackURL($0) }
+    }
+
     public static func discoverLANBaseURLs(
         session: URLSession = .shared,
         userDefaults: UserDefaults = .standard
