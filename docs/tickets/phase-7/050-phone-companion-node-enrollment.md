@@ -1,0 +1,140 @@
+---
+title: Phone Companion Node Enrollment
+status: planned
+owner: staff-eng
+type: architecture-plus-implementation
+priority: high
+created: 2026-04-28
+depends_on: []
+labels:
+  - ios
+  - pairing
+  - companion
+  - linked-node
+  - phase-7
+---
+
+# Context & Objectives
+
+Vel needs to pair a phone to a desktop node. The current linking path is node-to-node and assumes both sides can present their own daemon-style node identity. The iOS app currently derives pairing identity from the desktop `ClusterBootstrapData`, which causes phone redemption to present the desktop node ID back to the desktop.
+
+This ticket implements the first real phone companion enrollment path. The phone gets a durable local companion identity, redeems pairing as that phone identity, stores desktop trust state locally, and lets the desktop record the phone as a linked companion. It can run in parallel with the Phase 7 iOS and watch duplex proof tickets because its write boundaries are identity, linking, and trust state rather than speech-engine semantics.
+
+Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architecture/devices/phone-companion-node-runtime.md).
+
+# Ownership
+
+- `docs/cognitive-agent-architecture/devices/phone-companion-node-runtime.md`: owns architecture and contract intent.
+- `crates/vel-core/src/linking.rs` or a focused companion module: owns companion identity, trust, scope, and endpoint domain types.
+- `crates/vel-api-types/src/linking.rs`: owns stable wire DTOs for phone companion enrollment.
+- `crates/veld/src/routes/linking.rs`: owns thin route wiring only.
+- `crates/veld/src/services/linking.rs`: owns desktop-side token validation, companion linked-node persistence, and bootstrap artifact generation.
+- `crates/vel-storage/src/repositories/linking_repo.rs`: owns persistence only if existing `linked_nodes` shape cannot represent companion metadata safely.
+- `clients/apple/VelAPI/Sources/VelAPI`: owns Swift DTOs, request helpers, and Keychain-facing transport integration points.
+- `clients/apple/Apps/VeliOS`: owns pairing UX, local identity use, scan/manual entry, and real-device evidence.
+
+# Technical Requirements
+
+1. Add a durable phone-owned node identity.
+   - Generate once.
+   - Persist in Keychain or the narrowest available secure storage.
+   - Do not use desktop `clusterBootstrap.node_id` as the phone node ID.
+
+2. Add explicit companion enrollment semantics.
+   - Prefer a named companion enrollment DTO or endpoint over implicit reuse.
+   - Keep daemon-to-daemon `/v1/linking/redeem` behavior compatible unless this ticket explicitly updates tests and docs.
+   - Return a desktop trust bootstrap artifact the phone can store locally.
+
+3. Store trust and reachability separately.
+   - Desktop records the phone as linked/revoked/expired.
+   - Phone records the desktop as trusted.
+   - Both sides expose last seen or last successful session separately from paired state.
+
+4. Keep scopes strict.
+   - Default phone scopes: read context and write safe actions.
+   - Repo execution remains disabled by default.
+   - Scope escalation requires explicit user-visible confirmation and backend validation.
+
+5. Keep iOS lifecycle constraints explicit.
+   - The first implementation must be phone-initiated.
+   - Do not require the phone to host an inbound daemon.
+   - Offline writes are either blocked with clear UI or queued as bounded requests with provenance.
+
+# Non-Goals
+
+- No full `veld` daemon on iOS.
+- No phone-local planner, policy, LLM, tool runner, repo execution, or durable authority store.
+- No multi-primary sync conflict implementation.
+- No hosted relay or cloud control plane.
+- No watch pairing closeout unless a separate ticket records watch-specific proof.
+
+# Implementation Steps
+
+## Slice 1: Contract Lock
+
+1. Add or update Rust domain types for companion identity, node class, and trust bootstrap metadata.
+2. Add DTOs for companion enrollment request/response.
+3. Add tests for stable serialization and explicit node-class values.
+4. Update API/runtime docs if a new endpoint is introduced.
+
+## Slice 2: Desktop Enrollment Service
+
+1. Add a thin route such as `POST /v1/linking/companions/redeem`, or document and test a typed branch of `/v1/linking/redeem`.
+2. Validate token code, expiry, one-use state, scopes, companion node ID, and self-pairing.
+3. Persist the phone as a linked companion node.
+4. Return desktop trust bootstrap artifact and linked node summary.
+5. Add focused service and route tests.
+
+## Slice 3: iOS Companion Identity
+
+1. Add phone identity generation and secure persistence.
+2. Add Swift tests around request encoding and identity loading where practical.
+3. Make iOS redeem pairing with phone identity instead of desktop bootstrap identity.
+4. Keep existing thin-client connectivity behavior intact for unpaired use.
+
+## Slice 4: Pairing UX And Status
+
+1. Add or adjust iOS pairing screen to scan or manually enter desktop token.
+2. Show desktop identity, granted scopes, and route candidates before or immediately after confirmation.
+3. Show paired, reachable, last synced, revoked, and repair-needed as distinct states.
+4. Add desktop web/CLI copy if needed so operators understand this is phone companion enrollment.
+
+## Slice 5: Real-Device Proof
+
+1. Run on a physical iPhone against local desktop `veld`.
+2. Pair with token or QR/deep link.
+3. Confirm desktop status shows the phone node ID.
+4. Confirm phone status shows desktop authority trust.
+5. Confirm unreachable state does not imply unpaired.
+6. Revoke and record fail-closed behavior.
+
+# Acceptance Criteria
+
+1. A physical iPhone can pair to a desktop node using a phone-owned node ID.
+2. Desktop linked-node status records the phone as a companion and never records a self-link for this flow.
+3. Phone stores trusted desktop authority state locally.
+4. Existing daemon-to-daemon linking behavior remains covered by tests.
+5. Pairing token redemption remains short-lived, one-use, scoped, and fail-closed.
+6. Phone pairing does not grant `execute_repo_tasks` by default.
+7. UI distinguishes trust from reachability.
+8. Verification evidence includes automated Rust tests, Swift tests where practical, and physical iPhone proof.
+
+# Verification
+
+Required before marking complete:
+
+- `cargo test -p vel-api-types linking`
+- `cargo test -p veld linking`
+- `cargo test -p vel-storage linking_repo`
+- `swift test --package-path clients/apple/VelAPI`
+- physical iPhone pairing proof against desktop `veld`
+- revoke/repair manual proof
+- `git diff --check -- docs/cognitive-agent-architecture/devices/phone-companion-node-runtime.md docs/tickets/phase-7/050-phone-companion-node-enrollment.md`
+
+# Notes For Implementers
+
+- Start from the failing practical behavior: iOS currently redeems with desktop bootstrap identity. Fixing that with a hard-coded phone ID is not sufficient; identity must be durable and local to the phone.
+- Do not add new service APIs returning HTTP DTOs from service internals.
+- Do not store phone trust state in untyped settings JSON if the slice introduces durable schema-bearing state.
+- Keep any new public route rate-limited and narrow.
+- If implementation discovers this requires schema changes beyond `linked_nodes`, split the migration as its own committed slice before UI work.

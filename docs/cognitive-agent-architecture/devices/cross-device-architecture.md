@@ -2,6 +2,11 @@
 
 Vel should behave like one system with multiple surfaces, not five cousins who never text back.
 
+For phone-to-desktop pairing, use
+[phone-companion-node-runtime.md](phone-companion-node-runtime.md) as the
+canonical device contract. A phone companion is not just a thin client once it
+owns durable identity, local trust state, and bounded offline-originated work.
+
 ## Supported Surfaces
 
 - CLI
@@ -17,6 +22,7 @@ Vel should behave like one system with multiple surfaces, not five cousins who n
 - action continuity across devices
 - notification deduplication
 - graceful escalation between surfaces
+- trust and reachability are separate states
 
 ## Example
 

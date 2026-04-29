@@ -123,6 +123,7 @@ Ticket pack: [phase-7/README.md](phase-7/README.md)
 - [047-proving-adapter-duplex-loop.md](phase-7/047-proving-adapter-duplex-loop.md) `[baseline shipped]` Fake-audio harness proof for duplex turn, barge-in, cancellation, recovery, and terminal paths
 - [048-ios-duplex-bridge-device-proof.md](phase-7/048-ios-duplex-bridge-device-proof.md) `[in progress]` iOS on-device speech bridge proof against shared duplex semantics with real-device evidence
 - [049-watch-duplex-proxy-companion-proof.md](phase-7/049-watch-duplex-proxy-companion-proof.md) `[in progress]` Watch companion/proxy proof for shared duplex semantics without watch-only engine authority
+- [050-phone-companion-node-enrollment.md](phase-7/050-phone-companion-node-enrollment.md) `[planned]` Phone-to-desktop companion pairing with phone-owned identity, local trust custody, and separated trust/reachability state
 
 ## Phase 8: Supervised External Runtime And SDK Closure
 

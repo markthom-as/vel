@@ -44,3 +44,9 @@ Treat those artifacts as source material, not shipped behavior.
 2. `049-watch-duplex-proxy-companion-proof.md` - in progress
 
 These follow-ons start from the fake-audio proof in `047`. They may be investigated in parallel, but implementation must keep iOS real-device evidence and watch proxy/companion evidence distinguishable.
+
+### Parallel Companion Enrollment
+
+1. `050-phone-companion-node-enrollment.md` - planned
+
+This ticket may run in parallel with the iOS/watch duplex proof tickets. It owns the phone-to-desktop pairing seam needed for a phone to act as a trusted companion runtime instead of redeeming desktop-issued pairing tokens as the desktop node itself.
