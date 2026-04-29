@@ -323,11 +323,11 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime
-**Current Status: [PLANNED / TICKET SHAPING]**
+**Current Status: [IN PROGRESS / APPLE BRIDGE TICKET SHAPING]**
 
 Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work. It owns the local-first voice/call runtime path while preserving the hybrid ownership split: native Apple shells own audio session policy and permissions, while the portable Rust core owns speech-engine state, buffering, turn orchestration, cancellation, and conversation policy. iOS on-device speech and watch voice functionality are in scope for the phase; watch may initially proxy capture/playback and control events through the paired phone rather than running the full duplex engine locally. The archived `v0.5.7` packet and `docs/future/hybrid-duplex-voice-runtime-spec.md` are source material, not proof of shipped behavior.
 
-### 7.1 Duplex Architecture Reconfirmation **[PLANNED]**
+### 7.1 Duplex Architecture Reconfirmation **[BASELINE SHIPPED]**
 *   *Ticket*: `045-duplex-architecture-reconfirmation.md`
 *   *Status*: shipped — current Apple/Rust ownership, first Rust speech-engine files, fake-audio proving adapter target, and iOS/watch closeout proof gates are locked before implementation resumes.
 
@@ -338,6 +338,14 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 ### 7.3 Proving Adapter And Duplex Loop **[BASELINE SHIPPED]**
 *   *Ticket*: `047-proving-adapter-duplex-loop.md`
 *   *Status*: shipped — a `veld` fake-audio harness now drives the portable speech engine through duplex turn, barge-in, cancellation, recovery, and terminal paths before iOS/watch bridge closeout claims.
+
+### 7.4 iOS Duplex Bridge Real-Device Proof **[PLANNED]**
+*   *Ticket*: `048-ios-duplex-bridge-device-proof.md`
+*   *Status*: planned — connect VeliOS on-device speech and playback controls to shared duplex semantics while preserving Apple-native audio-session ownership and requiring physical iPhone evidence before closeout.
+
+### 7.5 Watch Duplex Proxy Companion Proof **[PLANNED]**
+*   *Ticket*: `049-watch-duplex-proxy-companion-proof.md`
+*   *Status*: planned — prove watch voice/control participation through the shared duplex semantics, initially allowed to proxy through paired iPhone, without creating watch-only engine or conversation authority.
 
 ---
 

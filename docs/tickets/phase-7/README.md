@@ -38,4 +38,9 @@ Treat those artifacts as source material, not shipped behavior.
 
 1. `047-proving-adapter-duplex-loop.md` - complete
 
-Future tickets may add iOS-native bridge work, watch proxy/companion work, and real-device closeout now that the fake-audio proving adapter demonstrates the portable loop. Those follow-ons still require real-device evidence before closeout.
+### Wave 4: Apple Bridge Proofs
+
+1. `048-ios-duplex-bridge-device-proof.md` - planned
+2. `049-watch-duplex-proxy-companion-proof.md` - planned
+
+These follow-ons start from the fake-audio proof in `047`. They may be investigated in parallel, but implementation must keep iOS real-device evidence and watch proxy/companion evidence distinguishable.
