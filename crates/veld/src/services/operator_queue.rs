@@ -1305,6 +1305,7 @@ mod tests {
             .upsert_linked_node(&LinkedNodeRecord {
                 node_id: "node_beta".to_string(),
                 node_display_name: "Beta".to_string(),
+                node_class: vel_core::LinkedNodeClass::Authority,
                 status: LinkStatus::Revoked,
                 scopes: LinkScope {
                     read_context: true,

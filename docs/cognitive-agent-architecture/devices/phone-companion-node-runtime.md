@@ -4,7 +4,7 @@ doc_type: spec
 status: active
 owner: staff-eng
 created: 2026-04-28
-updated: 2026-04-28
+updated: 2026-04-29
 keywords:
   - phone
   - companion
@@ -295,6 +295,8 @@ Suggested response:
 ```
 
 Compatibility note: the existing `/v1/linking/redeem` route may keep accepting daemon node redemption. Phone companion enrollment should either add an explicit `/v1/linking/companions/redeem` route or add a clearly named `companion_kind`/`enrollment_claim` branch with tests proving daemon-to-daemon behavior does not regress.
+
+Current implementation note: phone companion enrollment uses the explicit `POST /v1/linking/companions/redeem` route. The daemon-to-daemon `/v1/linking/redeem` route remains compatible. Desktop pairing QR/deep-link payloads include the primary URL, pairing key, route-specific URL parameters, and repeated `route=<kind>|<url>` entries so a phone can retain the full advertised desktop endpoint inventory after pairing.
 
 # Scope Semantics
 

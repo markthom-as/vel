@@ -260,12 +260,16 @@ Repo-local supervised workflow:
 
 ### `POST /v1/linking/tokens`
 ### `POST /v1/linking/redeem`
+### `POST /v1/linking/companions/redeem`
 ### `GET /v1/linking/status`
 ### `POST /v1/linking/revoke/:node_id`
 
 - guided linking backend for short-lived scoped pairing tokens and durable linked-node trust state
 - operators can inspect current linked-node status plus granted scopes before trusting a link
 - redemption fails closed for malformed, expired, already-redeemed, or out-of-scope tokens
+- companion enrollment uses a phone-owned `companion_node_id` and records the linked node with `node_class: phone`, `tablet`, or `watch`
+- companion enrollment returns an `authority_bootstrap_artifact` containing the desktop authority identity and all advertised local route endpoints
+- desktop QR/deep-link payloads use `vel://pair` with `key`, primary `url`, and per-route parameters such as `tailscale_url`, `lan_url`, `localhost_url`, plus repeated `route=<kind>|<url>` entries
 
 CLI fallback when the web shell is unavailable:
 

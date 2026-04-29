@@ -1397,6 +1397,7 @@ async fn sync_bootstrap_endpoint_returns_ok() {
         .upsert_linked_node(&LinkedNodeRecord {
             node_id: "node_remote".to_string(),
             node_display_name: "Remote".to_string(),
+            node_class: vel_core::LinkedNodeClass::Authority,
             status: LinkStatus::Pending,
             scopes: LinkScope {
                 read_context: true,
@@ -1527,6 +1528,7 @@ async fn discovery_bootstrap_endpoint_strips_operator_state() {
         .upsert_linked_node(&vel_core::LinkedNodeRecord {
             node_id: "node_remote".to_string(),
             node_display_name: "Remote".to_string(),
+            node_class: vel_core::LinkedNodeClass::Authority,
             status: vel_core::LinkStatus::Linked,
             scopes: vel_core::LinkScope {
                 read_context: true,
@@ -12417,6 +12419,112 @@ async fn linking_routes_issue_redeem_and_revoke_tokens() {
         .await
         .unwrap();
     assert_eq!(revoke.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn linking_routes_redeem_phone_companion_token() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let app = test_app_with_policy(
+        storage,
+        HttpExposurePolicy {
+            operator_api_token: Some("operator-secret".to_string()),
+            worker_api_token: None,
+            strict_auth: false,
+        },
+    );
+    let local_node_id = local_node_id_for_test_app(app.clone()).await;
+
+    let issue = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/linking/tokens")
+                .header(OPERATOR_AUTH_HEADER, "operator-secret")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "issued_by_node_id": local_node_id,
+                        "ttl_seconds": 900,
+                        "scopes": {
+                            "read_context": true,
+                            "write_safe_actions": true,
+                            "execute_repo_tasks": false
+                        }
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(issue.status(), StatusCode::OK);
+    let issue_body = axum::body::to_bytes(issue.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let issue_json: serde_json::Value = serde_json::from_slice(&issue_body).unwrap();
+    let token_code = issue_json["data"]["token_code"]
+        .as_str()
+        .expect("token code should exist")
+        .to_string();
+
+    let redeem = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/linking/companions/redeem")
+                .header(OPERATOR_AUTH_HEADER, "operator-secret")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "token_code": token_code,
+                        "companion_node_id": "phone_iphone_7f3a9c2d",
+                        "companion_display_name": "Jove's iPhone",
+                        "companion_kind": "phone"
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(redeem.status(), StatusCode::OK);
+    let redeem_body = axum::body::to_bytes(redeem.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let redeem_json: serde_json::Value = serde_json::from_slice(&redeem_body).unwrap();
+    assert_eq!(
+        redeem_json["data"]["linked_node"]["node_id"],
+        "phone_iphone_7f3a9c2d"
+    );
+    assert_eq!(redeem_json["data"]["linked_node"]["node_class"], "phone");
+    assert_eq!(
+        redeem_json["data"]["linked_node"]["scopes"]["execute_repo_tasks"],
+        false
+    );
+    assert_eq!(
+        redeem_json["data"]["authority_bootstrap_artifact"]["trusted_node_id"],
+        local_node_id
+    );
+
+    let status = app
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/status")
+                .header(OPERATOR_AUTH_HEADER, "operator-secret")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(status.status(), StatusCode::OK);
+    let status_body = axum::body::to_bytes(status.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let status_json: serde_json::Value = serde_json::from_slice(&status_body).unwrap();
+    assert_eq!(status_json["data"][0]["node_class"], "phone");
 }
 
 #[tokio::test]

@@ -146,8 +146,8 @@ pub use integration::{
 };
 pub use intervention::{Intervention, InterventionState};
 pub use linking::{
-    trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeRecord,
-    PairingTokenRecord, TrustBootstrapArtifactRecord, TrustedNodeEndpointKind,
+    trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeClass,
+    LinkedNodeRecord, PairingTokenRecord, TrustBootstrapArtifactRecord, TrustedNodeEndpointKind,
     TrustedNodeEndpointRecord, TrustedNodeReachability,
 };
 pub use loops::LoopKind;

@@ -86,6 +86,7 @@ pub(crate) async fn upsert_linked_node(
         INSERT INTO linked_nodes (
             node_id,
             node_display_name,
+            node_class,
             status,
             scopes_json,
             linked_at,
@@ -98,9 +99,10 @@ pub(crate) async fn upsert_linked_node(
             public_base_url,
             revoked_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(node_id) DO UPDATE SET
             node_display_name = excluded.node_display_name,
+            node_class = excluded.node_class,
             status = excluded.status,
             scopes_json = excluded.scopes_json,
             linked_at = excluded.linked_at,
@@ -116,6 +118,7 @@ pub(crate) async fn upsert_linked_node(
     )
     .bind(&record.node_id)
     .bind(&record.node_display_name)
+    .bind(record.node_class.to_string())
     .bind(record.status.to_string())
     .bind(serde_json::to_string(&record.scopes)?)
     .bind(record.linked_at.unix_timestamp())
@@ -138,7 +141,7 @@ pub(crate) async fn list_linked_nodes(
 ) -> Result<Vec<LinkedNodeRecord>, StorageError> {
     let rows = sqlx::query(
         r#"
-        SELECT node_id, node_display_name, status, scopes_json, linked_at, last_seen_at, transport_hint,
+        SELECT node_id, node_display_name, node_class, status, scopes_json, linked_at, last_seen_at, transport_hint,
                sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url
         FROM linked_nodes
         ORDER BY linked_at DESC, node_id ASC
@@ -157,7 +160,7 @@ pub(crate) async fn revoke_linked_node(
 ) -> Result<Option<LinkedNodeRecord>, StorageError> {
     let existing = sqlx::query(
         r#"
-        SELECT node_id, node_display_name, status, scopes_json, linked_at, last_seen_at, transport_hint,
+        SELECT node_id, node_display_name, node_class, status, scopes_json, linked_at, last_seen_at, transport_hint,
                sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url
         FROM linked_nodes
         WHERE node_id = ?
@@ -219,6 +222,7 @@ fn map_linked_node_row(row: &sqlx::sqlite::SqliteRow) -> Result<LinkedNodeRecord
     let scopes_json: String = row.try_get("scopes_json")?;
     let scopes: LinkScope = serde_json::from_str(&scopes_json)?;
     let status: String = row.try_get("status")?;
+    let node_class: String = row.try_get("node_class")?;
     let last_seen_at = row
         .try_get::<Option<i64>, _>("last_seen_at")?
         .map(timestamp_to_datetime)
@@ -232,6 +236,9 @@ fn map_linked_node_row(row: &sqlx::sqlite::SqliteRow) -> Result<LinkedNodeRecord
     Ok(LinkedNodeRecord {
         node_id: row.try_get("node_id")?,
         node_display_name: row.try_get("node_display_name")?,
+        node_class: node_class
+            .parse()
+            .map_err(|error: vel_core::VelCoreError| StorageError::Validation(error.to_string()))?,
         status: status
             .parse()
             .map_err(|error: vel_core::VelCoreError| StorageError::Validation(error.to_string()))?,
@@ -296,6 +303,7 @@ fn build_endpoint_inventory(
 mod tests {
     use super::*;
     use sqlx::{migrate::Migrator, SqlitePool};
+    use vel_core::LinkedNodeClass;
 
     static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
 
@@ -348,6 +356,7 @@ mod tests {
         let record = LinkedNodeRecord {
             node_id: "node_beta".to_string(),
             node_display_name: "Beta".to_string(),
+            node_class: LinkedNodeClass::Phone,
             status: LinkStatus::Linked,
             scopes: sample_scopes(),
             linked_at,
@@ -366,6 +375,7 @@ mod tests {
         let listed = list_linked_nodes(&pool).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].node_id, "node_beta");
+        assert_eq!(listed[0].node_class, LinkedNodeClass::Phone);
         assert_eq!(
             listed[0].sync_base_url.as_deref(),
             Some("http://node-beta.tailnet.ts.net:4130")

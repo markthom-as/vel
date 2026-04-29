@@ -1540,10 +1540,18 @@ public enum LinkStatusData: String, Codable, Sendable {
     case expired
 }
 
+public enum LinkedNodeClassData: String, Codable, Sendable {
+    case authority
+    case phone
+    case tablet
+    case watch
+}
+
 public struct LinkedNodeData: Codable, Sendable, Identifiable {
     public var id: String { node_id }
     public let node_id: String
     public let node_display_name: String
+    public let node_class: LinkedNodeClassData
     public let status: LinkStatusData
     public let scopes: LinkScopeData
     public let linked_at: String
@@ -1554,6 +1562,39 @@ public struct LinkedNodeData: Codable, Sendable, Identifiable {
     public let lan_base_url: String?
     public let localhost_base_url: String?
     public let public_base_url: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case node_id
+        case node_display_name
+        case node_class
+        case status
+        case scopes
+        case linked_at
+        case last_seen_at
+        case transport_hint
+        case sync_base_url
+        case tailscale_base_url
+        case lan_base_url
+        case localhost_base_url
+        case public_base_url
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        node_id = try container.decode(String.self, forKey: .node_id)
+        node_display_name = try container.decode(String.self, forKey: .node_display_name)
+        node_class = try container.decodeIfPresent(LinkedNodeClassData.self, forKey: .node_class) ?? .authority
+        status = try container.decode(LinkStatusData.self, forKey: .status)
+        scopes = try container.decode(LinkScopeData.self, forKey: .scopes)
+        linked_at = try container.decode(String.self, forKey: .linked_at)
+        last_seen_at = try container.decodeIfPresent(String.self, forKey: .last_seen_at)
+        transport_hint = try container.decodeIfPresent(String.self, forKey: .transport_hint)
+        sync_base_url = try container.decodeIfPresent(String.self, forKey: .sync_base_url)
+        tailscale_base_url = try container.decodeIfPresent(String.self, forKey: .tailscale_base_url)
+        lan_base_url = try container.decodeIfPresent(String.self, forKey: .lan_base_url)
+        localhost_base_url = try container.decodeIfPresent(String.self, forKey: .localhost_base_url)
+        public_base_url = try container.decodeIfPresent(String.self, forKey: .public_base_url)
+    }
 }
 
 public struct LinkTargetSuggestionData: Codable, Sendable, Identifiable {
@@ -1863,6 +1904,33 @@ public struct PairingTokenRedeemRequestData: Codable, Sendable {
         self.localhost_base_url = localhost_base_url
         self.public_base_url = public_base_url
     }
+}
+
+public struct CompanionEnrollmentRedeemRequestData: Codable, Sendable {
+    public let token_code: String
+    public let companion_node_id: String
+    public let companion_display_name: String
+    public let companion_kind: LinkedNodeClassData
+    public let requested_scopes: LinkScopeData?
+
+    public init(
+        token_code: String,
+        companion_node_id: String,
+        companion_display_name: String,
+        companion_kind: LinkedNodeClassData,
+        requested_scopes: LinkScopeData?
+    ) {
+        self.token_code = token_code
+        self.companion_node_id = companion_node_id
+        self.companion_display_name = companion_display_name
+        self.companion_kind = companion_kind
+        self.requested_scopes = requested_scopes
+    }
+}
+
+public struct CompanionEnrollmentRedeemResponseData: Codable, Sendable {
+    public let linked_node: LinkedNodeData
+    public let authority_bootstrap_artifact: TrustBootstrapArtifactData
 }
 
 public struct SyncActionResultData: Codable, Sendable {

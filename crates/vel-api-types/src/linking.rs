@@ -22,6 +22,27 @@ impl From<vel_core::LinkStatus> for LinkStatusData {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkedNodeClassData {
+    #[default]
+    Authority,
+    Phone,
+    Tablet,
+    Watch,
+}
+
+impl From<vel_core::LinkedNodeClass> for LinkedNodeClassData {
+    fn from(value: vel_core::LinkedNodeClass) -> Self {
+        match value {
+            vel_core::LinkedNodeClass::Authority => Self::Authority,
+            vel_core::LinkedNodeClass::Phone => Self::Phone,
+            vel_core::LinkedNodeClass::Tablet => Self::Tablet,
+            vel_core::LinkedNodeClass::Watch => Self::Watch,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct LinkScopeData {
     #[serde(default)]
     pub read_context: bool,
@@ -209,6 +230,8 @@ pub struct LinkingPromptData {
 pub struct LinkedNodeData {
     pub node_id: String,
     pub node_display_name: String,
+    #[serde(default)]
+    pub node_class: LinkedNodeClassData,
     pub status: LinkStatusData,
     pub scopes: LinkScopeData,
     #[serde(with = "time::serde::rfc3339")]
@@ -231,6 +254,7 @@ impl From<vel_core::LinkedNodeRecord> for LinkedNodeData {
         Self {
             node_id: value.node_id,
             node_display_name: value.node_display_name,
+            node_class: value.node_class.into(),
             status: value.status.into(),
             scopes: value.scopes.into(),
             linked_at: value.linked_at,
@@ -249,6 +273,35 @@ impl From<vel_core::LinkedNodeRecord> for LinkedNodeData {
             reachability: value.reachability.into(),
         }
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanionEnrollmentClaimData {
+    pub claim_id: String,
+    #[serde(default)]
+    pub public_key_fingerprint: Option<String>,
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub issued_at: Option<OffsetDateTime>,
+    #[serde(default)]
+    pub signature: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanionEnrollmentRedeemRequestData {
+    pub token_code: String,
+    pub companion_node_id: String,
+    pub companion_display_name: String,
+    pub companion_kind: LinkedNodeClassData,
+    #[serde(default)]
+    pub requested_scopes: Option<LinkScopeData>,
+    #[serde(default)]
+    pub enrollment_claim: Option<CompanionEnrollmentClaimData>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CompanionEnrollmentRedeemResponseData {
+    pub linked_node: LinkedNodeData,
+    pub authority_bootstrap_artifact: TrustBootstrapArtifactData,
 }
 
 #[cfg(test)]
@@ -346,6 +399,7 @@ mod tests {
         let linked = serde_json::to_value(LinkedNodeData {
             node_id: "node_remote".to_string(),
             node_display_name: "Remote".to_string(),
+            node_class: LinkedNodeClassData::Authority,
             status: LinkStatusData::Linked,
             scopes: LinkScopeData {
                 read_context: true,
@@ -370,8 +424,58 @@ mod tests {
         })
         .unwrap();
         assert!(linked["linked_at"].is_string());
+        assert_eq!(linked["node_class"], "authority");
         assert!(linked["last_seen_at"].is_string());
         assert_eq!(linked["endpoint_inventory"][0]["kind"], "tailscale");
         assert_eq!(linked["reachability"], "reachable");
+    }
+
+    #[test]
+    fn companion_enrollment_payloads_have_explicit_node_class_and_bootstrap() {
+        let issued_at = OffsetDateTime::from_unix_timestamp(1_710_590_400).unwrap();
+        let payload = serde_json::to_value(CompanionEnrollmentRedeemResponseData {
+            linked_node: LinkedNodeData {
+                node_id: "phone_iphone_7f3a9c2d".to_string(),
+                node_display_name: "Jove's iPhone".to_string(),
+                node_class: LinkedNodeClassData::Phone,
+                status: LinkStatusData::Linked,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                },
+                linked_at: issued_at,
+                last_seen_at: Some(issued_at),
+                transport_hint: None,
+                sync_base_url: None,
+                tailscale_base_url: None,
+                lan_base_url: None,
+                localhost_base_url: None,
+                public_base_url: None,
+                endpoint_inventory: Vec::new(),
+                reachability: TrustedNodeReachabilityData::Unknown,
+            },
+            authority_bootstrap_artifact: TrustBootstrapArtifactData {
+                artifact_id: "tba_1".to_string(),
+                trusted_node_id: "desktop_corvid".to_string(),
+                trusted_node_display_name: "Corvid".to_string(),
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                },
+                preferred_transport_hint: Some("tailscale".to_string()),
+                endpoints: Vec::new(),
+                issued_at,
+                expires_at: None,
+            },
+        })
+        .unwrap();
+
+        assert_eq!(payload["linked_node"]["node_class"], "phone");
+        assert_eq!(
+            payload["authority_bootstrap_artifact"]["trusted_node_id"],
+            "desktop_corvid"
+        );
     }
 }

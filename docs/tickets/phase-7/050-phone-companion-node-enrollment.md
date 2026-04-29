@@ -1,6 +1,6 @@
 ---
 title: Phone Companion Node Enrollment
-status: planned
+status: implemented-pending-real-device-proof
 owner: staff-eng
 type: architecture-plus-implementation
 priority: high
@@ -72,33 +72,34 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 
 ## Slice 1: Contract Lock
 
-1. Add or update Rust domain types for companion identity, node class, and trust bootstrap metadata.
-2. Add DTOs for companion enrollment request/response.
-3. Add tests for stable serialization and explicit node-class values.
-4. Update API/runtime docs if a new endpoint is introduced.
+1. [x] Add or update Rust domain types for companion identity, node class, and trust bootstrap metadata.
+2. [x] Add DTOs for companion enrollment request/response.
+3. [x] Add tests for stable serialization and explicit node-class values.
+4. [x] Update API/runtime docs if a new endpoint is introduced.
 
 ## Slice 2: Desktop Enrollment Service
 
-1. Add a thin route such as `POST /v1/linking/companions/redeem`, or document and test a typed branch of `/v1/linking/redeem`.
-2. Validate token code, expiry, one-use state, scopes, companion node ID, and self-pairing.
-3. Persist the phone as a linked companion node.
-4. Return desktop trust bootstrap artifact and linked node summary.
-5. Add focused service and route tests.
+1. [x] Add a thin route such as `POST /v1/linking/companions/redeem`, or document and test a typed branch of `/v1/linking/redeem`.
+2. [x] Validate token code, expiry, one-use state, scopes, companion node ID, and self-pairing.
+3. [x] Persist the phone as a linked companion node.
+4. [x] Return desktop trust bootstrap artifact and linked node summary.
+5. [x] Add focused service and route tests.
 
 ## Slice 3: iOS Companion Identity
 
-1. Add phone identity generation and secure persistence.
-2. Add Swift tests around request encoding and identity loading where practical.
-3. Make iOS redeem pairing with phone identity instead of desktop bootstrap identity.
-4. Keep existing thin-client connectivity behavior intact for unpaired use.
+1. [x] Add phone identity generation and secure persistence.
+2. [x] Add Swift tests around request encoding and identity loading where practical.
+3. [x] Make iOS redeem pairing with phone identity instead of desktop bootstrap identity.
+4. [x] Keep existing thin-client connectivity behavior intact for unpaired use.
 
 ## Slice 4: Pairing UX And Status
 
-1. Add or adjust iOS pairing screen to scan or manually enter desktop token.
-2. Show desktop identity, granted scopes, and route candidates before or immediately after confirmation.
-3. Show paired, reachable, last synced, revoked, and repair-needed as distinct states.
-4. Add desktop web/CLI copy if needed so operators understand this is phone companion enrollment.
-5. Desktop pairing surfaces should render a QR code that encodes a pairing URL with the reachable desktop URL and pairing key, so generated keys can be stronger than manual-only codes.
+1. [x] Add or adjust iOS pairing screen to scan or manually enter desktop token.
+2. [x] Show desktop identity, granted scopes, and route candidates before or immediately after confirmation.
+3. [x] Show paired, reachable, and last synced as distinct states; revoked/repair proof remains part of real-device validation.
+4. [x] Add desktop web/CLI copy if needed so operators understand this is phone companion enrollment.
+5. [x] Desktop pairing surfaces should render a QR code that encodes a pairing URL with the reachable desktop URL and pairing key, so generated keys can be stronger than manual-only codes.
+6. [x] Desktop pairing QR/deep-link payloads include all advertised local routes, not only the primary URL.
 
 ## Slice 5: Real-Device Proof
 

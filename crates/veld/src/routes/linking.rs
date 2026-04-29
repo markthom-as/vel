@@ -4,7 +4,8 @@ use axum::{
 };
 use serde::Deserialize;
 use vel_api_types::{
-    ApiResponse, LinkScopeData, LinkedNodeData, LinkingPromptData, PairingTokenData, WsEventType,
+    ApiResponse, CompanionEnrollmentRedeemResponseData, LinkScopeData, LinkedNodeClassData,
+    LinkedNodeData, LinkingPromptData, PairingTokenData, WsEventType,
 };
 
 use crate::{broadcast::WsEnvelope, errors::AppError, routes::response, services, state::AppState};
@@ -33,6 +34,16 @@ pub struct RedeemPairingTokenRequest {
     pub lan_base_url: Option<String>,
     pub localhost_base_url: Option<String>,
     pub public_base_url: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CompanionEnrollmentRedeemRequest {
+    pub token_code: String,
+    pub companion_node_id: String,
+    pub companion_display_name: String,
+    pub companion_kind: LinkedNodeClassData,
+    // Defaults to read_context + write_safe_actions with repo execution disabled.
+    pub requested_scopes: Option<LinkScopeData>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,6 +114,28 @@ pub async fn redeem_pairing_token(
         serde_json::json!({}),
     ));
     Ok(response::success(LinkedNodeData::from(linked_node)))
+}
+
+pub async fn redeem_companion_pairing_token(
+    State(state): State<AppState>,
+    Json(payload): Json<CompanionEnrollmentRedeemRequest>,
+) -> Result<Json<ApiResponse<CompanionEnrollmentRedeemResponseData>>, AppError> {
+    let enrollment = services::linking::redeem_companion_pairing_token(
+        &state,
+        services::linking::CompanionEnrollmentRedeemInput {
+            token_code: payload.token_code,
+            companion_node_id: payload.companion_node_id,
+            companion_display_name: payload.companion_display_name,
+            companion_kind: payload.companion_kind,
+            requested_scopes: payload.requested_scopes,
+        },
+    )
+    .await?;
+    let _ = state.broadcast_tx.send(WsEnvelope::new(
+        WsEventType::LinkingUpdated,
+        serde_json::json!({}),
+    ));
+    Ok(response::success(enrollment))
 }
 
 pub async fn public_redeem_pairing_token(

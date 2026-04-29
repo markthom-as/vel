@@ -243,6 +243,10 @@ pub(super) fn operator_authenticated_routes() -> Router<AppState> {
             "/v1/linking/redeem",
             post(routes::linking::redeem_pairing_token),
         )
+        .route(
+            "/v1/linking/companions/redeem",
+            post(routes::linking::redeem_companion_pairing_token),
+        )
         .route("/v1/linking/status", get(routes::linking::linking_status))
         .route(
             "/v1/linking/revoke/:node_id",

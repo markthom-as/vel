@@ -33,6 +33,9 @@ struct VelApp: App {
             ContentView(appEnvironment: appEnvironment)
                 .environmentObject(client)
                 .tint(.orange)
+                .onOpenURL { url in
+                    Task { await client.handlePairingURL(url) }
+                }
         }
     }
 }
@@ -42,6 +45,7 @@ final class VelClientStore: ObservableObject {
     let client: VelClient
     let offlineStore = VelOfflineStore()
     private let embeddedBridge: any EmbeddedBridgeSurface
+    private let companionTrustStore: VelCompanionTrustStore
 
     @Published var isReachable = false
     @Published var isSyncing = false
@@ -56,6 +60,8 @@ final class VelClientStore: ObservableObject {
     @Published var clusterWorkersStatusMessage: String?
     @Published var fallbackDiscoveredWorkers: [WorkerPresenceData] = []
     @Published var linkedNodes: [LinkedNodeData] = []
+    @Published var phoneCompanionIdentity: PhoneCompanionIdentityData?
+    @Published var trustedAuthority: TrustedAuthorityStateData?
 
     @Published var context: CurrentContextData?
     @Published var nudges: [NudgeData] = []
@@ -87,12 +93,17 @@ final class VelClientStore: ObservableObject {
         return nil
     }
 
-    init(embeddedBridge: any EmbeddedBridgeSurface = NoopEmbeddedBridgeSurface()) {
+    init(
+        embeddedBridge: any EmbeddedBridgeSurface = NoopEmbeddedBridgeSurface(),
+        companionTrustStore: VelCompanionTrustStore = VelCompanionTrustStore()
+    ) {
         self.embeddedBridge = embeddedBridge
+        self.companionTrustStore = companionTrustStore
         let initial = VelEndpointResolver.candidateBaseURLs().first
             ?? URL(string: "http://127.0.0.1:4130")!
         client = VelClient(baseURL: initial)
         applyCachedState()
+        loadCompanionTrustState()
     }
 
     func refresh() async {
@@ -602,10 +613,15 @@ final class VelClientStore: ObservableObject {
         requestedScopes: LinkScopeData
     ) async throws -> LinkedNodeData {
         let bootstrap = try await ensureLinkingBootstrap()
+        let identity = try companionTrustStore.loadOrCreatePhoneIdentity(
+            deviceClass: Self.companionDeviceClass(),
+            displayName: Self.defaultCompanionDisplayName()
+        )
+        phoneCompanionIdentity = identity
         let packet = embeddedBridge.linkingRequestBridge.preparePairingTokenRedeemRequest(
             tokenCode: tokenCode,
-            nodeID: bootstrap.node_id,
-            nodeDisplayName: bootstrap.node_display_name,
+            nodeID: identity.node_id,
+            nodeDisplayName: identity.node_display_name,
             transportHint: bootstrap.sync_transport,
             syncBaseURL: bootstrap.sync_base_url,
             tailscaleBaseURL: bootstrap.tailscale_base_url,
@@ -613,25 +629,52 @@ final class VelClientStore: ObservableObject {
             localhostBaseURL: bootstrap.localhost_base_url,
             publicBaseURL: nil
         )
-        let linkedNode = try await client.redeemPairingToken(
-            PairingTokenRedeemRequestData(
+        let enrollment = try await client.redeemCompanionPairingToken(
+            CompanionEnrollmentRedeemRequestData(
                 token_code: packet.tokenCode,
-                node_id: packet.nodeID,
-                node_display_name: packet.nodeDisplayName,
-                transport_hint: packet.transportHint,
+                companion_node_id: packet.nodeID,
+                companion_display_name: packet.nodeDisplayName,
+                companion_kind: identity.companion_kind,
                 requested_scopes: requestedScopes,
-                sync_base_url: packet.syncBaseURL,
-                tailscale_base_url: packet.tailscaleBaseURL,
-                lan_base_url: packet.lanBaseURL,
-                localhost_base_url: packet.localhostBaseURL,
-                public_base_url: packet.publicBaseURL
             )
+        )
+        let linkedNode = enrollment.linked_node
+        trustedAuthority = try companionTrustStore.saveTrustedAuthority(
+            from: enrollment.authority_bootstrap_artifact,
+            reachability: isReachable ? "reachable" : "unknown"
         )
         let updatedLinkedNodes = [linkedNode] + linkedNodes.filter { $0.node_id != linkedNode.node_id }
         self.linkedNodes = updatedLinkedNodes
         offlineStore.saveCachedLinkedNodes(updatedLinkedNodes)
         await refresh()
         return linkedNode
+    }
+
+    func handlePairingURL(_ url: URL) async {
+        guard url.scheme == "vel", url.host == "pair" else {
+            return
+        }
+        let routeURLs = Self.pairingRouteURLs(from: url)
+        if !routeURLs.isEmpty {
+            VelEndpointResolver.saveDiscoveredBaseURLs(routeURLs)
+            client.baseURL = routeURLs[0]
+        }
+
+        let tokenCode = normalizePairingTokenInput(url.absoluteString)
+        guard !tokenCode.isEmpty else {
+            errorMessage = "Pairing link did not contain a key."
+            return
+        }
+
+        do {
+            _ = try await redeemPairingToken(
+                tokenCode: tokenCode,
+                requestedScopes: Self.defaultCompanionPairingScopes()
+            )
+            errorMessage = nil
+        } catch {
+            errorMessage = userFacingErrorMessage(error, context: "Could not pair from the scanned link.")
+        }
     }
 
     func userFacingErrorMessage(_ error: Error, context: String? = nil) -> String {
@@ -1021,6 +1064,70 @@ final class VelClientStore: ObservableObject {
         throw VelClientError.apiError(
             "Vel is not reachable. Pairing requires a live daemon connection before it can issue or redeem a token."
         )
+    }
+
+    private func loadCompanionTrustState() {
+        do {
+            phoneCompanionIdentity = try companionTrustStore.loadOrCreatePhoneIdentity(
+                deviceClass: Self.companionDeviceClass(),
+                displayName: Self.defaultCompanionDisplayName()
+            )
+            trustedAuthority = try companionTrustStore.trustedAuthority()
+        } catch {
+            errorMessage = userFacingErrorMessage(error, context: "Could not load phone companion trust state.")
+        }
+    }
+
+    private static func defaultCompanionPairingScopes() -> LinkScopeData {
+        LinkScopeData(
+            read_context: true,
+            write_safe_actions: true,
+            execute_repo_tasks: false
+        )
+    }
+
+    private static func pairingRouteURLs(from url: URL) -> [URL] {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return []
+        }
+        var urls: [URL] = []
+        func append(_ value: String?) {
+            guard let value, let url = URL(string: value), !urls.contains(url) else { return }
+            urls.append(url)
+        }
+
+        for item in components.queryItems ?? [] {
+            switch item.name {
+            case "url", "sync_url", "tailscale_url", "lan_url", "localhost_url", "public_url":
+                append(item.value)
+            case "route":
+                append(item.value?.split(separator: "|", maxSplits: 1).last.map(String.init))
+            default:
+                continue
+            }
+        }
+        return urls
+    }
+
+    private static func companionDeviceClass() -> String {
+        #if os(watchOS)
+        return "watch"
+        #elseif os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            return "ipad"
+        }
+        return "iphone"
+        #else
+        return "phone"
+        #endif
+    }
+
+    private static func defaultCompanionDisplayName() -> String {
+        #if canImport(UIKit)
+        return UIDevice.current.name
+        #else
+        return Host.current().localizedName ?? "iPhone companion"
+        #endif
     }
 }
 

@@ -51,6 +51,45 @@ impl std::str::FromStr for LinkStatus {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkedNodeClass {
+    #[default]
+    Authority,
+    Phone,
+    Tablet,
+    Watch,
+}
+
+impl Display for LinkedNodeClass {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        let value = match self {
+            Self::Authority => "authority",
+            Self::Phone => "phone",
+            Self::Tablet => "tablet",
+            Self::Watch => "watch",
+        };
+        f.write_str(value)
+    }
+}
+
+impl std::str::FromStr for LinkedNodeClass {
+    type Err = crate::VelCoreError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "authority" => Ok(Self::Authority),
+            "phone" => Ok(Self::Phone),
+            "tablet" => Ok(Self::Tablet),
+            "watch" => Ok(Self::Watch),
+            _ => Err(crate::VelCoreError::Validation(format!(
+                "unknown linked node class: {}",
+                s
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingTokenRecord {
     pub token_id: String,
@@ -113,6 +152,8 @@ pub struct TrustBootstrapArtifactRecord {
 pub struct LinkedNodeRecord {
     pub node_id: String,
     pub node_display_name: String,
+    #[serde(default)]
+    pub node_class: LinkedNodeClass,
     pub status: LinkStatus,
     pub scopes: LinkScope,
     #[serde(with = "time::serde::rfc3339")]
@@ -255,6 +296,7 @@ impl TrustBootstrapArtifactRecord {
         LinkedNodeRecord {
             node_id: self.trusted_node_id.clone(),
             node_display_name: self.trusted_node_display_name.clone(),
+            node_class: LinkedNodeClass::Authority,
             status: LinkStatus::Linked,
             scopes: self.scopes,
             linked_at,
@@ -330,6 +372,7 @@ mod tests {
         let record = LinkedNodeRecord {
             node_id: "node_alpha".to_string(),
             node_display_name: "Alpha".to_string(),
+            node_class: LinkedNodeClass::Authority,
             status: LinkStatus::Linked,
             scopes: LinkScope {
                 read_context: true,
@@ -363,6 +406,7 @@ mod tests {
 
         let value = serde_json::to_value(record).expect("linked node should serialize");
         assert_eq!(value["status"], "linked");
+        assert_eq!(value["node_class"], "authority");
         assert_eq!(value["scopes"]["read_context"], true);
         assert_eq!(value["transport_hint"], "tailscale");
         assert_eq!(value["sync_base_url"], "http://alpha.tailnet.ts.net:4130");

@@ -343,6 +343,10 @@ public final class VelClient {
         try await post("/v1/linking/redeem", body: request)
     }
 
+    public func redeemCompanionPairingToken(_ request: CompanionEnrollmentRedeemRequestData) async throws -> CompanionEnrollmentRedeemResponseData {
+        try await post("/v1/linking/companions/redeem", body: request)
+    }
+
     public func revokeLinkedNode(nodeID: String) async throws -> LinkedNodeData {
         try await post("/v1/linking/revoke/\(nodeID)", body: Optional<String>.none)
     }

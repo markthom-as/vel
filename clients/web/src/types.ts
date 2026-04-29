@@ -1354,6 +1354,7 @@ export interface TrustReadinessData {
 }
 
 export type LinkStatusData = 'pending' | 'linked' | 'revoked' | 'expired';
+export type LinkedNodeClassData = 'authority' | 'phone' | 'tablet' | 'watch';
 
 export interface LinkScopeData {
   read_context: boolean;
@@ -1418,6 +1419,7 @@ export interface LinkingPromptData {
 export interface LinkedNodeData {
   node_id: string;
   node_display_name: string;
+  node_class: LinkedNodeClassData;
   status: LinkStatusData;
   scopes: LinkScopeData;
   linked_at: Rfc3339Timestamp;
@@ -3984,6 +3986,10 @@ export function decodeLinkStatusData(value: unknown): LinkStatusData {
   return expectEnumString(value, 'link status', ['pending', 'linked', 'revoked', 'expired']);
 }
 
+export function decodeLinkedNodeClassData(value: unknown): LinkedNodeClassData {
+  return expectEnumString(value, 'linked node class', ['authority', 'phone', 'tablet', 'watch']);
+}
+
 export function decodeLinkScopeData(value: unknown): LinkScopeData {
   const record = expectRecord(value, 'link scope');
   return {
@@ -4142,6 +4148,8 @@ export function decodeLinkedNodeData(value: unknown): LinkedNodeData {
   return {
     node_id: expectString(record.node_id, 'linked node.node_id'),
     node_display_name: expectString(record.node_display_name, 'linked node.node_display_name'),
+    node_class:
+      record.node_class === undefined ? 'authority' : decodeLinkedNodeClassData(record.node_class),
     status: decodeLinkStatusData(record.status),
     scopes: decodeLinkScopeData(record.scopes),
     linked_at: expectRfc3339Timestamp(record.linked_at, 'linked node.linked_at'),

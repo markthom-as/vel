@@ -383,6 +383,12 @@ function buildPairingToken(overrides: Record<string, unknown> = {}) {
           last_seen_at: null,
           advertised: true,
         },
+        {
+          kind: 'lan',
+          base_url: 'http://192.168.1.20:4130',
+          last_seen_at: null,
+          advertised: true,
+        },
       ],
       issued_at: '2026-03-26T17:00:00Z',
       expires_at: '2026-03-26T17:15:00Z',
@@ -877,6 +883,11 @@ describe('SystemView', () => {
 
     expect((await screen.findAllByText('VEL-PAIR-123')).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('img', { name: 'Pairing QR for VEL-PAIR-123' }).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(
+        (_content, node) => node?.textContent?.includes('lan_url=http%3A%2F%2F192.168.1.20%3A4130') ?? false,
+      ).length,
+    ).toBeGreaterThan(0)
 
     fireEvent.change(screen.getByLabelText('Pairing token'), {
       target: { value: 'vel://pair?url=http%3A%2F%2Fvel-desktop.tailnet.ts.net%3A4130&key=VEL-PAIR-123' },

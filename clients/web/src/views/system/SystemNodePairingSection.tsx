@@ -153,16 +153,60 @@ function pairingQrTarget(token: PairingTokenData): {
   };
 }
 
+function pairingQrRoutes(token: PairingTokenData): Array<{
+  baseUrl: string;
+  transportHint: string;
+  label: string;
+}> {
+  const routes: Array<{ baseUrl: string; transportHint: string; label: string }> = [];
+  const seen = new Set<string>();
+  const pushRoute = (baseUrl: string | null | undefined, transportHint: string | null | undefined, label: string | null | undefined) => {
+    const trimmedUrl = baseUrl?.trim();
+    if (!trimmedUrl || seen.has(trimmedUrl)) {
+      return;
+    }
+    seen.add(trimmedUrl);
+    routes.push({
+      baseUrl: trimmedUrl,
+      transportHint: transportHint?.trim() || 'unknown',
+      label: label?.trim() || transportHint?.trim() || 'route',
+    });
+  };
+
+  token.suggested_targets.forEach((target) => {
+    pushRoute(target.base_url, target.transport_hint, target.label);
+  });
+  token.bootstrap_artifact?.endpoints.forEach((endpoint) => {
+    pushRoute(endpoint.base_url, endpoint.kind, endpoint.kind);
+  });
+  return routes;
+}
+
+function appendPairingRouteParams(
+  params: URLSearchParams,
+  routes: Array<{ baseUrl: string; transportHint: string; label: string }>,
+) {
+  routes.forEach((route) => {
+    params.append('route', `${route.transportHint}|${route.baseUrl}`);
+    const key = `${route.transportHint}_url`;
+    if (!params.has(key)) {
+      params.set(key, route.baseUrl);
+    }
+  });
+}
+
 function buildPairingQrUrl(token: PairingTokenData): {
   pairingUrl: string;
   baseUrl: string;
   transportHint: string;
   label: string;
+  routeCount: number;
 } | null {
   const target = pairingQrTarget(token);
   if (!target) {
     return null;
   }
+  const routes = pairingQrRoutes(token);
   const params = new URLSearchParams({
     url: target.baseUrl,
     key: token.token_code,
@@ -170,8 +214,10 @@ function buildPairingQrUrl(token: PairingTokenData): {
     issuer_node_id: token.issued_by_node_id,
     expires_at: token.expires_at,
   });
+  appendPairingRouteParams(params, routes);
   return {
     ...target,
+    routeCount: routes.length,
     pairingUrl: `vel://pair?${params.toString()}`,
   };
 }
@@ -585,7 +631,8 @@ export function NodePairingDetail({
                     <SystemDocumentStatsGrid className="gap-x-6">
                       <SystemDocumentMetaRow label="Pairing key" value={latestToken.token_code} />
                       <SystemDocumentMetaRow label="Pairing URL" value={latestTokenQr.pairingUrl} />
-                      <SystemDocumentMetaRow label="QR route" value={`${latestTokenQr.transportHint}: ${latestTokenQr.baseUrl}`} />
+                      <SystemDocumentMetaRow label="QR primary route" value={`${latestTokenQr.transportHint}: ${latestTokenQr.baseUrl}`} />
+                      <SystemDocumentMetaRow label="QR routes included" value={String(latestTokenQr.routeCount)} />
                     </SystemDocumentStatsGrid>
                   </div>
                 </div>

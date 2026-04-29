@@ -3350,7 +3350,7 @@ private struct SettingsTab: View {
     @State private var baseURLOverride = SettingsTab.initialBaseURLOverride()
     @State private var operatorToken = UserDefaults.standard.string(forKey: "vel_operator_token") ?? ""
     @State private var pairingReadContext = true
-    @State private var pairingWriteSafeActions = false
+    @State private var pairingWriteSafeActions = true
     @State private var pairingExecuteRepoTasks = false
     @State private var selectedDiscoveredNodeID: String?
     @State private var pairingToken: PairingTokenData?
@@ -3963,6 +3963,8 @@ private struct SettingsTab: View {
             scopeToggle(label: "Write safe actions", value: $pairingWriteSafeActions)
             scopeToggle(label: "Execute repo tasks", value: $pairingExecuteRepoTasks)
 
+            phoneCompanionEnrollmentSection
+
             discoveredNodeSection
 
             Button(isIssuingPairingToken ? "Pairing..." : "Pair nodes") {
@@ -3973,12 +3975,46 @@ private struct SettingsTab: View {
 
             if let prompt = store.localIncomingLinkingPrompt {
                 incomingPromptSection(prompt)
+            } else {
+                manualPhonePairingSection
             }
             if let pairingToken {
                 currentTokenSection(pairingToken)
             }
             if let pairingFeedback, !pairingFeedback.isEmpty {
                 Text(pairingFeedback)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var phoneCompanionEnrollmentSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("This phone")
+                .font(.subheadline.weight(.semibold))
+            if let identity = store.phoneCompanionIdentity {
+                Text(identity.node_display_name)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text(identity.node_id)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.tertiary)
+            }
+            if let trusted = store.trustedAuthority {
+                Text("Paired with \(trusted.authority_display_name)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Text("Reachability: \(store.isReachable ? "reachable" : "unreachable")")
+                    .font(.caption2)
+                    .foregroundStyle(store.isReachable ? .green : .orange)
+                if let lastSynced = store.lastSyncAt {
+                    Text("Last synced \(lastSynced.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+            } else {
+                Text("Not paired to a desktop authority yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -4083,6 +4119,29 @@ private struct SettingsTab: View {
 
             Button(isRedeemingPairingToken ? "Entering..." : "Enter token") {
                 Task { await redeemPairingToken(using: prompt) }
+            }
+            .velActionButtonStyle()
+            .disabled(isRedeemingPairingToken)
+        }
+    }
+
+    private var manualPhonePairingSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Pair this phone")
+                .font(.subheadline.weight(.semibold))
+            TextField(
+                "Pairing key or vel://pair URL",
+                text: Binding(
+                    get: { pairingCodeInput },
+                    set: { pairingCodeInput = store.normalizePairingTokenInput($0) }
+                )
+            )
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .keyboardType(.asciiCapable)
+
+            Button(isRedeemingPairingToken ? "Pairing..." : "Pair phone") {
+                Task { await redeemPairingToken(using: nil) }
             }
             .velActionButtonStyle()
             .disabled(isRedeemingPairingToken)
@@ -4746,7 +4805,15 @@ private struct SettingsTab: View {
         }
     }
 
-    private func redeemPairingToken(using prompt: LinkingPromptData) async {
+    private var defaultCompanionPairingScopes: LinkScopeData {
+        LinkScopeData(
+            read_context: true,
+            write_safe_actions: true,
+            execute_repo_tasks: false
+        )
+    }
+
+    private func redeemPairingToken(using prompt: LinkingPromptData?) async {
         let normalized = store.normalizeDomainHint(store.normalizePairingTokenInput(pairingCodeInput)).uppercased()
         guard !normalized.isEmpty else {
             pairingFeedback = linkingFeedback(scenario: "redeem_empty_token") ?? "Enter the pairing token shown on the issuing node."
@@ -4759,11 +4826,11 @@ private struct SettingsTab: View {
         do {
             let linked = try await store.redeemPairingToken(
                 tokenCode: normalized,
-                requestedScopes: prompt.scopes
+                requestedScopes: prompt?.scopes ?? defaultCompanionPairingScopes
             )
             pairingCodeInput = ""
             pairingToken = nil
-            pairingFeedback = linkingFeedback(scenario: "redeem_success", nodeDisplayName: linked.node_display_name) ?? "Linked as \(linked.node_display_name). The link has been saved locally and the issuing client has been notified."
+            pairingFeedback = linkingFeedback(scenario: "redeem_success", nodeDisplayName: linked.node_display_name) ?? "Phone paired as \(linked.node_display_name). The desktop trust artifact has been saved locally."
         } catch {
             pairingFeedback = store.userFacingErrorMessage(error, context: "Could not redeem the pairing token.")
         }

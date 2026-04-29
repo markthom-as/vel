@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use time::{Duration, OffsetDateTime};
 use tracing::warn;
 use vel_api_types::{
-    ApiResponse, LinkScopeData, LinkTargetSuggestionData, LinkedNodeData, LinkingPromptData,
-    TrustBootstrapArtifactData,
+    ApiResponse, CompanionEnrollmentRedeemResponseData, LinkScopeData, LinkTargetSuggestionData,
+    LinkedNodeClassData, LinkedNodeData, LinkingPromptData, TrustBootstrapArtifactData,
 };
 use vel_core::{
-    trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeRecord,
-    PairingTokenRecord, TrustBootstrapArtifactRecord, TrustedNodeReachability,
+    trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeClass,
+    LinkedNodeRecord, PairingTokenRecord, TrustBootstrapArtifactRecord, TrustedNodeReachability,
 };
 
 use crate::{errors::AppError, state::AppState};
@@ -135,6 +135,103 @@ pub async fn redeem_pairing_token(
     redeem_pairing_token_via_prompt(state, request, token_code.as_str()).await
 }
 
+pub async fn redeem_companion_pairing_token(
+    state: &AppState,
+    request: CompanionEnrollmentRedeemInput,
+) -> Result<CompanionEnrollmentRedeemResponseData, AppError> {
+    let token_code = normalize_pairing_token_code(&request.token_code);
+    if token_code.is_empty() {
+        return Err(AppError::bad_request("token_code must not be empty"));
+    }
+    let companion_node_id = request.companion_node_id.trim();
+    if companion_node_id.is_empty() {
+        return Err(AppError::bad_request("companion_node_id must not be empty"));
+    }
+    let companion_display_name = request.companion_display_name.trim();
+    if companion_display_name.is_empty() {
+        return Err(AppError::bad_request(
+            "companion_display_name must not be empty",
+        ));
+    }
+    let node_class = companion_node_class(request.companion_kind)?;
+
+    let local_token = lookup_pairing_token(state, &request.token_code, &token_code).await?;
+    let Some((token, redeemed_at)) = local_token else {
+        return Err(AppError::bad_request(
+            "pairing token is malformed or unknown",
+        ));
+    };
+    let local_bootstrap = crate::services::client_sync::effective_cluster_bootstrap(state).await?;
+    if companion_node_id == local_bootstrap.node_id {
+        return Err(AppError::bad_request(
+            "companion_node_id must not match the authority node",
+        ));
+    }
+    if token.issued_by_node_id != local_bootstrap.node_id {
+        return Err(AppError::bad_request(
+            "pairing token was not issued by this authority node",
+        ));
+    }
+    if redeemed_at.is_some() {
+        return Err(AppError::bad_request(
+            "pairing token has already been redeemed",
+        ));
+    }
+
+    let now = OffsetDateTime::now_utc();
+    if token.expires_at < now {
+        return Err(AppError::bad_request("pairing token has expired"));
+    }
+
+    let requested_scopes = request
+        .requested_scopes
+        .map(scope_from_data)
+        .unwrap_or_else(default_companion_scopes);
+    validate_requested_scopes(&requested_scopes)?;
+    if requested_scopes.execute_repo_tasks {
+        return Err(AppError::bad_request(
+            "phone companion enrollment cannot request repo execution",
+        ));
+    }
+    if !scopes_within(&requested_scopes, &token.scopes) {
+        return Err(AppError::bad_request(
+            "requested scopes are out of scope for token",
+        ));
+    }
+
+    let record = linked_node_from_request(
+        companion_node_id,
+        companion_display_name,
+        node_class,
+        requested_scopes,
+        now,
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    );
+    let marked = state
+        .storage
+        .mark_pairing_token_redeemed(&token.token_code, now)
+        .await?;
+    if !marked {
+        return Err(AppError::bad_request(
+            "pairing token has already been redeemed",
+        ));
+    }
+    clear_linking_prompt(state, &record.node_id).await?;
+    let linked_node = state.storage.upsert_linked_node(&record).await?;
+    let authority_bootstrap_artifact =
+        local_trust_bootstrap_artifact(state, &token, &local_bootstrap).await?;
+
+    Ok(CompanionEnrollmentRedeemResponseData {
+        linked_node: LinkedNodeData::from(linked_node),
+        authority_bootstrap_artifact: authority_bootstrap_artifact.into(),
+    })
+}
+
 async fn redeem_local_pairing_token(
     state: &AppState,
     request: RedeemPairingTokenInput,
@@ -182,6 +279,7 @@ async fn redeem_local_pairing_token(
         linked_node_from_request(
             node_id,
             node_display_name,
+            LinkedNodeClass::Authority,
             requested_scopes,
             now,
             request.transport_hint.as_deref(),
@@ -488,6 +586,15 @@ pub struct RedeemPairingTokenInput {
     pub public_base_url: Option<String>,
 }
 
+#[derive(Debug, Clone)]
+pub struct CompanionEnrollmentRedeemInput {
+    pub token_code: String,
+    pub companion_node_id: String,
+    pub companion_display_name: String,
+    pub companion_kind: LinkedNodeClassData,
+    pub requested_scopes: Option<LinkScopeData>,
+}
+
 fn scope_from_data(value: LinkScopeData) -> LinkScope {
     LinkScope {
         read_context: value.read_context,
@@ -496,9 +603,29 @@ fn scope_from_data(value: LinkScopeData) -> LinkScope {
     }
 }
 
+fn default_companion_scopes() -> LinkScope {
+    LinkScope {
+        read_context: true,
+        write_safe_actions: true,
+        execute_repo_tasks: false,
+    }
+}
+
+fn companion_node_class(value: LinkedNodeClassData) -> Result<LinkedNodeClass, AppError> {
+    match value {
+        LinkedNodeClassData::Phone => Ok(LinkedNodeClass::Phone),
+        LinkedNodeClassData::Tablet => Ok(LinkedNodeClass::Tablet),
+        LinkedNodeClassData::Watch => Ok(LinkedNodeClass::Watch),
+        LinkedNodeClassData::Authority => Err(AppError::bad_request(
+            "companion_kind must be phone, tablet, or watch",
+        )),
+    }
+}
+
 fn linked_node_from_request(
     node_id: &str,
     node_display_name: &str,
+    node_class: LinkedNodeClass,
     scopes: LinkScope,
     now: OffsetDateTime,
     transport_hint: Option<&str>,
@@ -532,6 +659,7 @@ fn linked_node_from_request(
     LinkedNodeRecord {
         node_id: node_id.to_string(),
         node_display_name: node_display_name.to_string(),
+        node_class,
         status: LinkStatus::Linked,
         scopes,
         linked_at: now,
@@ -1067,6 +1195,125 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn linking_service_redeems_phone_companion_with_desktop_bootstrap() {
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage);
+        let issued_by_node_id = local_node_id(&state).await;
+
+        let token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id,
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let enrollment = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: token.token_code,
+                companion_node_id: "phone_iphone_7f3a9c2d".to_string(),
+                companion_display_name: "Jove's iPhone".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(enrollment.linked_node.node_id, "phone_iphone_7f3a9c2d");
+        assert_eq!(
+            enrollment.linked_node.node_class,
+            LinkedNodeClassData::Phone
+        );
+        assert!(enrollment.linked_node.scopes.read_context);
+        assert!(enrollment.linked_node.scopes.write_safe_actions);
+        assert!(!enrollment.linked_node.scopes.execute_repo_tasks);
+        assert_eq!(
+            enrollment.authority_bootstrap_artifact.trusted_node_id,
+            local_node_id(&state).await
+        );
+
+        let linked_nodes = list_linked_nodes(&state).await.unwrap();
+        assert_eq!(linked_nodes[0].node_class, LinkedNodeClass::Phone);
+    }
+
+    #[tokio::test]
+    async fn linking_service_rejects_companion_repo_execution_and_self_identity() {
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage);
+        let issued_by_node_id = local_node_id(&state).await;
+
+        let token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id: issued_by_node_id.clone(),
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: true,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let self_error = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: token.token_code.clone(),
+                companion_node_id: issued_by_node_id,
+                companion_display_name: "Desktop".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: None,
+            },
+        )
+        .await
+        .expect_err("desktop identity must not enroll as a companion");
+        assert_eq!(
+            self_error.to_string(),
+            "companion_node_id must not match the authority node"
+        );
+
+        let repo_exec_error = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: token.token_code,
+                companion_node_id: "phone_iphone_7f3a9c2d".to_string(),
+                companion_display_name: "Jove's iPhone".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: Some(LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: true,
+                }),
+            },
+        )
+        .await
+        .expect_err("phone companion must not request repo execution");
+        assert_eq!(
+            repo_exec_error.to_string(),
+            "phone companion enrollment cannot request repo execution"
+        );
+    }
+
+    #[tokio::test]
     async fn linking_service_fails_closed_for_out_of_scope_redeem() {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
@@ -1252,6 +1499,7 @@ mod tests {
             .upsert_linked_node(&LinkedNodeRecord {
                 node_id: "node_remote".to_string(),
                 node_display_name: "Remote Mac".to_string(),
+                node_class: LinkedNodeClass::Authority,
                 status: LinkStatus::Linked,
                 scopes: LinkScope {
                     read_context: true,

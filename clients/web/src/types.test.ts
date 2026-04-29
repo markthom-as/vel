@@ -2970,6 +2970,7 @@ describe('transport decoders', () => {
     const linkedNode = decodeLinkedNodeData({
       node_id: 'node_remote',
       node_display_name: 'Remote',
+      node_class: 'phone',
       status: 'pending',
       scopes: {
         read_context: true,
@@ -2982,6 +2983,7 @@ describe('transport decoders', () => {
     })
 
     expect(linkedNode.status).toBe('pending')
+    expect(linkedNode.node_class).toBe('phone')
 
     expect(
       decodeSyncBootstrapData({
