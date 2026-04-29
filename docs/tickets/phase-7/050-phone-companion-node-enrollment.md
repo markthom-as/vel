@@ -103,6 +103,8 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 7. [x] iOS replaces stale cached discovered routes with the scanned pairing routes before redeeming.
 8. [x] iOS fallback pairing-key normalization preserves long `VEL-...` QR keys instead of truncating to the legacy short-code shape.
 9. [x] Companion enrollment allows pairing with the token-granted scope subset when the phone asks for broader safe-write access; permission escalation remains a separate renegotiation flow.
+10. [x] Companion enrollment returns a scoped companion access token; desktop stores only its hash and exposes a narrow companion read bootstrap instead of widening operator routes.
+11. [x] Paired iOS refresh prefers trusted LAN/private authority endpoints ahead of stale cached routes and falls back to companion read bootstrap when LAN operator routes return 401.
 
 ## Slice 5: Real-Device Proof
 
@@ -123,7 +125,8 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 6. Phone pairing does not grant `execute_repo_tasks` by default.
 7. Phone pairing can succeed with reduced scopes when the token grants less than the phone requested.
 8. UI distinguishes trust from reachability.
-9. Verification evidence includes automated Rust tests, Swift tests where practical, and physical iPhone proof.
+9. A paired phone can load desktop Now/System read state over LAN using its companion access token when operator-authenticated routes reject remote LAN requests.
+10. Verification evidence includes automated Rust tests, Swift tests where practical, and physical iPhone proof.
 
 # Verification
 

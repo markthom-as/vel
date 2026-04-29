@@ -97,9 +97,10 @@ pub(crate) async fn upsert_linked_node(
             lan_base_url,
             localhost_base_url,
             public_base_url,
+            companion_access_token_hash,
             revoked_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(node_id) DO UPDATE SET
             node_display_name = excluded.node_display_name,
             node_class = excluded.node_class,
@@ -113,6 +114,7 @@ pub(crate) async fn upsert_linked_node(
             lan_base_url = excluded.lan_base_url,
             localhost_base_url = excluded.localhost_base_url,
             public_base_url = excluded.public_base_url,
+            companion_access_token_hash = excluded.companion_access_token_hash,
             revoked_at = excluded.revoked_at
         "#,
     )
@@ -129,6 +131,7 @@ pub(crate) async fn upsert_linked_node(
     .bind(&record.lan_base_url)
     .bind(&record.localhost_base_url)
     .bind(&record.public_base_url)
+    .bind(&record.companion_access_token_hash)
     .bind(revoked_at.map(|value| value.unix_timestamp()))
     .execute(pool)
     .await?;
@@ -142,7 +145,8 @@ pub(crate) async fn list_linked_nodes(
     let rows = sqlx::query(
         r#"
         SELECT node_id, node_display_name, node_class, status, scopes_json, linked_at, last_seen_at, transport_hint,
-               sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url
+               sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url,
+               companion_access_token_hash
         FROM linked_nodes
         ORDER BY linked_at DESC, node_id ASC
         "#,
@@ -161,7 +165,8 @@ pub(crate) async fn revoke_linked_node(
     let existing = sqlx::query(
         r#"
         SELECT node_id, node_display_name, node_class, status, scopes_json, linked_at, last_seen_at, transport_hint,
-               sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url
+               sync_base_url, tailscale_base_url, lan_base_url, localhost_base_url, public_base_url,
+               companion_access_token_hash
         FROM linked_nodes
         WHERE node_id = ?
         "#,
@@ -251,6 +256,7 @@ fn map_linked_node_row(row: &sqlx::sqlite::SqliteRow) -> Result<LinkedNodeRecord
         lan_base_url: lan_base_url.clone(),
         localhost_base_url: localhost_base_url.clone(),
         public_base_url: public_base_url.clone(),
+        companion_access_token_hash: row.try_get("companion_access_token_hash")?,
         endpoint_inventory: build_endpoint_inventory(
             sync_base_url,
             tailscale_base_url,
@@ -367,6 +373,7 @@ mod tests {
             lan_base_url: Some("http://192.168.1.55:4130".to_string()),
             localhost_base_url: None,
             public_base_url: None,
+            companion_access_token_hash: Some("hash_1".to_string()),
             endpoint_inventory: Vec::new(),
             reachability: TrustedNodeReachability::Unknown,
         };
@@ -376,6 +383,10 @@ mod tests {
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].node_id, "node_beta");
         assert_eq!(listed[0].node_class, LinkedNodeClass::Phone);
+        assert_eq!(
+            listed[0].companion_access_token_hash.as_deref(),
+            Some("hash_1")
+        );
         assert_eq!(
             listed[0].sync_base_url.as_deref(),
             Some("http://node-beta.tailnet.ts.net:4130")

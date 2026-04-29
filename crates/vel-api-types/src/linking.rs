@@ -302,6 +302,7 @@ pub struct CompanionEnrollmentRedeemRequestData {
 pub struct CompanionEnrollmentRedeemResponseData {
     pub linked_node: LinkedNodeData,
     pub authority_bootstrap_artifact: TrustBootstrapArtifactData,
+    pub companion_access_token: String,
 }
 
 #[cfg(test)]
@@ -469,6 +470,7 @@ mod tests {
                 issued_at,
                 expires_at: None,
             },
+            companion_access_token: "vel_companion_secret".to_string(),
         })
         .unwrap();
 
@@ -477,5 +479,6 @@ mod tests {
             payload["authority_bootstrap_artifact"]["trusted_node_id"],
             "desktop_corvid"
         );
+        assert_eq!(payload["companion_access_token"], "vel_companion_secret");
     }
 }

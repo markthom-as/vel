@@ -190,6 +190,11 @@ fn public_linking_limit(path: &str) -> Option<(&'static str, usize, Duration)> {
             8,
             Duration::from_secs(60),
         )),
+        "/v1/linking/companions/bootstrap" => Some((
+            "public-linking-companion-bootstrap",
+            120,
+            Duration::from_secs(60),
+        )),
         "/v1/linking/public-revoke" => Some(("public-linking-revoke", 20, Duration::from_secs(60))),
         _ => None,
     }

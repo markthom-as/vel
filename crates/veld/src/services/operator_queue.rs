@@ -1320,6 +1320,7 @@ mod tests {
                 lan_base_url: None,
                 localhost_base_url: None,
                 public_base_url: None,
+                companion_access_token_hash: None,
                 endpoint_inventory: Vec::new(),
                 reachability: vel_core::TrustedNodeReachability::Unknown,
             })

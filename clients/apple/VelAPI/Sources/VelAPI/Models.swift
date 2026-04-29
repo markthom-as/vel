@@ -1931,6 +1931,7 @@ public struct CompanionEnrollmentRedeemRequestData: Codable, Sendable {
 public struct CompanionEnrollmentRedeemResponseData: Codable, Sendable {
     public let linked_node: LinkedNodeData
     public let authority_bootstrap_artifact: TrustBootstrapArtifactData
+    public let companion_access_token: String
 }
 
 public struct SyncActionResultData: Codable, Sendable {

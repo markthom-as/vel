@@ -115,7 +115,7 @@ final class VelClientStore: ObservableObject {
         applyCachedState()
         var attemptedCandidates: [URL] = []
 
-        if let lastError = await refresh(using: VelEndpointResolver.candidateBaseURLs(), attemptedCandidates: &attemptedCandidates) {
+        if let lastError = await refresh(using: refreshCandidateBaseURLs(), attemptedCandidates: &attemptedCandidates) {
             let discoveredCandidates = await VelEndpointResolver.discoverLANBaseURLs()
                 .filter { candidate in
                     !attemptedCandidates.contains(candidate)
@@ -127,6 +127,24 @@ final class VelClientStore: ObservableObject {
             applyOfflineFallback(lastError: lastError)
             return
         }
+    }
+
+    private func refreshCandidateBaseURLs() -> [URL] {
+        var candidates = trustedAuthorityBaseURLs()
+        for candidate in VelEndpointResolver.candidateBaseURLs() where !candidates.contains(candidate) {
+            candidates.append(candidate)
+        }
+        return candidates
+    }
+
+    private func trustedAuthorityBaseURLs() -> [URL] {
+        guard let trustedAuthority else { return [] }
+        return Self.trustedAuthorityBaseURLs(from: trustedAuthority.bootstrap_artifact)
+    }
+
+    private static func trustedAuthorityBaseURLs(from artifact: TrustBootstrapArtifactData) -> [URL] {
+        let urls = artifact.endpoints.compactMap { URL(string: $0.base_url) }
+        return VelEndpointResolver.phonePairingBaseURLs(urls)
     }
 
     private func refresh(
@@ -142,13 +160,15 @@ final class VelClientStore: ObservableObject {
                 _ = try await client.health()
                 _ = await offlineStore.drainQueuedActions(using: client)
 
-                let bootstrap = try await client.syncBootstrap()
+                let (bootstrap, companionAccessUsed) = try await loadSyncBootstrapForActiveCandidate()
                 let workersResult = await loadClusterWorkers(
                     activeCandidate: candidate,
                     localBootstrap: bootstrap.cluster
                 )
                 let workers = workersResult.workers
-                let linkedNodes = (try? await client.linkingStatus()) ?? bootstrap.linked_nodes
+                let linkedNodes = companionAccessUsed
+                    ? bootstrap.linked_nodes
+                    : ((try? await client.linkingStatus()) ?? bootstrap.linked_nodes)
                 let planningProfile = try? await client.planningProfile()
                 let operatorSettings = try? await listOperatorSettings()
                 let operatorIntegrations = try? await listOperatorIntegrations()
@@ -180,7 +200,9 @@ final class VelClientStore: ObservableObject {
                     offlineStore.clearCachedDailyLoopSession(phase: .standup)
                 }
 
-                let recentSignals = try await client.signals(limit: 80)
+                let recentSignals = companionAccessUsed
+                    ? ((try? await client.signals(limit: 80)) ?? offlineStore.cachedSignals())
+                    : (try await client.signals(limit: 80))
                 offlineStore.saveCachedSignals(recentSignals)
 
                 isReachable = true
@@ -214,6 +236,30 @@ final class VelClientStore: ObservableObject {
         }
 
         return lastError
+    }
+
+    private func loadSyncBootstrapForActiveCandidate() async throws -> (SyncBootstrapData, Bool) {
+        do {
+            return (try await client.syncBootstrap(), false)
+        } catch {
+            guard let identity = phoneCompanionIdentity,
+                  let trustedAuthority,
+                  trustedAuthority.granted_scopes.read_context else {
+                throw error
+            }
+            guard let accessToken = trustedAuthority.companion_access_token?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !accessToken.isEmpty else {
+                throw VelClientError.apiError(
+                    "This phone was paired before companion access tokens were issued. Re-scan a fresh desktop pairing QR to upgrade the link."
+                )
+            }
+
+            let bootstrap = try await client.companionSyncBootstrap(
+                nodeID: identity.node_id,
+                accessToken: accessToken
+            )
+            return (bootstrap, true)
+        }
     }
 
     private func persistDiscoveryRoutes(
@@ -630,7 +676,11 @@ final class VelClientStore: ObservableObject {
         let linkedNode = enrollment.linked_node
         trustedAuthority = try companionTrustStore.saveTrustedAuthority(
             from: enrollment.authority_bootstrap_artifact,
+            companionAccessToken: enrollment.companion_access_token,
             reachability: isReachable ? "reachable" : "unknown"
+        )
+        VelEndpointResolver.replaceDiscoveredBaseURLs(
+            Self.trustedAuthorityBaseURLs(from: enrollment.authority_bootstrap_artifact)
         )
         let updatedLinkedNodes = [linkedNode] + linkedNodes.filter { $0.node_id != linkedNode.node_id }
         self.linkedNodes = updatedLinkedNodes

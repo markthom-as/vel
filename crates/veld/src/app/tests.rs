@@ -1412,6 +1412,7 @@ async fn sync_bootstrap_endpoint_returns_ok() {
             lan_base_url: None,
             localhost_base_url: None,
             public_base_url: None,
+            companion_access_token_hash: None,
             endpoint_inventory: Vec::new(),
             reachability: vel_core::TrustedNodeReachability::Unknown,
         })
@@ -1543,6 +1544,7 @@ async fn discovery_bootstrap_endpoint_strips_operator_state() {
             lan_base_url: None,
             localhost_base_url: None,
             public_base_url: None,
+            companion_access_token_hash: None,
             endpoint_inventory: Vec::new(),
             reachability: vel_core::TrustedNodeReachability::Unknown,
         })
@@ -12507,6 +12509,46 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         redeem_json["data"]["authority_bootstrap_artifact"]["trusted_node_id"],
         local_node_id
     );
+    let companion_access_token = redeem_json["data"]["companion_access_token"]
+        .as_str()
+        .expect("companion access token should exist")
+        .to_string();
+
+    let companion_bootstrap = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/companions/bootstrap")
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", companion_access_token)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(companion_bootstrap.status(), StatusCode::OK);
+    let companion_body = axum::body::to_bytes(companion_bootstrap.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let companion_json: serde_json::Value = serde_json::from_slice(&companion_body).unwrap();
+    assert_eq!(
+        companion_json["data"]["linked_nodes"][0]["node_id"],
+        "phone_iphone_7f3a9c2d"
+    );
+
+    let bad_companion_bootstrap = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/linking/companions/bootstrap")
+                .header("x-vel-companion-node-id", "phone_iphone_7f3a9c2d")
+                .header("x-vel-companion-token", "bad-token")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_companion_bootstrap.status(), StatusCode::UNAUTHORIZED);
 
     let status = app
         .oneshot(

@@ -26,6 +26,7 @@ public struct TrustedAuthorityStateData: Codable, Sendable {
     public let last_seen_at: String?
     public let last_successful_session_at: String?
     public let reachability: String
+    public let companion_access_token: String?
 
     public init(
         authority_node_id: String,
@@ -35,7 +36,8 @@ public struct TrustedAuthorityStateData: Codable, Sendable {
         paired_at: String,
         last_seen_at: String?,
         last_successful_session_at: String?,
-        reachability: String
+        reachability: String,
+        companion_access_token: String? = nil
     ) {
         self.authority_node_id = authority_node_id
         self.authority_display_name = authority_display_name
@@ -45,6 +47,7 @@ public struct TrustedAuthorityStateData: Codable, Sendable {
         self.last_seen_at = last_seen_at
         self.last_successful_session_at = last_successful_session_at
         self.reachability = reachability
+        self.companion_access_token = companion_access_token
     }
 }
 
@@ -191,6 +194,7 @@ public final class VelCompanionTrustStore {
 
     public func saveTrustedAuthority(
         from artifact: TrustBootstrapArtifactData,
+        companionAccessToken: String? = nil,
         pairedAt: Date = Date(),
         reachability: String = "unknown"
     ) throws -> TrustedAuthorityStateData {
@@ -203,7 +207,8 @@ public final class VelCompanionTrustStore {
             paired_at: timestamp,
             last_seen_at: timestamp,
             last_successful_session_at: nil,
-            reachability: reachability
+            reachability: reachability,
+            companion_access_token: companionAccessToken
         )
         try storage.setData(try encoder.encode(state), forKey: Keys.trustedAuthority)
         return state

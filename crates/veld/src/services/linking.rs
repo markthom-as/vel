@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use tracing::warn;
 use vel_api_types::{
@@ -17,6 +18,7 @@ const DEFAULT_TOKEN_TTL_SECONDS: i64 = 900;
 const MAX_TOKEN_TTL_SECONDS: i64 = 3600;
 const LINKING_PROMPTS_SETTINGS_KEY: &str = "linking_prompts";
 const PAIRING_TOKEN_PREFIX: &str = "VEL";
+const COMPANION_ACCESS_TOKEN_PREFIX: &str = "vel_companion";
 
 pub async fn issue_pairing_token(
     state: &AppState,
@@ -205,7 +207,9 @@ pub async fn redeem_companion_pairing_token(
         );
     }
 
-    let record = linked_node_from_request(
+    let companion_access_token = generate_companion_access_token();
+    let companion_access_token_hash = hash_companion_access_token(&companion_access_token);
+    let mut record = linked_node_from_request(
         companion_node_id,
         companion_display_name,
         node_class,
@@ -218,6 +222,7 @@ pub async fn redeem_companion_pairing_token(
         None,
         None,
     );
+    record.companion_access_token_hash = Some(companion_access_token_hash);
     let marked = state
         .storage
         .mark_pairing_token_redeemed(&token.token_code, now)
@@ -235,7 +240,53 @@ pub async fn redeem_companion_pairing_token(
     Ok(CompanionEnrollmentRedeemResponseData {
         linked_node: LinkedNodeData::from(linked_node),
         authority_bootstrap_artifact: authority_bootstrap_artifact.into(),
+        companion_access_token,
     })
+}
+
+pub async fn authorize_companion_read_context(
+    state: &AppState,
+    companion_node_id: &str,
+    companion_access_token: &str,
+) -> Result<LinkedNodeRecord, AppError> {
+    let companion_node_id = companion_node_id.trim();
+    let companion_access_token = companion_access_token.trim();
+    if companion_node_id.is_empty() || companion_access_token.is_empty() {
+        return Err(AppError::unauthorized(
+            "missing companion identity or access token",
+        ));
+    }
+
+    let expected_hash = hash_companion_access_token(companion_access_token);
+    let Some(record) = state
+        .storage
+        .list_linked_nodes()
+        .await?
+        .into_iter()
+        .find(|record| record.node_id == companion_node_id)
+    else {
+        return Err(AppError::unauthorized("unknown companion identity"));
+    };
+
+    if record.status != LinkStatus::Linked {
+        return Err(AppError::forbidden("companion link is not active"));
+    }
+    if !matches!(
+        record.node_class,
+        LinkedNodeClass::Phone | LinkedNodeClass::Tablet | LinkedNodeClass::Watch
+    ) {
+        return Err(AppError::forbidden("linked node is not a companion"));
+    }
+    if !record.scopes.read_context {
+        return Err(AppError::forbidden(
+            "companion link does not grant read_context",
+        ));
+    }
+    if record.companion_access_token_hash.as_deref() != Some(expected_hash.as_str()) {
+        return Err(AppError::unauthorized("invalid companion access token"));
+    }
+
+    Ok(record)
 }
 
 async fn redeem_local_pairing_token(
@@ -687,6 +738,7 @@ fn linked_node_from_request(
         lan_base_url: lan_base_url.clone(),
         localhost_base_url: localhost_base_url.clone(),
         public_base_url: public_base_url.clone(),
+        companion_access_token_hash: None,
         endpoint_inventory: trusted_node_endpoint_inventory_from_urls(
             sync_base_url.as_deref(),
             tailscale_base_url.as_deref(),
@@ -941,6 +993,21 @@ fn generate_pairing_token_code() -> String {
             .to_string()
             .to_ascii_uppercase()
     ))
+}
+
+fn generate_companion_access_token() -> String {
+    format!(
+        "{}_{}{}",
+        COMPANION_ACCESS_TOKEN_PREFIX,
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    )
+}
+
+fn hash_companion_access_token(token: &str) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(token.as_bytes());
+    hex::encode(hasher.finalize())
 }
 
 fn normalize_pairing_token_code(value: &str) -> String {
@@ -1574,6 +1641,7 @@ mod tests {
                 lan_base_url: None,
                 localhost_base_url: None,
                 public_base_url: None,
+                companion_access_token_hash: None,
                 endpoint_inventory: Vec::new(),
                 reachability: TrustedNodeReachability::Unknown,
             })

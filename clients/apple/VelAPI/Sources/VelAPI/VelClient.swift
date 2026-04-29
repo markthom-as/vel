@@ -47,6 +47,19 @@ public final class VelClient {
         try await get("/v1/sync/bootstrap")
     }
 
+    public func companionSyncBootstrap(
+        nodeID: String,
+        accessToken: String
+    ) async throws -> SyncBootstrapData {
+        try await get(
+            "/v1/linking/companions/bootstrap",
+            additionalHeaders: [
+                "x-vel-companion-node-id": nodeID,
+                "x-vel-companion-token": accessToken,
+            ]
+        )
+    }
+
     // MARK: - Connect runtime
 
     public func listConnectInstances() async throws -> [ConnectInstanceData] {
@@ -443,8 +456,16 @@ public final class VelClient {
 
     // MARK: - Private
 
-    private func get<T: Decodable>(_ path: String) async throws -> T {
-        let data = try await request(path: path, method: "GET", body: nil as Data?)
+    private func get<T: Decodable>(
+        _ path: String,
+        additionalHeaders: [String: String] = [:]
+    ) async throws -> T {
+        let data = try await request(
+            path: path,
+            method: "GET",
+            body: nil as Data?,
+            additionalHeaders: additionalHeaders
+        )
         let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
         guard envelope.ok, let value = envelope.data else {
             throw VelClientError.apiError(envelope.error?.message ?? "No data")
@@ -454,7 +475,11 @@ public final class VelClient {
 
     private func post<T: Decodable, B: Encodable>(_ path: String, body: B?) async throws -> T {
         let bodyData = body.flatMap { try? JSONEncoder().encode($0) }
-        let data = try await request(path: path, method: "POST", body: bodyData)
+        let data = try await request(
+            path: path,
+            method: "POST",
+            body: bodyData
+        )
         let envelope = try JSONDecoder().decode(APIEnvelope<T>.self, from: data)
         guard envelope.ok, let value = envelope.data else {
             throw VelClientError.apiError(envelope.error?.message ?? "No data")
@@ -472,8 +497,18 @@ public final class VelClient {
         return value
     }
 
-    private func request(path: String, method: String, body: Data?) async throws -> Data {
-        let request = try makeRequest(path: path, method: method, body: body)
+    private func request(
+        path: String,
+        method: String,
+        body: Data?,
+        additionalHeaders: [String: String] = [:]
+    ) async throws -> Data {
+        let request = try makeRequest(
+            path: path,
+            method: method,
+            body: body,
+            additionalHeaders: additionalHeaders
+        )
         let (data, response) = try await send(request)
         guard let http = response as? HTTPURLResponse else { return data }
         guard (200..<300).contains(http.statusCode) else {
@@ -483,7 +518,13 @@ public final class VelClient {
         return data
     }
 
-    private func makeRequest(path: String, method: String, body: Data?, accept: String = "application/json") throws -> URLRequest {
+    private func makeRequest(
+        path: String,
+        method: String,
+        body: Data?,
+        accept: String = "application/json",
+        additionalHeaders: [String: String] = [:]
+    ) throws -> URLRequest {
         guard let url = URL(string: path, relativeTo: baseURL) else {
             throw VelClientError.apiError("Invalid URL path: \(path)")
         }
@@ -491,6 +532,9 @@ public final class VelClient {
         request.httpMethod = method
         request.setValue(accept, forHTTPHeaderField: "Accept")
         applyAuthHeaders(to: &request)
+        for (name, value) in additionalHeaders {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         if method == "POST" || method == "PATCH" {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body

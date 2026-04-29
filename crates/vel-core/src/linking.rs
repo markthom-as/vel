@@ -167,6 +167,8 @@ pub struct LinkedNodeRecord {
     pub localhost_base_url: Option<String>,
     pub public_base_url: Option<String>,
     #[serde(default)]
+    pub companion_access_token_hash: Option<String>,
+    #[serde(default)]
     pub endpoint_inventory: Vec<TrustedNodeEndpointRecord>,
     #[serde(default = "default_trusted_node_reachability")]
     pub reachability: TrustedNodeReachability,
@@ -311,6 +313,7 @@ impl TrustBootstrapArtifactRecord {
             lan_base_url: endpoint_url(TrustedNodeEndpointKind::Lan),
             localhost_base_url: endpoint_url(TrustedNodeEndpointKind::Localhost),
             public_base_url: endpoint_url(TrustedNodeEndpointKind::Public),
+            companion_access_token_hash: None,
             endpoint_inventory: self.endpoints.clone(),
             reachability: TrustedNodeReachability::Unknown,
         }
@@ -387,6 +390,7 @@ mod tests {
             lan_base_url: Some("http://192.168.1.10:4130".to_string()),
             localhost_base_url: Some("http://127.0.0.1:4130".to_string()),
             public_base_url: None,
+            companion_access_token_hash: None,
             endpoint_inventory: vec![
                 TrustedNodeEndpointRecord {
                     kind: TrustedNodeEndpointKind::Tailscale,

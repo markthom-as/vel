@@ -1,4 +1,5 @@
 use axum::extract::{Query, State};
+use axum::http::HeaderMap;
 use axum::Json;
 use vel_api_types::{
     ApiResponse, BranchSyncRequestData, ClientActionBatchRequest, ClientActionBatchResultData,
@@ -13,6 +14,9 @@ use vel_core::WorkAssignmentStatus;
 use vel_storage::{NudgeRecord, WorkAssignmentRecord, WorkAssignmentUpdate};
 
 use crate::{errors::AppError, routes::response, services, state::AppState};
+
+const COMPANION_NODE_ID_HEADER: &str = "x-vel-companion-node-id";
+const COMPANION_ACCESS_TOKEN_HEADER: &str = "x-vel-companion-token";
 
 fn nudge_record_to_api(data: NudgeRecord) -> vel_api_types::NudgeData {
     vel_api_types::NudgeData {
@@ -448,6 +452,32 @@ pub async fn sync_bootstrap(
     let data = services::client_sync::build_sync_bootstrap(&state).await?;
     let api_data = sync_bootstrap_to_api(data);
     Ok(response::success(api_data))
+}
+
+pub async fn companion_sync_bootstrap(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<ApiResponse<SyncBootstrapData>>, AppError> {
+    let companion_node_id = required_header(&headers, COMPANION_NODE_ID_HEADER)?;
+    let companion_access_token = required_header(&headers, COMPANION_ACCESS_TOKEN_HEADER)?;
+    services::linking::authorize_companion_read_context(
+        &state,
+        companion_node_id,
+        companion_access_token,
+    )
+    .await?;
+
+    let data = services::client_sync::build_sync_bootstrap(&state).await?;
+    Ok(response::success(sync_bootstrap_to_api(data)))
+}
+
+fn required_header<'a>(headers: &'a HeaderMap, name: &'static str) -> Result<&'a str, AppError> {
+    headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| AppError::unauthorized(format!("missing {name} header")))
 }
 
 pub async fn sync_cluster(
