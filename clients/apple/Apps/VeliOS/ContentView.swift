@@ -289,6 +289,7 @@ struct ContentView: View {
                     text: $dockComposerText,
                     isSyncing: store.isSyncing,
                     onOpenCapture: { quickEntrySurface = .capture },
+                    onOpenVoice: { quickEntrySurface = .voice },
                     onSubmitText: submitDockComposerText
                 )
             }
@@ -2120,11 +2121,12 @@ private struct FloatingComposerDock: View {
     @Binding var text: String
     let isSyncing: Bool
     let onOpenCapture: () -> Void
+    let onOpenVoice: () -> Void
     let onSubmitText: (String) -> Void
 
     @FocusState private var composerFocused: Bool
     @Namespace private var glassNamespace
-    private let dockWidth: CGFloat = 326
+    private let dockWidth: CGFloat = 322
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2224,34 +2226,36 @@ private struct FloatingComposerDock: View {
                     .stroke(Color.primary.opacity(0.08), lineWidth: 1)
             }
 
-            SurfaceOrbCluster(
+            ComposerBeadRail(
                 selectedSurface: $selectedSurface,
                 isSyncing: isSyncing,
+                onOpenVoice: onOpenVoice,
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 124, height: 110)
-            .offset(x: 5, y: -2)
+            .frame(width: 54, height: 128)
+            .offset(x: 6, y: 0)
         }
-        .frame(width: dockWidth + 18, height: 106, alignment: .center)
+        .frame(width: dockWidth + 18, height: 128, alignment: .center)
     }
 }
 
-private struct SurfaceOrbCluster: View {
+private struct ComposerBeadRail: View {
     @Binding var selectedSurface: AppleSurface
     let isSyncing: Bool
+    let onOpenVoice: () -> Void
     let useGlass: Bool
     let namespace: Namespace.ID
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            orbStack
+            beadStack
 
             if isSyncing {
                 ProgressView()
                     .scaleEffect(0.68)
                     .tint(.orange)
-                    .offset(x: -2, y: -27)
+                    .offset(x: -6, y: -58)
                     .accessibilityHidden(true)
             }
         }
@@ -2270,26 +2274,46 @@ private struct SurfaceOrbCluster: View {
     }
 
     @ViewBuilder
-    private var orbStack: some View {
-        ZStack {
+    private var beadStack: some View {
+        VStack(spacing: -5) {
+            voiceBead
+
             ForEach(AppleSurface.allCases) { surface in
-                surfaceOrb(surface, isActive: surface == selectedSurface, useGlass: useGlass)
-                    .offset(orbOffset(for: surface))
+                surfaceBead(surface, isActive: surface == selectedSurface, useGlass: useGlass)
                     .zIndex(surface == selectedSurface ? 10 : 1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxHeight: .infinity, alignment: .center)
     }
 
     @ViewBuilder
-    private func surfaceOrb(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
+    private var voiceBead: some View {
+        Button(action: onOpenVoice) {
+            Image(systemName: "mic.fill")
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 32, height: 32)
+                .foregroundStyle(Color.white)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start voice capture")
+        .modifier(ComposerActionGlassModifier(
+            id: "voice-bead",
+            namespace: namespace,
+            tint: Color.orange.opacity(0.32),
+            useGlass: useGlass
+        ))
+    }
+
+    @ViewBuilder
+    private func surfaceBead(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
         Button {
             selectSurface(surface)
         } label: {
             Image(systemName: surface.systemImage)
-                .font(.system(size: isActive ? 17 : 12, weight: .semibold))
-                .frame(width: isActive ? 42 : 28, height: isActive ? 42 : 28)
-                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.66))
+                .font(.system(size: isActive ? 14 : 12, weight: .semibold))
+                .frame(width: isActive ? 34 : 30, height: isActive ? 34 : 30)
+                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.7))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2315,32 +2339,6 @@ private struct SurfaceOrbCluster: View {
         guard let index = surfaces.firstIndex(of: selectedSurface) else { return }
         let nextIndex = (index + offset + surfaces.count) % surfaces.count
         selectSurface(surfaces[nextIndex])
-    }
-
-    private func orbOffset(for surface: AppleSurface) -> CGSize {
-        let focusX: CGFloat = -18
-        let radius: CGFloat = 40
-        let startDegrees: CGFloat = 120
-        let endDegrees: CGFloat = -30
-        let angleStep = (startDegrees - endDegrees) / CGFloat(AppleSurface.allCases.count)
-        let angleDegrees = startDegrees - (angleStep * (CGFloat(surfaceIndex(for: surface)) + 0.5))
-        let angleRadians = Double(angleDegrees) * Double.pi / 180
-
-        return CGSize(
-            width: focusX + (CGFloat(cos(angleRadians)) * radius),
-            height: -(CGFloat(sin(angleRadians)) * radius)
-        )
-    }
-
-    private func surfaceIndex(for surface: AppleSurface) -> Int {
-        switch surface {
-        case .now:
-            return 0
-        case .threads:
-            return 1
-        case .system:
-            return 2
-        }
     }
 }
 
