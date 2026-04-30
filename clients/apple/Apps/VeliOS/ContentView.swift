@@ -609,6 +609,9 @@ private struct TodayTab: View {
     }
 
     private var activeLaneItems: [NowTaskLaneItemData] {
+        if let activeItems = taskLane?.active_items, !activeItems.isEmpty {
+            return Array(activeItems.prefix(3))
+        }
         if let active = taskLane?.active {
             return [active]
         }
@@ -623,15 +626,23 @@ private struct TodayTab: View {
     }
 
     private var pendingLaneItems: [NowTaskLaneItemData] {
-        Array(taskLane?.pending.prefix(6) ?? [])
+        Array((taskLane?.next_up ?? taskLane?.pending ?? []).prefix(6))
+    }
+
+    private var inboxLaneItems: [NowTaskLaneItemData] {
+        Array((taskLane?.inbox ?? []).prefix(4))
+    }
+
+    private var laterLaneItems: [NowTaskLaneItemData] {
+        Array((taskLane?.if_time_allows ?? []).prefix(4))
     }
 
     private var completedLaneItems: [NowTaskLaneItemData] {
-        Array(taskLane?.recent_completed.prefix(4) ?? [])
+        Array((taskLane?.completed ?? taskLane?.recent_completed ?? []).prefix(4))
     }
 
     private var laneBaseCount: Int {
-        max(1, activeLaneItems.count + pendingLaneItems.count + completedLaneItems.count)
+        max(1, activeLaneItems.count + pendingLaneItems.count + inboxLaneItems.count + laterLaneItems.count + completedLaneItems.count)
     }
 
     private var laneCompletedRatio: Double {
@@ -742,6 +753,10 @@ private struct TodayTab: View {
                     taskLaneGroup("Today", items: pendingLaneItems, emphasis: .pending)
                 }
 
+                if !inboxLaneItems.isEmpty {
+                    taskLaneGroup("Inbox", items: inboxLaneItems, emphasis: .inbox)
+                }
+
                 if !actionItems.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         laneGroupHeader("At risk", count: actionItems.count)
@@ -751,11 +766,15 @@ private struct TodayTab: View {
                     }
                 }
 
+                if !laterLaneItems.isEmpty {
+                    taskLaneGroup("Later", items: laterLaneItems, emphasis: .later)
+                }
+
                 if !completedLaneItems.isEmpty {
                     taskLaneGroup("Completed", items: completedLaneItems, emphasis: .completed)
                 }
 
-                if activeLaneItems.isEmpty && pendingLaneItems.isEmpty && completedLaneItems.isEmpty && cachedNow?.tasks.next_commitment == nil && actionItems.isEmpty {
+                if activeLaneItems.isEmpty && pendingLaneItems.isEmpty && inboxLaneItems.isEmpty && laterLaneItems.isEmpty && completedLaneItems.isEmpty && cachedNow?.tasks.next_commitment == nil && actionItems.isEmpty {
                     Text("No current task lane is cached from the backend.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -879,6 +898,8 @@ private struct TodayTab: View {
         ) {
             taskMetricChip("Now", nowLaneCount, systemImage: "checklist")
             taskMetricChip("Today", pendingLaneItems.count, systemImage: "circle")
+            taskMetricChip("Inbox", inboxLaneItems.count, systemImage: "tray")
+            taskMetricChip("Later", laterLaneItems.count + (taskLane?.overflow_count ?? 0), systemImage: "archivebox")
             taskMetricChip("Done", completedLaneItems.count, systemImage: "checkmark.circle.fill")
         }
     }
@@ -1042,6 +1063,8 @@ private struct TodayTab: View {
     private enum LaneItemEmphasis {
         case active
         case pending
+        case inbox
+        case later
         case completed
     }
 
@@ -1053,14 +1076,27 @@ private struct TodayTab: View {
                 .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.text)
+                Text(laneItemTitle(item))
                     .font(emphasis == .active ? .headline : .body)
+                    .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
 
-                HStack(spacing: 8) {
-                    Text(item.task_kind.rawValue.capitalized)
-                    Text(item.state.replacingOccurrences(of: "_", with: " ").capitalized)
-                    if let project = item.project, !project.isEmpty {
-                        Text(project)
+                if let description = item.description, !description.isEmpty {
+                    Text(description)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(laneItemMetadata(item), id: \.self) { value in
+                            Text(value)
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(laneItemMetadata(item), id: \.self) { value in
+                            Text(value)
+                        }
                     }
                 }
                 .font(.caption)
@@ -1069,23 +1105,101 @@ private struct TodayTab: View {
 
             Spacer(minLength: 8)
 
-            if emphasis == .active, item.task_kind == .commitment, item.state != "completed" {
-                Button("Done") {
-                    Task { await store.markCommitmentDone(id: item.id) }
+            HStack(spacing: 6) {
+                if item.task_kind == .commitment && !laneItemIsCompleted(item) {
+                    Button {
+                        Task { await store.markCommitmentDone(id: item.id) }
+                    } label: {
+                        Image(systemName: "checkmark.circle")
+                            .font(.title3)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel("Complete \(laneItemTitle(item))")
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.orange)
-            } else if let threadID = item.primary_thread_id, !threadID.isEmpty {
-                Button("Thread") {
-                    onOpenThreads()
+
+                if let threadID = item.primary_thread_id, !threadID.isEmpty {
+                    Button {
+                        onOpenThreads()
+                    } label: {
+                        Image(systemName: "bubble.left")
+                            .font(.title3)
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Open thread for \(laneItemTitle(item))")
                 }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(laneItemBackground(emphasis), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func laneItemTitle(_ item: NowTaskLaneItemData) -> String {
+        if let title = item.title, !title.isEmpty {
+            return title
+        }
+        return item.text
+    }
+
+    private func laneItemMetadata(_ item: NowTaskLaneItemData) -> [String] {
+        var values: [String] = []
+        func append(_ value: String?) {
+            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard !trimmed.isEmpty, !laneItemLooksLikeTimestamp(trimmed) else { return }
+            if !values.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+                values.append(trimmed)
+            }
+        }
+
+        append(item.task_kind.rawValue.capitalized)
+        if let state = laneItemStateLabel(item.state) {
+            append(state)
+        }
+        if let project = item.project, !project.isEmpty {
+            append(project)
+        }
+        if let dueLabel = item.due_label, !dueLabel.isEmpty {
+            append(dueLabel)
+        } else if let deadlineLabel = item.deadline_label, !deadlineLabel.isEmpty {
+            append(deadlineLabel)
+        } else if let dueAtLabel = laneItemDateLabel(item.due_at) {
+            append(dueAtLabel)
+        }
+        if item.is_overdue == true || item.deadline_passed == true {
+            append("Overdue")
+        }
+        for tag in item.tags ?? [] where !tag.isEmpty && values.count < 6 {
+            append(tag)
+        }
+        return values
+    }
+
+    private func laneItemStateLabel(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        if trimmed.contains("T"), trimmed.contains(":") {
+            return nil
+        }
+        return trimmed.replacingOccurrences(of: "_", with: " ").capitalized
+    }
+
+    private func laneItemLooksLikeTimestamp(_ value: String) -> Bool {
+        value.contains("T") && value.contains(":") && (value.hasSuffix("Z") || value.contains("+"))
+    }
+
+    private func laneItemDateLabel(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        let formatter = ISO8601DateFormatter()
+        guard let date = formatter.date(from: value) else { return nil }
+        let display = DateFormatter()
+        display.dateFormat = "MMM d"
+        return display.string(from: date)
+    }
+
+    private func laneItemIsCompleted(_ item: NowTaskLaneItemData) -> Bool {
+        item.state == "completed" || item.state == "done"
     }
 
     private func laneItemIcon(for item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> String {
@@ -1095,9 +1209,13 @@ private struct TodayTab: View {
         case (.event, _):
             return "calendar"
         case (.commitment, _):
-            return "checklist"
+            return laneItemIsCompleted(item) ? "checkmark.circle.fill" : "circle"
         case (.task, .active):
             return "bolt.circle"
+        case (_, .inbox):
+            return "tray"
+        case (_, .later):
+            return "archivebox"
         default:
             return "circle"
         }
@@ -1107,7 +1225,7 @@ private struct TodayTab: View {
         switch emphasis {
         case .active:
             return .orange
-        case .pending:
+        case .pending, .inbox, .later:
             return .secondary
         case .completed:
             return .green
@@ -1118,7 +1236,7 @@ private struct TodayTab: View {
         switch emphasis {
         case .active:
             return Color.orange.opacity(0.10)
-        case .pending:
+        case .pending, .inbox, .later:
             return Color(uiColor: .tertiarySystemGroupedBackground)
         case .completed:
             return Color.green.opacity(0.10)
@@ -1141,7 +1259,7 @@ private struct TodayTab: View {
                     if let project = item.project, !project.isEmpty {
                         Text(project)
                     }
-                    if let dueAt = item.due_at, !dueAt.isEmpty {
+                    if let dueAt = laneItemDateLabel(item.due_at) {
                         Text(dueAt)
                     }
                 }

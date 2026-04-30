@@ -1167,14 +1167,30 @@ public struct NowTaskLaneItemData: Codable, Sendable, Identifiable {
     public let id: String
     public let task_kind: NowTaskKindData
     public let text: String
+    public let title: String?
+    public let description: String?
+    public let tags: [String]?
     public let state: String
+    public let lane: String?
+    public let sort_order: Double?
     public let project: String?
     public let primary_thread_id: String?
+    public let due_at: String?
+    public let deadline: String?
+    public let due_label: String?
+    public let is_overdue: Bool?
+    public let deadline_label: String?
+    public let deadline_passed: Bool?
 }
 
 public struct NowTaskLaneData: Codable, Sendable {
     public let active: NowTaskLaneItemData?
     public let pending: [NowTaskLaneItemData]
+    public let active_items: [NowTaskLaneItemData]?
+    public let next_up: [NowTaskLaneItemData]?
+    public let inbox: [NowTaskLaneItemData]?
+    public let if_time_allows: [NowTaskLaneItemData]?
+    public let completed: [NowTaskLaneItemData]?
     public let recent_completed: [NowTaskLaneItemData]
     public let overflow_count: Int
 }

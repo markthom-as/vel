@@ -1,6 +1,6 @@
 ---
 title: iOS Now Operating Queue Web Parity
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -88,3 +88,14 @@ Native iOS should use Apple interaction patterns, but it should carry the same p
 - Should native iPhone support lane movement through swipe/menu controls only, or should we attempt drag/drop parity with the web client?
 - Should `INBOX` and `LATER` lanes be shown by default when non-empty, or collapsed behind a `More`/backlog disclosure?
 
+# Implementation Progress
+
+- Added Apple DTO coverage for the web task-lane buckets: `active_items`, `next_up`, `inbox`, `if_time_allows`, and `completed`.
+- Native Now now renders `Inbox` and `Later` lane groups when data exists, and includes those buckets in the task metric strip.
+- Task lane rows now use compact checkbox and thread icon actions across lanes, plus title/description/tag/due metadata from the backend contract.
+- Simulator screenshot captured during verification.
+
+# Completed Verification
+
+- `swift test --package-path clients/apple/VelAPI`
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
