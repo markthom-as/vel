@@ -17,7 +17,6 @@ import { surfaceShell, uiFonts } from '../../core/Theme';
 import {
   findActiveEvent,
   findNextEvent,
-  formatTime,
   formatTimeUntil,
 } from './nowModel';
 import { NowNudgeStrip } from './components/NowNudgeStrip';
@@ -78,18 +77,6 @@ function formatNowTimestamp(timestamp: number, timezone: string): string {
     minute: '2-digit',
     timeZoneName: 'short',
   }).format(new Date(timestamp * 1000));
-}
-
-function eventWindowLabel(
-  event: NonNullable<NowData['schedule']['upcoming_events']>[number],
-  timezone: string,
-): string {
-  if (event.all_day) {
-    return 'All day';
-  }
-  const start = formatTime(event.start_ts, timezone);
-  const end = event.end_ts ? formatTime(event.end_ts, timezone) : null;
-  return end ? `${start}–${end}` : start;
 }
 
 function moveTaskBetweenSections(
@@ -315,24 +302,10 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     backlog_ratio: stretchGoals.length > 0 ? Math.min(1, stretchGoals.length / fallbackProgressBaseCount) : 0,
   };
   const inboxCount = sectionTasks.inbox.length;
-  const nextUpEvents = upcomingEvents.filter((event) => {
-    if (activeEvent) {
-      return event !== activeEvent && event.start_ts >= activeEvent.start_ts;
-    }
-    return true;
-  });
   const nextUpItems: NextUpItem[] = [
     ...((data.next_up_items ?? []).length > 0
       ? (data.next_up_items ?? [])
       : [
-          ...nextUpEvents.map((event) => ({
-            kind: 'event' as const,
-            id: `${event.title}-${event.start_ts}`,
-            title: event.title,
-            meta: eventWindowLabel(event, data.timezone),
-            detail: event.location ?? 'Calendar event',
-            task: null,
-          })),
           ...sectionTasks.next.map((task) => ({
             kind: 'task' as const,
             id: task.id,
