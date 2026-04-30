@@ -16,18 +16,17 @@
                         <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
                         <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
                         <subviews>
-                            <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="Vel" textAlignment="center" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="8Jx-B9-MG7">
-                                <rect key="frame" x="133.66666666666666" y="393" width="126" height="66"/>
-                                <fontDescription key="fontDescription" type="boldSystem" pointSize="56"/>
-                                <color key="textColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
-                                <nil key="highlightedColor"/>
-                            </label>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFill" horizontalHuggingPriority="251" verticalHuggingPriority="251" image="LaunchSplash" translatesAutoresizingMaskIntoConstraints="NO" id="l6K-3D-WdN">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>
                         </subviews>
                         <viewLayoutGuide key="safeArea" id="Bcu-3y-fUS"/>
                         <color key="backgroundColor" white="0.0" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                         <constraints>
-                            <constraint firstItem="8Jx-B9-MG7" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="6Mz-Bs-sQA"/>
-                            <constraint firstItem="8Jx-B9-MG7" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="BfH-oc-kRG"/>
+                            <constraint firstAttribute="trailing" secondItem="l6K-3D-WdN" secondAttribute="trailing" id="67p-Sv-mDu"/>
+                            <constraint firstItem="l6K-3D-WdN" firstAttribute="top" secondItem="Ze5-6b-2t3" secondAttribute="top" id="EUq-9E-KwW"/>
+                            <constraint firstAttribute="bottom" secondItem="l6K-3D-WdN" secondAttribute="bottom" id="RmJ-73-2Lh"/>
+                            <constraint firstItem="l6K-3D-WdN" firstAttribute="leading" secondItem="Ze5-6b-2t3" secondAttribute="leading" id="l6m-DW-JDk"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -36,4 +35,7 @@
             <point key="canvasLocation" x="52.671755725190835" y="-8.4507042253521129"/>
         </scene>
     </scenes>
+    <resources>
+        <image name="LaunchSplash" width="853" height="1844"/>
+    </resources>
 </document>

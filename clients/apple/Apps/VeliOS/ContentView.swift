@@ -330,6 +330,7 @@ struct ContentView: View {
             roleLabel: capabilities.roleLabel,
             subtitle: surfaceSubtitle(for: surface),
             store: store,
+            headerBadges: headerBadges(for: surface),
             quickActions: {
                 EmptyView()
             },
@@ -389,6 +390,7 @@ struct ContentView: View {
                         roleLabel: capabilities.roleLabel,
                         subtitle: surfaceSubtitle(for: selectedPadSection),
                         store: store,
+                        headerBadges: headerBadges(for: selectedPadSection),
                         quickActions: {
                             if selectedPadSection != .system {
                                 surfaceQuickActionsMenu
@@ -571,6 +573,42 @@ struct ContentView: View {
         }
     }
 
+    private func headerBadges(for surface: AppleSurface) -> [SurfaceHeaderBadge] {
+        guard surface == .now else { return [] }
+        let taskLane = store.now?.task_lane
+        let activeItems = activeLaneItems(from: taskLane)
+        let nextItems = taskLane?.next_up ?? taskLane?.pending ?? []
+        let inboxItems = taskLane?.inbox ?? []
+        let backlogItems = taskLane?.if_time_allows ?? []
+        let completedItems = taskLane?.completed ?? taskLane?.recent_completed ?? []
+        let overdueCount = (activeItems + nextItems + inboxItems + backlogItems + completedItems)
+            .filter { nowTaskLaneItemIsOverdue($0) }
+            .count
+
+        var badges: [SurfaceHeaderBadge] = [
+            SurfaceHeaderBadge(id: "active", systemImage: "sparkles", count: activeItems.count, tint: .orange, accessibilityLabel: "Active tasks"),
+            SurfaceHeaderBadge(id: "next", systemImage: "calendar", count: nextItems.count, tint: .secondary, accessibilityLabel: "Next tasks"),
+            SurfaceHeaderBadge(id: "inbox", systemImage: "tray", count: inboxItems.count, tint: .secondary, accessibilityLabel: "Inbox tasks")
+        ]
+        if !backlogItems.isEmpty {
+            badges.append(SurfaceHeaderBadge(id: "backlog", systemImage: "archivebox", count: backlogItems.count, tint: .secondary, accessibilityLabel: "Backlog tasks"))
+        }
+        if overdueCount > 0 {
+            badges.append(SurfaceHeaderBadge(id: "overdue", systemImage: "clock", count: overdueCount, tint: .secondary, accessibilityLabel: "Overdue tasks"))
+        }
+        return badges
+    }
+
+    private func activeLaneItems(from taskLane: NowTaskLaneData?) -> [NowTaskLaneItemData] {
+        if let activeItems = taskLane?.active_items, !activeItems.isEmpty {
+            return activeItems
+        }
+        if let active = taskLane?.active {
+            return [active]
+        }
+        return []
+    }
+
     private func submitDockComposerText(_ rawText: String) {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else {
@@ -659,7 +697,7 @@ private struct TodayTab: View {
 
     private var overdueCount: Int {
         (activeLaneItems + nextUpLaneItems + inboxLaneItems + laterLaneItems + completedLaneItems)
-            .filter { laneItemIsOverdue($0) }
+            .filter { nowTaskLaneItemIsOverdue($0) }
             .count
     }
 
@@ -723,7 +761,6 @@ private struct TodayTab: View {
 
             if overviewExpanded {
                 calendarSummaryLabel
-                statusPillStrip
                 taskCompletionProgress
             } else {
                 Text("\(activeLaneItems.count) active · \(nextUpLaneItems.count) next · \(inboxLaneItems.count) inbox · \(laterLaneItems.count) backlog")
@@ -981,38 +1018,6 @@ private struct TodayTab: View {
                 }
             }
         }
-    }
-
-    @ViewBuilder
-    private var statusPillStrip: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                statusPill("ACTIVE", activeLaneItems.count, systemImage: "sparkles", tint: .orange)
-                statusPill("NEXT", nextUpLaneItems.count, systemImage: "calendar", tint: .secondary)
-                statusPill("INBOX", inboxLaneItems.count, systemImage: "tray", tint: .secondary)
-                if !laterLaneItems.isEmpty {
-                    statusPill("BACKLOG", laterLaneItems.count, systemImage: "archivebox", tint: .secondary)
-                }
-                if overdueCount > 0 {
-                    statusPill("OVERDUE", overdueCount, systemImage: "clock", tint: .secondary)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func statusPill(_ label: String, _ count: Int, systemImage: String, tint: Color) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemImage)
-                .font(.caption2)
-            Text("\(count) \(label)")
-                .font(.caption2.weight(.semibold))
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(tint.opacity(0.12), in: Capsule())
-        .overlay(Capsule().stroke(tint.opacity(0.22), lineWidth: 1))
     }
 
     @ViewBuilder
@@ -1291,13 +1296,6 @@ private struct TodayTab: View {
 
     private func laneItemIsCompleted(_ item: NowTaskLaneItemData) -> Bool {
         item.state == "completed" || item.state == "done"
-    }
-
-    private func laneItemIsOverdue(_ item: NowTaskLaneItemData) -> Bool {
-        item.is_overdue == true
-            || item.deadline_passed == true
-            || item.due_label?.caseInsensitiveCompare("Overdue") == .orderedSame
-            || item.deadline_label?.caseInsensitiveCompare("Overdue") == .orderedSame
     }
 
     private func laneItemIcon(for item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> String {
@@ -2580,11 +2578,42 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
     }
 }
 
+private struct SurfaceHeaderBadge: Identifiable {
+    let id: String
+    let systemImage: String
+    let count: Int?
+    let tint: Color
+    let accessibilityLabel: String
+}
+
+private struct SurfaceHeaderBadgeView: View {
+    let badge: SurfaceHeaderBadge
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: badge.systemImage)
+                .font(.caption2)
+            if let count = badge.count {
+                Text("\(count)")
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+            }
+        }
+        .foregroundStyle(badge.tint)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 2)
+        .background(badge.tint.opacity(0.10), in: Capsule())
+        .overlay(Capsule().stroke(badge.tint.opacity(0.16), lineWidth: 1))
+        .accessibilityLabel(badge.count.map { "\(badge.accessibilityLabel): \($0)" } ?? badge.accessibilityLabel)
+    }
+}
+
 private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: View {
     let surface: AppleSurface
     let roleLabel: String
     let subtitle: String
     @ObservedObject var store: VelClientStore
+    let headerBadges: [SurfaceHeaderBadge]
     let quickActions: QuickActions
     let content: Content
 
@@ -2593,6 +2622,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
         roleLabel: String,
         subtitle: String,
         store: VelClientStore,
+        headerBadges: [SurfaceHeaderBadge] = [],
         @ViewBuilder quickActions: () -> QuickActions,
         @ViewBuilder content: () -> Content
     ) {
@@ -2600,6 +2630,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
         self.roleLabel = roleLabel
         self.subtitle = subtitle
         self.store = store
+        self.headerBadges = headerBadges
         self.quickActions = quickActions()
         self.content = content()
     }
@@ -2614,7 +2645,8 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                     title: surface.title,
                     subtitle: subtitle,
                     roleLabel: roleLabel,
-                    store: store
+                    store: store,
+                    headerBadges: headerBadges
                 )
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
@@ -2640,6 +2672,7 @@ private struct SurfaceHeroHeader: View {
     let subtitle: String
     let roleLabel: String
     @ObservedObject var store: VelClientStore
+    let headerBadges: [SurfaceHeaderBadge]
 
     var body: some View {
         HStack(spacing: 6) {
@@ -2652,11 +2685,15 @@ private struct SurfaceHeroHeader: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
             Spacer(minLength: 0)
-            connectionBadge
-            if store.isSyncing {
-                ProgressView()
-                    .tint(.orange)
-                    .scaleEffect(0.82)
+            if !headerBadges.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(headerBadges) { badge in
+                        SurfaceHeaderBadgeView(badge: badge)
+                    }
+                    connectionBadge
+                }
+            } else {
+                connectionBadge
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -2666,20 +2703,22 @@ private struct SurfaceHeroHeader: View {
     }
 
     private var connectionBadge: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(store.isReachable ? Color.green : Color.orange)
-                .frame(width: 7, height: 7)
-            Text("\(store.isReachable ? "Live" : "Cached") · \(connectedClientLabel)")
-                .font(.footnote.weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
+        let badge = SurfaceHeaderBadge(
+            id: "connection",
+            systemImage: store.isReachable ? "checkmark.circle.fill" : "exclamationmark.circle.fill",
+            count: nil,
+            tint: store.isReachable ? .green : .orange,
+            accessibilityLabel: "\(store.isReachable ? "Connected" : "Cached") to \(connectedClientLabel)"
+        )
+
+        return Group {
+            if #available(iOS 17.0, *) {
+                SurfaceHeaderBadgeView(badge: badge)
+                    .symbolEffect(.pulse, options: .repeating, value: store.isSyncing)
+            } else {
+                SurfaceHeaderBadgeView(badge: badge)
+            }
         }
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .frame(minHeight: 32)
-        .background(.ultraThinMaterial, in: Capsule())
     }
 
     private var connectedClientLabel: String {
@@ -7676,6 +7715,13 @@ extension VoiceCaptureModel: AVSpeechSynthesizerDelegate {
 private func formatUnix(_ timestamp: Int) -> String {
     let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
     return formatDate(date)
+}
+
+private func nowTaskLaneItemIsOverdue(_ item: NowTaskLaneItemData) -> Bool {
+    item.is_overdue == true
+        || item.deadline_passed == true
+        || item.due_label?.caseInsensitiveCompare("Overdue") == .orderedSame
+        || item.deadline_label?.caseInsensitiveCompare("Overdue") == .orderedSame
 }
 
 private func formatDate(_ date: Date) -> String {
