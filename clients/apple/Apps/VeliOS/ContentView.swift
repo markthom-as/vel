@@ -2320,16 +2320,26 @@ private struct SurfaceOrbCluster: View {
     private func orbOffset(for surface: AppleSurface) -> CGSize {
         let focusX: CGFloat = -18
         let radius: CGFloat = 40
-        let sideX = focusX + (radius * 0.5)
-        let sideY = radius * 0.866
+        let startDegrees: CGFloat = 120
+        let endDegrees: CGFloat = -30
+        let angleStep = (startDegrees - endDegrees) / CGFloat(AppleSurface.allCases.count)
+        let angleDegrees = startDegrees - (angleStep * (CGFloat(surfaceIndex(for: surface)) + 0.5))
+        let angleRadians = Double(angleDegrees) * Double.pi / 180
 
+        return CGSize(
+            width: focusX + (CGFloat(cos(angleRadians)) * radius),
+            height: -(CGFloat(sin(angleRadians)) * radius)
+        )
+    }
+
+    private func surfaceIndex(for surface: AppleSurface) -> Int {
         switch surface {
         case .now:
-            return CGSize(width: sideX, height: -sideY)
+            return 0
         case .threads:
-            return CGSize(width: focusX + radius, height: 0)
+            return 1
         case .system:
-            return CGSize(width: sideX, height: sideY)
+            return 2
         }
     }
 }
