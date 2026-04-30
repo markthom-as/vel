@@ -852,15 +852,11 @@ private struct TodayTab: View {
                 }
 
                 if nudgesExpanded {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(alignment: .top, spacing: 8) {
-                            ForEach(visibleNudgeBars) { bar in
-                                compactNowBar(bar)
-                                    .frame(width: 292)
-                            }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(visibleNudgeBars) { bar in
+                            compactNowBar(bar)
                         }
                     }
-                    .modifier(HorizontalCarouselEdgeHints())
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1390,31 +1386,28 @@ private struct TodayTab: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                Text(nowBarKindLabel(bar.kind))
+                Image(systemName: nowBarKindIcon(bar.kind))
                     .font(.caption2)
                     .foregroundStyle(bar.urgent ? Color.orange : .secondary)
+                    .frame(width: 24, height: 24)
+                    .background(
+                        (bar.urgent ? Color.orange : Color.secondary).opacity(0.10),
+                        in: Circle()
+                    )
+                    .accessibilityLabel(nowBarKindLabel(bar.kind))
             }
 
             if !bar.actions.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         ForEach(bar.actions) { action in
-                            Button {
-                                handleNudgeAction(bar: bar, action: action)
-                            } label: {
-                                Label(action.label, systemImage: nowBarActionIcon(action.kind))
-                                    .labelStyle(.titleAndIcon)
-                                    .font(.footnote.weight(.semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.82)
-                            }
-                            .buttonStyle(.borderless)
-                            .padding(.horizontal, 9)
-                            .frame(minHeight: AppleUILayout.compactControlHeight)
-                            .foregroundStyle(nowBarActionColor(action.kind))
-                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-                            .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
-                            .accessibilityLabel(action.label)
+                            nowBarActionButton(bar: bar, action: action)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 7) {
+                        ForEach(bar.actions) { action in
+                            nowBarActionButton(bar: bar, action: action)
                         }
                     }
                 }
@@ -1426,6 +1419,25 @@ private struct TodayTab: View {
             bar.urgent ? Color.orange.opacity(0.10) : Color(uiColor: .tertiarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
+    }
+
+    private func nowBarActionButton(bar: NowNudgeBarData, action: NowNudgeActionData) -> some View {
+        Button {
+            handleNudgeAction(bar: bar, action: action)
+        } label: {
+            Label(action.label, systemImage: nowBarActionIcon(action.kind))
+                .labelStyle(.titleAndIcon)
+                .font(.footnote.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 9)
+        .frame(minHeight: AppleUILayout.compactControlHeight)
+        .foregroundStyle(nowBarActionColor(action.kind))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+        .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
+        .accessibilityLabel(action.label)
     }
 
     private func nowBarActionIcon(_ kind: String) -> String {
@@ -2026,6 +2038,25 @@ private func nowBarKindLabel(_ kind: NowNudgeBarKindData) -> String {
     }
 }
 
+private func nowBarKindIcon(_ kind: NowNudgeBarKindData) -> String {
+    switch kind {
+    case .nudge:
+        return "exclamationmark.triangle"
+    case .needs_input:
+        return "questionmark.circle"
+    case .review_request:
+        return "tray.full"
+    case .reflow_proposal:
+        return "arrow.triangle.2.circlepath"
+    case .thread_continuation:
+        return "bubble.left.and.bubble.right"
+    case .trust_warning:
+        return "shield.lefthalf.filled"
+    case .freshness_warning:
+        return "clock.arrow.circlepath"
+    }
+}
+
 private struct TopAlignedScrollContent: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 17.0, *) {
@@ -2094,38 +2125,6 @@ private struct SurfaceHeaderScrimBackground: View {
         .offset(y: -38)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-private struct HorizontalCarouselEdgeHints: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .overlay(alignment: .leading) {
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemGroupedBackground),
-                        Color(uiColor: .systemGroupedBackground).opacity(0)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: 18)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .overlay(alignment: .trailing) {
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemGroupedBackground).opacity(0),
-                        Color(uiColor: .systemGroupedBackground)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                )
-                .frame(width: 44)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
     }
 }
 
