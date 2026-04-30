@@ -840,7 +840,7 @@ private struct TodayTab: View {
         if !visibleNudgeBars.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 collapsiblePanelHeader(
-                    "Nudges",
+                    "NUDGES",
                     count: visibleNudgeBars.count,
                     icon: "exclamationmark.triangle",
                     tint: .secondary,
@@ -860,7 +860,6 @@ private struct TodayTab: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 2)
         }
     }
 
@@ -880,12 +879,7 @@ private struct TodayTab: View {
             }
 
             if activeExpanded {
-                if activeLaneItems.isEmpty {
-                    Text("NONE")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 2)
-                } else {
+                if !activeLaneItems.isEmpty {
                     taskLaneRows(activeLaneItems, emphasis: .active)
                 }
             }
@@ -1398,6 +1392,8 @@ private struct TodayTab: View {
             }
 
             if !bar.actions.isEmpty {
+                Spacer(minLength: 4)
+
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
                         ForEach(bar.actions) { action in
@@ -1411,6 +1407,7 @@ private struct TodayTab: View {
                         }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
@@ -1435,8 +1432,14 @@ private struct TodayTab: View {
         .padding(.horizontal, 9)
         .frame(minHeight: AppleUILayout.compactControlHeight)
         .foregroundStyle(nowBarActionColor(action.kind))
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
-        .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1)
+        )
         .accessibilityLabel(action.label)
     }
 
