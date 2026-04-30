@@ -279,10 +279,8 @@ pub(crate) async fn sync_todoist(storage: &Storage) -> Result<Option<u32>, AppEr
         .filter(|task| !task.content.trim().is_empty())
     {
         let source_id = format!("todoist_{}", item.id);
-        let existing = existing_commitments.iter().find(|commitment| {
-            commitment.source_type == TODOIST_PROVIDER_KEY
-                && commitment.source_id.as_deref() == Some(source_id.as_str())
-        });
+        let existing =
+            find_existing_todoist_commitment(&existing_commitments, &source_id, &item.id);
         let persisted = persist_todoist_task(
             storage,
             existing,
@@ -307,6 +305,36 @@ pub(crate) async fn sync_todoist(storage: &Storage) -> Result<Option<u32>, AppEr
     settings.last_item_count = Some(signals_count);
     save_todoist_settings(storage, &settings).await?;
     Ok(Some(signals_count))
+}
+
+fn find_existing_todoist_commitment<'a>(
+    commitments: &'a [Commitment],
+    source_id: &str,
+    todoist_id: &str,
+) -> Option<&'a Commitment> {
+    commitments
+        .iter()
+        .find(|commitment| {
+            commitment.source_type == TODOIST_PROVIDER_KEY
+                && commitment.source_id.as_deref() == Some(source_id)
+        })
+        .or_else(|| {
+            commitments.iter().find(|commitment| {
+                commitment.source_type == TODOIST_PROVIDER_KEY
+                    && todoist_id_from_metadata(&commitment.metadata_json).as_deref()
+                        == Some(todoist_id)
+            })
+        })
+}
+
+fn todoist_id_from_metadata(metadata_json: &JsonValue) -> Option<String> {
+    metadata_json
+        .get("todoist_id")
+        .and_then(|value| match value {
+            JsonValue::String(value) => Some(value.clone()),
+            JsonValue::Number(value) => Some(value.to_string()),
+            _ => None,
+        })
 }
 
 pub(crate) async fn list_completed_todoist_tasks_for_window(
@@ -1966,6 +1994,77 @@ mod tests {
             updated.metadata_json["is_inbox_project"].as_bool(),
             Some(true)
         );
+    }
+
+    #[tokio::test]
+    async fn todoist_sync_matches_legacy_metadata_id_and_clears_removed_due_date() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let connection_id = ensure_todoist_connection(&storage).await.unwrap();
+        let overdue = OffsetDateTime::now_utc() - time::Duration::days(2);
+        let commitment_id = storage
+            .insert_commitment(CommitmentInsert {
+                text: "Old overdue task".to_string(),
+                source_type: TODOIST_PROVIDER_KEY.to_string(),
+                source_id: "legacy_source_id".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: Some(overdue),
+                project: Some("old".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(json!({ "todoist_id": "task_due_removed" })),
+            })
+            .await
+            .unwrap();
+        let existing_commitments = storage
+            .list_commitments(None, None, None, 100)
+            .await
+            .unwrap();
+        let task = TodoistTask {
+            id: "task_due_removed".to_string(),
+            content: "Old overdue task".to_string(),
+            labels: vec![],
+            project_id: Some("todo-proj-1".to_string()),
+            priority: Some(1),
+            checked: Some(false),
+            due: None,
+            deadline: None,
+            updated_at: Some("2026-03-20T10:00:00Z".to_string()),
+        };
+        let source_id = format!("todoist_{}", task.id);
+        let existing =
+            find_existing_todoist_commitment(&existing_commitments, &source_id, &task.id)
+                .expect("legacy metadata todoist_id should match existing commitment");
+
+        let persisted = persist_todoist_task(
+            &storage,
+            Some(existing),
+            &task,
+            &connection_id,
+            Some("Project"),
+            None,
+            DEFAULT_ORDERING_NODE_ID,
+            true,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(persisted.commitment_id, commitment_id.as_ref());
+        assert_eq!(
+            storage
+                .list_commitments(None, None, None, 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        let updated = storage
+            .get_commitment_by_id(commitment_id.as_ref())
+            .await
+            .unwrap()
+            .expect("updated commitment should exist");
+        assert_eq!(updated.text, "Old overdue task");
+        assert_eq!(updated.due_at, None);
+        assert_eq!(updated.status, CommitmentStatus::Open);
     }
 
     #[tokio::test]
