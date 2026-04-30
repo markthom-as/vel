@@ -739,7 +739,7 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refreshNowSurfaceSources() }
-        .modifier(ScrollEdgeContentMask(topHeight: 0, bottomHeight: 96))
+        .modifier(ScrollEdgeContentMask(topHeight: 18, bottomHeight: 96))
     }
 
     @ViewBuilder
@@ -1125,7 +1125,7 @@ private struct TodayTab: View {
                     .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
             }
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(laneItemTitle(item))
                     .font(.body)
                     .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
@@ -1174,7 +1174,12 @@ private struct TodayTab: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(laneItemBackground(emphasis), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background {
+            laneItemBackground(emphasis)
+        }
+        .overlay {
+            laneItemBorder(emphasis)
+        }
         .accessibilityElement(children: .contain)
         .contextMenu {
             if item.task_kind == .commitment {
@@ -1328,12 +1333,27 @@ private struct TodayTab: View {
         }
     }
 
-    private func laneItemColor(_: LaneItemEmphasis) -> Color {
-        .secondary
+    private func laneItemColor(_ emphasis: LaneItemEmphasis) -> Color {
+        emphasis == .active ? .orange : .secondary
     }
 
-    private func laneItemBackground(_: LaneItemEmphasis) -> Color {
-        Color(uiColor: .tertiarySystemGroupedBackground)
+    @ViewBuilder
+    private func laneItemBackground(_ emphasis: LaneItemEmphasis) -> some View {
+        if emphasis == .active {
+            ActiveTaskPillBackground()
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(uiColor: .tertiarySystemGroupedBackground))
+        }
+    }
+
+    @ViewBuilder
+    private func laneItemBorder(_ emphasis: LaneItemEmphasis) -> some View {
+        RoundedRectangle(cornerRadius: 14, style: .continuous)
+            .stroke(
+                emphasis == .active ? Color.orange.opacity(0.28) : Color.primary.opacity(0.05),
+                lineWidth: 1
+            )
     }
 
     @ViewBuilder
@@ -2161,19 +2181,52 @@ private struct ScrollEdgeContentMask: ViewModifier {
     }
 }
 
+private struct ActiveTaskPillBackground: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            let phase = reduceMotion ? 0.5 : (sin(timeline.date.timeIntervalSinceReferenceDate * .pi / 2.8) + 1) / 2
+            activeFill(phase: phase)
+        }
+    }
+
+    @ViewBuilder
+    private func activeFill(phase: Double) -> some View {
+        let fillOpacity = 0.10 + phase * 0.045
+        let glassOpacity = 0.12 + phase * 0.055
+
+        if #available(iOS 26.0, *) {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.orange.opacity(fillOpacity))
+                .glassEffect(
+                    .regular
+                        .tint(Color.orange.opacity(glassOpacity))
+                        .interactive(),
+                    in: .rect(cornerRadius: 14)
+                )
+        } else {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color.orange.opacity(fillOpacity))
+        }
+    }
+}
+
 private struct SurfaceHeaderScrimBackground: View {
     var body: some View {
-        LinearGradient(
-            colors: [
-                Color(uiColor: .systemGroupedBackground).opacity(0),
-                Color(uiColor: .systemGroupedBackground).opacity(0.74),
-                Color(uiColor: .systemGroupedBackground)
-            ],
-            startPoint: .bottom,
-            endPoint: .top
-        )
-        .frame(height: 54)
-        .offset(y: -26)
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            LinearGradient(
+                colors: [
+                    Color.black.opacity(0),
+                    Color.black.opacity(0.52)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 18)
+        }
+        .frame(height: 32)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -2668,7 +2721,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
                 .padding(.bottom, 3)
-                .background {
+                .overlay(alignment: .bottom) {
                     SurfaceHeaderScrimBackground()
                 }
             }
