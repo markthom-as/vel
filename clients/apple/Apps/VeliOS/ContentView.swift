@@ -2126,7 +2126,7 @@ private struct FloatingComposerDock: View {
 
     @FocusState private var composerFocused: Bool
     @Namespace private var glassNamespace
-    private let dockWidth: CGFloat = 322
+    private let dockWidth: CGFloat = 374
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2144,8 +2144,9 @@ private struct FloatingComposerDock: View {
         }
         .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
         .padding(.horizontal, 10)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.top, 2)
+        .padding(.bottom, -8)
+        .offset(y: 10)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
     }
 
@@ -2212,7 +2213,7 @@ private struct FloatingComposerDock: View {
                     }
 
                 Color.clear
-                    .frame(width: 86, height: 1)
+                    .frame(width: 52, height: 1)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 5)
@@ -2233,10 +2234,10 @@ private struct FloatingComposerDock: View {
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 54, height: 128)
-            .offset(x: 6, y: 0)
+            .frame(width: 58, height: 160)
+            .offset(x: 7, y: -38)
         }
-        .frame(width: dockWidth + 18, height: 128, alignment: .center)
+        .frame(width: dockWidth + 18, height: 168, alignment: .bottom)
     }
 }
 
@@ -2249,13 +2250,16 @@ private struct ComposerBeadRail: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            beadStack
+            surfaceStack
+                .offset(y: -76)
+
+            voiceBead
 
             if isSyncing {
                 ProgressView()
                     .scaleEffect(0.68)
                     .tint(.orange)
-                    .offset(x: -6, y: -58)
+                    .offset(x: -6, y: -102)
                     .accessibilityHidden(true)
             }
         }
@@ -2274,16 +2278,13 @@ private struct ComposerBeadRail: View {
     }
 
     @ViewBuilder
-    private var beadStack: some View {
-        VStack(spacing: -5) {
-            voiceBead
-
+    private var surfaceStack: some View {
+        VStack(spacing: 7) {
             ForEach(AppleSurface.allCases) { surface in
                 surfaceBead(surface, isActive: surface == selectedSurface, useGlass: useGlass)
                     .zIndex(surface == selectedSurface ? 10 : 1)
             }
         }
-        .frame(maxHeight: .infinity, alignment: .center)
     }
 
     @ViewBuilder
