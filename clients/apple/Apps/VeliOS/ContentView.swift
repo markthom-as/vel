@@ -12,6 +12,11 @@ import VelFeatureFlags
 import UIKit
 #endif
 
+private enum AppleUILayout {
+    static let minimumTouchTarget: CGFloat = 44
+    static let compactControlHeight: CGFloat = 36
+}
+
 private enum AppleSurface: String, Hashable, CaseIterable, Identifiable {
     case now
     case threads
@@ -832,7 +837,7 @@ private struct TodayTab: View {
                             LazyHStack(alignment: .top, spacing: 8) {
                                 ForEach(visibleNudgeBars) { bar in
                                     compactNowBar(bar)
-                                        .frame(width: 252)
+                                        .frame(width: 292)
                                 }
                             }
                         }
@@ -1059,26 +1064,29 @@ private struct TodayTab: View {
         Button(action: action) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.caption2)
+                    .font(.footnote)
                     .foregroundStyle(tint)
                 Text(count.map { "\(title) (\($0))" } ?? title)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.86)
                 Spacer(minLength: 8)
                 Rectangle()
                     .fill(Color.primary.opacity(0.12))
                     .frame(height: 1)
-                Image(systemName: "chevron.right")
-                    .font(.caption2)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
+                    .frame(width: 18, height: 18)
             }
+            .frame(minHeight: AppleUILayout.compactControlHeight, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .font(.caption.weight(.semibold))
+        .font(.footnote.weight(.semibold))
         .foregroundStyle(tint)
         .accessibilityLabel("\(title)\(count.map { " \($0)" } ?? "")")
         .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+        .accessibilityHint(isExpanded ? "Double tap to collapse." : "Double tap to expand.")
     }
 
     private func handleNudgeAction(bar: NowNudgeBarData, action: NowNudgeActionData) {
@@ -1115,7 +1123,7 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private func laneItemRow(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             if item.task_kind == .commitment {
                 Button {
                     Task {
@@ -1126,23 +1134,26 @@ private struct TodayTab: View {
                     }
                 } label: {
                     Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
-                        .font(.title2)
+                        .font(.title3)
                         .foregroundStyle(laneItemColor(emphasis))
+                        .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
+                        .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 1)
                 .accessibilityLabel((laneItemIsCompleted(item) ? "Reopen " : "Complete ") + laneItemTitle(item))
             } else {
                 Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
                     .font(.title3)
                     .foregroundStyle(laneItemColor(emphasis))
-                    .padding(.top, 2)
+                    .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(laneItemTitle(item))
-                    .font(emphasis == .active ? .headline : .body)
+                    .font(.body.weight(emphasis == .active ? .semibold : .regular))
                     .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let description = item.description, !description.isEmpty {
                     Text(description)
@@ -1155,6 +1166,7 @@ private struct TodayTab: View {
                     HStack(spacing: 6) {
                         ForEach(laneItemMetadata(item), id: \.self) { value in
                             Text(value)
+                                .lineLimit(1)
                         }
                     }
                     VStack(alignment: .leading, spacing: 2) {
@@ -1176,6 +1188,7 @@ private struct TodayTab: View {
                     } label: {
                         Image(systemName: "bubble.left")
                             .font(.title3)
+                            .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(.secondary)
@@ -1184,8 +1197,10 @@ private struct TodayTab: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(laneItemBackground(emphasis), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(laneItemBackground(emphasis), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .contain)
         .contextMenu {
             if item.task_kind == .commitment {
                 Button("Move to active task") {
@@ -1437,14 +1452,17 @@ private struct TodayTab: View {
                             } label: {
                                 Label(action.label, systemImage: nowBarActionIcon(action.kind))
                                     .labelStyle(.titleAndIcon)
-                                    .font(.caption2.weight(.semibold))
+                                    .font(.footnote.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.82)
                             }
                             .buttonStyle(.borderless)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
+                            .padding(.horizontal, 9)
+                            .frame(minHeight: AppleUILayout.compactControlHeight)
                             .foregroundStyle(nowBarActionColor(action.kind))
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
                             .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
+                            .accessibilityLabel(action.label)
                         }
                     }
                 }
@@ -2506,12 +2524,13 @@ private struct SurfaceHeroHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Text("Vel")
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.orange)
             Text(title)
-                .font(.caption.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.82)
             Spacer(minLength: 0)
             connectionBadge
             if store.isSyncing {
@@ -2521,6 +2540,7 @@ private struct SurfaceHeroHeader: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minHeight: 32)
         .padding(.horizontal, 2)
         .accessibilityElement(children: .combine)
     }
@@ -2531,13 +2551,14 @@ private struct SurfaceHeroHeader: View {
                 .fill(store.isReachable ? Color.green : Color.orange)
                 .frame(width: 7, height: 7)
             Text("\(store.isReachable ? "Live" : "Cached") · \(connectedClientLabel)")
-                .font(.caption2.weight(.semibold))
+                .font(.footnote.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 6)
         .padding(.vertical, 2)
+        .frame(minHeight: 32)
         .background(.ultraThinMaterial, in: Capsule())
     }
 
