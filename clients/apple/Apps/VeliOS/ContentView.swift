@@ -708,7 +708,7 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
-        .modifier(ScrollEdgeContentMask(topHeight: 52, bottomHeight: 220))
+        .modifier(ScrollEdgeContentMask(topHeight: 52, bottomHeight: 96))
     }
 
     private func formatNowTimestamp(_ timestamp: Int?, timezone: String?) -> String {
@@ -2071,7 +2071,7 @@ private struct ScrollEdgeContentMask: ViewModifier {
         content
             .mask {
                 GeometryReader { proxy in
-                    let bottomClearHeight = min(132, bottomHeight)
+                    let bottomClearHeight = min(36, bottomHeight)
                     let bottomFadeHeight = max(0, bottomHeight - bottomClearHeight)
                     VStack(spacing: 0) {
                         LinearGradient(
@@ -2331,7 +2331,7 @@ private struct FloatingComposerDock: View {
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 128, height: 118)
+            .frame(width: 128, height: 118, alignment: .trailing)
             .offset(x: -1, y: -68)
         }
         .frame(width: dockWidth + 96, height: 174, alignment: .bottom)
