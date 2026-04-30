@@ -127,6 +127,26 @@ final class EndpointResolverTests: XCTestCase {
         )
     }
 
+    func testPhonePairingBaseURLsKeepUsefulFallbacksAfterLAN() {
+        let routes = [
+            URL(string: "http://desktop.tailnet.ts.net:4130")!,
+            URL(string: "http://127.0.0.1:4130")!,
+            URL(string: "https://desktop.example.com:4130")!,
+            URL(string: "http://10.0.0.24:4130")!,
+            URL(string: "http://192.168.1.20:4130")!,
+        ]
+
+        XCTAssertEqual(
+            VelEndpointResolver.phonePairingBaseURLs(routes).map(\.absoluteString),
+            [
+                "http://10.0.0.24:4130",
+                "http://192.168.1.20:4130",
+                "https://desktop.example.com:4130",
+                "http://desktop.tailnet.ts.net:4130",
+            ]
+        )
+    }
+
     private func expectedLoopbackFallbacks() -> [String] {
         #if targetEnvironment(simulator)
         return [

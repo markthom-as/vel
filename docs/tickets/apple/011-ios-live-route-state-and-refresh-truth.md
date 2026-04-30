@@ -1,6 +1,6 @@
 ---
 title: iOS Live Route State And Refresh Truth
-status: planned
+status: completed
 owner: staff-eng
 type: implementation
 priority: high
@@ -84,3 +84,14 @@ Pairing and refresh bugs caused the native app to show cached/unavailable state 
 - Should the cached top badge show the last authority label when offline, or should it switch to the iPhone/client label to emphasize offline mode?
 - What exact label should be canonical for the desktop authority in UI: hostname, mesh authority label, or paired node display name?
 
+# Implementation Notes
+
+- iOS route display now mirrors resolver priority: trusted LAN routes, configured LAN/base routes, discovered routes, Tailscale, then simulator loopback.
+- Pairing/trusted authority refresh keeps all useful non-loopback trusted routes while preserving LAN-before-Tailscale ordering, so a local route does not delete Tailscale fallback.
+- The shared top chrome and System status use one effective authority label from live state, cached `Now` mesh state, or trusted pairing state.
+- Detailed route failures are shown only under System recovery diagnostics.
+
+# Completed Verification
+
+- `swift test --package-path clients/apple/VelAPI`
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`

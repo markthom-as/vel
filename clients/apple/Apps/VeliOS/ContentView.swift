@@ -2286,10 +2286,7 @@ private struct SurfaceHeroHeader: View {
     }
 
     private var connectedClientLabel: String {
-        if let authorityLabel = store.authorityLabel, !authorityLabel.isEmpty {
-            return authorityLabel
-        }
-        if let authorityLabel = store.now?.mesh_summary?.authority_label, !authorityLabel.isEmpty {
+        if let authorityLabel = store.effectiveAuthorityLabel {
             return authorityLabel
         }
         return roleLabel
@@ -3200,12 +3197,12 @@ private struct SettingsTab: View {
     private static func initialBaseURLOverride() -> String {
         let defaults = UserDefaults.standard
         let keys = [
-            "vel_tailscale_url",
-            "vel_base_url",
             "vel_lan_base_url",
-            "tailscale_base_url",
-            "base_url",
             "lan_base_url",
+            "vel_base_url",
+            "base_url",
+            "vel_tailscale_url",
+            "tailscale_base_url",
         ]
         for key in keys {
             if let value = defaults.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -3272,7 +3269,7 @@ private struct SettingsTab: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                Text(store.isReachable ? "Live" : "Cached")
+                Text(systemConnectionLabel)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(store.isReachable ? .green : .orange)
             }
@@ -3283,6 +3280,14 @@ private struct SettingsTab: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.vertical, 4)
+    }
+
+    private var systemConnectionLabel: String {
+        let state = store.isReachable ? "Live" : "Cached"
+        guard let authority = store.effectiveAuthorityLabel else {
+            return state
+        }
+        return "\(state) · \(authority)"
     }
 
     private func systemDetailList(compact: Bool) -> some View {
@@ -3631,7 +3636,7 @@ private struct SettingsTab: View {
             }
             .velActionButtonStyle()
 
-            Text("Resolution order: vel_tailscale_url, vel_base_url, vel_lan_base_url, discovered routes, localhost.")
+            Text("Resolution order: trusted LAN routes, configured LAN/base routes, discovered routes, Tailscale, then simulator loopback.")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -4073,6 +4078,15 @@ private struct SettingsTab: View {
                 Text(message)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if let routeAttemptSummary = store.routeAttemptSummary, !routeAttemptSummary.isEmpty {
+                DisclosureGroup("Route attempts") {
+                    Text(routeAttemptSummary)
+                        .font(.caption2.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                }
             }
         }
 
@@ -4867,7 +4881,7 @@ private struct ConnectionSummaryRow: View {
             )
             .font(.subheadline)
 
-            if let authority = store.authorityLabel {
+            if let authority = store.effectiveAuthorityLabel {
                 Text("Authority: \(authority)")
                     .font(.caption)
                     .foregroundStyle(.secondary)

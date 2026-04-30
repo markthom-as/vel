@@ -82,12 +82,12 @@ final class VelClientStore: ObservableObject {
     var configuredBaseURLHint: String? {
         let defaults = UserDefaults.standard
         let keys = [
-            "vel_tailscale_url",
-            "vel_base_url",
             "vel_lan_base_url",
-            "tailscale_base_url",
-            "base_url",
             "lan_base_url",
+            "vel_base_url",
+            "base_url",
+            "vel_tailscale_url",
+            "tailscale_base_url",
         ]
         for key in keys {
             if let value = defaults.string(forKey: key)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -112,6 +112,14 @@ final class VelClientStore: ObservableObject {
             label: "Discovered routes",
             urls: VelEndpointResolver.discoveredBaseURLs()
         )
+    }
+
+    var effectiveAuthorityLabel: String? {
+        Self.firstNonEmpty([
+            authorityLabel,
+            now?.mesh_summary?.authority_label,
+            trustedAuthority?.authority_display_name,
+        ])
     }
 
     private var routeAttemptFailures: [String] = []
@@ -169,12 +177,7 @@ final class VelClientStore: ObservableObject {
 
     private static func trustedAuthorityBaseURLs(from artifact: TrustBootstrapArtifactData) -> [URL] {
         let urls = artifact.endpoints.compactMap { URL(string: $0.base_url) }
-        let sorted = VelEndpointResolver.phonePairingBaseURLs(urls)
-        let lanRoutes = sorted.filter { url in
-            guard let host = url.host?.lowercased() else { return false }
-            return isLocalLANHost(host)
-        }
-        return lanRoutes.isEmpty ? sorted : lanRoutes
+        return VelEndpointResolver.phonePairingBaseURLs(urls)
     }
 
     private static func uniqueBaseURLs(_ groups: [[URL]]) -> [URL] {
@@ -422,6 +425,16 @@ final class VelClientStore: ObservableObject {
         let omittedCount = failures.count - visibleFailures.count
         let suffix = omittedCount > 0 ? "\n+\(omittedCount) earlier route failure\(omittedCount == 1 ? "" : "s")" : ""
         return "Route failures:\n\(visibleFailures.joined(separator: "\n"))\(suffix)"
+    }
+
+    private static func firstNonEmpty(_ values: [String?]) -> String? {
+        for value in values {
+            let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !trimmed.isEmpty {
+                return trimmed
+            }
+        }
+        return nil
     }
 
     func refreshSignals() async {
@@ -1096,21 +1109,6 @@ final class VelClientStore: ObservableObject {
         case (192, 168):
             return true
         case (100, 64...127):
-            return true
-        default:
-            return false
-        }
-    }
-
-    private static func isLocalLANHost(_ host: String) -> Bool {
-        let octets = host.split(separator: ".").compactMap { Int($0) }
-        guard octets.count == 4 else { return false }
-        switch (octets[0], octets[1]) {
-        case (10, _):
-            return true
-        case (172, 16...31):
-            return true
-        case (192, 168):
             return true
         default:
             return false
