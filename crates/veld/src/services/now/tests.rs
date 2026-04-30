@@ -64,6 +64,62 @@ fn due_today_with_time_outranks_no_due_task() {
 }
 
 #[test]
+fn todoist_all_day_due_today_is_not_overdue_after_midnight_utc() {
+    let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver").unwrap();
+    let now = OffsetDateTime::parse(
+        "2026-04-30T23:30:00Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+    let due_at = OffsetDateTime::parse(
+        "2026-04-30T00:00:00Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+
+    let (label, is_overdue) = due_label_for_lane_item(
+        Some(due_at),
+        Some("2026-04-30"),
+        "next_up",
+        &timezone,
+        now,
+        &current_day,
+    );
+
+    assert_eq!(label.as_deref(), Some("Today"));
+    assert!(!is_overdue);
+}
+
+#[test]
+fn todoist_all_day_due_before_current_day_is_overdue() {
+    let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver").unwrap();
+    let now = OffsetDateTime::parse(
+        "2026-04-30T15:00:00Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+    let due_at = OffsetDateTime::parse(
+        "2026-04-29T00:00:00Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+
+    let (label, is_overdue) = due_label_for_lane_item(
+        Some(due_at),
+        Some("2026-04-29"),
+        "next_up",
+        &timezone,
+        now,
+        &current_day,
+    );
+
+    assert_eq!(label.as_deref(), Some("Overdue"));
+    assert!(is_overdue);
+}
+
+#[test]
 fn calendar_event_from_signal_applies_persisted_override() {
     let signal = vel_storage::SignalRecord {
         signal_id: "sig_calendar_1".to_string(),

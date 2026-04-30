@@ -1,9 +1,9 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use reqwest::{Method, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value as JsonValue};
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::{format_description::well_known::Rfc3339, Date, Month, OffsetDateTime, Time};
 use vel_core::{
     Commitment, CommitmentStatus, ConflictCaseKind, IntegrationConnectionId,
     IntegrationConnectionStatus, IntegrationFamily, IntegrationProvider, IntegrationSourceRef,
@@ -272,6 +272,10 @@ pub(crate) async fn sync_todoist(storage: &Storage) -> Result<Option<u32>, AppEr
         .collect::<HashMap<_, _>>();
     let connection_id = ensure_todoist_connection(storage).await?;
     let existing_commitments = storage.list_commitments(None, None, None, 2000).await?;
+    let active_todoist_ids = tasks
+        .iter()
+        .map(|task| task.id.clone())
+        .collect::<HashSet<_>>();
     let mut signals_count = 0u32;
 
     for item in tasks
@@ -306,6 +310,7 @@ pub(crate) async fn sync_todoist(storage: &Storage) -> Result<Option<u32>, AppEr
             signals_count += 1;
         }
     }
+    cancel_missing_todoist_commitments(storage, &existing_commitments, &active_todoist_ids).await?;
 
     settings.last_sync_at = Some(now_ts());
     settings.last_sync_status = Some("ok".to_string());
@@ -388,6 +393,50 @@ async fn cancel_duplicate_todoist_commitments(
     Ok(())
 }
 
+async fn cancel_missing_todoist_commitments(
+    storage: &Storage,
+    commitments: &[Commitment],
+    active_todoist_ids: &HashSet<String>,
+) -> Result<(), AppError> {
+    for commitment in commitments {
+        if commitment.source_type != TODOIST_PROVIDER_KEY
+            || commitment.status != CommitmentStatus::Open
+        {
+            continue;
+        }
+
+        let Some(todoist_id) = todoist_commitment_remote_id(commitment) else {
+            continue;
+        };
+        if active_todoist_ids.contains(&todoist_id) {
+            continue;
+        }
+
+        let mut metadata = commitment.metadata_json.clone();
+        if let Some(object) = metadata.as_object_mut() {
+            object.insert(
+                "missing_resolution".to_string(),
+                JsonValue::String("todoist_sync_missing_from_active_tasks".to_string()),
+            );
+            object.insert("missing_resolved_at".to_string(), JsonValue::from(now_ts()));
+        }
+
+        storage
+            .update_commitment(
+                commitment.id.as_ref(),
+                None,
+                Some(CommitmentStatus::Cancelled),
+                Some(None),
+                None,
+                None,
+                Some(&metadata),
+            )
+            .await?;
+    }
+
+    Ok(())
+}
+
 fn todoist_commitment_matches_remote(
     commitment: &Commitment,
     source_id: &str,
@@ -395,6 +444,16 @@ fn todoist_commitment_matches_remote(
 ) -> bool {
     commitment.source_id.as_deref() == Some(source_id)
         || todoist_id_from_metadata(&commitment.metadata_json).as_deref() == Some(todoist_id)
+}
+
+fn todoist_commitment_remote_id(commitment: &Commitment) -> Option<String> {
+    todoist_id_from_metadata(&commitment.metadata_json).or_else(|| {
+        commitment
+            .source_id
+            .as_deref()
+            .and_then(|source_id| source_id.strip_prefix("todoist_"))
+            .map(ToOwned::to_owned)
+    })
 }
 
 pub(crate) async fn list_completed_todoist_tasks_for_window(
@@ -1208,6 +1267,7 @@ async fn persist_todoist_task(
         .unwrap_or(false);
     let is_inbox_project = item.project_id.as_deref() == persisted_inbox_project_id.as_deref()
         || (persisted_inbox_project_id.is_none() && is_named_inbox);
+    let timezone = crate::services::timezone::resolve_timezone(storage).await?;
     let resolved_project = if is_inbox_project {
         ResolvedTodoistProject {
             upstream_id: item.project_id.clone(),
@@ -1223,9 +1283,9 @@ async fn persist_todoist_task(
         .project_id
         .as_ref()
         .map(|project_id| todoist_source_ref(connection_id, project_id));
-    let due_ts = parse_due_timestamp(item);
+    let due_ts = parse_due_timestamp(item, &timezone);
     let due_at = due_ts.and_then(|timestamp| OffsetDateTime::from_unix_timestamp(timestamp).ok());
-    let deadline_ts = parse_deadline_timestamp(item);
+    let deadline_ts = parse_deadline_timestamp(item, &timezone);
     let deadline_at =
         deadline_ts.and_then(|timestamp| OffsetDateTime::from_unix_timestamp(timestamp).ok());
     let source_id = format!("todoist_{}", item.id);
@@ -1242,6 +1302,8 @@ async fn persist_todoist_task(
         "updated_at": item.updated_at,
         "checked": item.checked.unwrap_or(false),
         "is_inbox_project": is_inbox_project,
+        "due": item.due,
+        "has_due_time": item.due.as_ref().and_then(|due| due.datetime.as_ref()).is_some(),
         "deadline_at": deadline_at.and_then(|value| value.format(&Rfc3339).ok()),
         "deadline": item.deadline,
     });
@@ -1645,18 +1707,73 @@ fn infer_todoist_kind(task: &TodoistTask) -> &'static str {
     }
 }
 
-fn parse_due_timestamp(task: &TodoistTask) -> Option<i64> {
+fn parse_due_timestamp(
+    task: &TodoistTask,
+    timezone: &crate::services::timezone::ResolvedTimeZone,
+) -> Option<i64> {
     task.due
         .as_ref()
         .and_then(|due| due.datetime.as_deref().or(due.date.as_deref()))
-        .and_then(parse_iso_datetime)
+        .and_then(|value| parse_todoist_datetime(value, timezone))
 }
 
-fn parse_deadline_timestamp(task: &TodoistTask) -> Option<i64> {
+fn parse_deadline_timestamp(
+    task: &TodoistTask,
+    timezone: &crate::services::timezone::ResolvedTimeZone,
+) -> Option<i64> {
     task.deadline
         .as_ref()
         .and_then(|deadline| deadline.datetime.as_deref().or(deadline.date.as_deref()))
-        .and_then(parse_iso_datetime)
+        .and_then(|value| parse_todoist_datetime(value, timezone))
+}
+
+fn parse_todoist_datetime(
+    value: &str,
+    timezone: &crate::services::timezone::ResolvedTimeZone,
+) -> Option<i64> {
+    let trimmed = value.trim();
+    if has_explicit_timezone(trimmed) {
+        return parse_iso_datetime(trimmed);
+    }
+    if trimmed.len() == 10 {
+        return parse_iso_datetime(trimmed);
+    }
+    parse_floating_local_datetime(trimmed, timezone)
+}
+
+fn has_explicit_timezone(value: &str) -> bool {
+    value.ends_with('Z')
+        || value
+            .get(10..)
+            .is_some_and(|time_part| time_part.contains('+') || time_part.contains('-'))
+}
+
+fn parse_floating_local_datetime(
+    value: &str,
+    timezone: &crate::services::timezone::ResolvedTimeZone,
+) -> Option<i64> {
+    let date_part = value.get(0..10)?;
+    let time_part = value.get(11..)?;
+    let ymd = date_part.split('-').collect::<Vec<_>>();
+    if ymd.len() != 3 {
+        return None;
+    }
+    let year = ymd[0].parse::<i32>().ok()?;
+    let month = ymd[1].parse::<u8>().ok()?;
+    let day = ymd[2].parse::<u8>().ok()?;
+    let hms = time_part.split(':').collect::<Vec<_>>();
+    if hms.len() < 2 {
+        return None;
+    }
+    let hour = hms.first().and_then(|value| value.parse::<u8>().ok())?;
+    let minute = hms.get(1).and_then(|value| value.parse::<u8>().ok())?;
+    let second = hms
+        .get(2)
+        .and_then(|value| value.parse::<u8>().ok())
+        .unwrap_or(0);
+    let date = Date::from_calendar_date(year, Month::try_from(month).ok()?, day).ok()?;
+    let time = Time::from_hms(hour, minute, second).ok()?;
+    crate::services::timezone::local_datetime_timestamp(timezone, date, time).ok()
 }
 
 fn todoist_signal_source_ref(task: &TodoistTask, due_ts: Option<i64>) -> String {
@@ -1850,10 +1967,37 @@ mod tests {
             updated_at: None,
         };
 
-        let due_ts = parse_due_timestamp(&task).expect("date-only due should parse");
+        let timezone = crate::services::timezone::ResolvedTimeZone::utc();
+        let due_ts = parse_due_timestamp(&task, &timezone).expect("date-only due should parse");
         let due_at = OffsetDateTime::from_unix_timestamp(due_ts).expect("valid timestamp");
         assert_eq!(due_at.date().to_string(), "2026-03-22");
         assert_eq!(due_at.time().to_string(), "0:00:00.0");
+    }
+
+    #[test]
+    fn parses_floating_todoist_due_datetime_in_local_timezone() {
+        let task = TodoistTask {
+            id: "task_1".to_string(),
+            content: "Take bedtime pills".to_string(),
+            labels: vec![],
+            project_id: None,
+            priority: None,
+            checked: Some(false),
+            due: Some(TodoistDue {
+                date: Some("2026-04-30T23:00:00".to_string()),
+                datetime: None,
+            }),
+            deadline: None,
+            updated_at: None,
+        };
+        let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver")
+            .expect("timezone should parse");
+
+        let due_ts = parse_due_timestamp(&task, &timezone).expect("floating due should parse");
+        let due_at = OffsetDateTime::from_unix_timestamp(due_ts).expect("valid timestamp");
+
+        assert_eq!(due_at.date().to_string(), "2026-05-01");
+        assert_eq!(due_at.time().to_string(), "5:00:00.0");
     }
 
     #[tokio::test]
@@ -2220,6 +2364,59 @@ mod tests {
         assert_eq!(
             stale.metadata_json["duplicate_of_commitment_id"].as_str(),
             Some(canonical_id.as_ref())
+        );
+    }
+
+    #[tokio::test]
+    async fn todoist_sync_cancels_open_commitments_missing_from_active_tasks() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let stale_id = storage
+            .insert_commitment(CommitmentInsert {
+                text: "Moved upstream".to_string(),
+                source_type: TODOIST_PROVIDER_KEY.to_string(),
+                source_id: "todoist_missing_task".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: Some(OffsetDateTime::now_utc() - time::Duration::days(1)),
+                project: Some("old".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(json!({ "todoist_id": "missing_task" })),
+            })
+            .await
+            .unwrap();
+        storage
+            .insert_commitment(CommitmentInsert {
+                text: "Still active".to_string(),
+                source_type: TODOIST_PROVIDER_KEY.to_string(),
+                source_id: "todoist_active_task".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: None,
+                project: Some("current".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(json!({ "todoist_id": "active_task" })),
+            })
+            .await
+            .unwrap();
+        let commitments = storage
+            .list_commitments(None, None, None, 100)
+            .await
+            .unwrap();
+        let active_todoist_ids = HashSet::from(["active_task".to_string()]);
+
+        cancel_missing_todoist_commitments(&storage, &commitments, &active_todoist_ids)
+            .await
+            .unwrap();
+
+        let stale = storage
+            .get_commitment_by_id(stale_id.as_ref())
+            .await
+            .unwrap()
+            .expect("stale commitment should exist");
+        assert_eq!(stale.status, CommitmentStatus::Cancelled);
+        assert_eq!(stale.due_at, None);
+        assert_eq!(
+            stale.metadata_json["missing_resolution"].as_str(),
+            Some("todoist_sync_missing_from_active_tasks")
         );
     }
 

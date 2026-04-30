@@ -270,6 +270,7 @@ pub struct NowTaskOutput {
     pub tags: Vec<String>,
     pub source_type: String,
     pub due_at: Option<OffsetDateTime>,
+    pub due_date: Option<String>,
     pub deadline: Option<OffsetDateTime>,
     pub project: Option<String>,
     pub is_inbox_project: bool,

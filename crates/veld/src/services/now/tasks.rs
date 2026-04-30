@@ -456,8 +456,14 @@ pub(in crate::services::now) fn task_output_to_lane_item(
     now: OffsetDateTime,
     current_day: &crate::services::timezone::CurrentDayWindow,
 ) -> NowTaskLaneItemOutput {
-    let (due_label, is_overdue) =
-        due_label_for_lane_item(task.due_at, lane, timezone, now, current_day);
+    let (due_label, is_overdue) = due_label_for_lane_item(
+        task.due_at,
+        task.due_date.as_deref(),
+        lane,
+        timezone,
+        now,
+        current_day,
+    );
     let (deadline_label, deadline_passed) =
         deadline_label_for_lane_item(task.deadline, timezone, now);
     NowTaskLaneItemOutput {
@@ -509,6 +515,7 @@ pub(in crate::services::now) fn format_local_time_label(
 
 pub(in crate::services::now) fn due_label_for_lane_item(
     due_at: Option<OffsetDateTime>,
+    due_date: Option<&str>,
     lane: &str,
     timezone: &crate::services::timezone::ResolvedTimeZone,
     now: OffsetDateTime,
@@ -525,12 +532,26 @@ pub(in crate::services::now) fn due_label_for_lane_item(
         );
     };
 
-    if due_at.unix_timestamp() < now.unix_timestamp() {
+    let due_session_date = due_date
+        .map(str::trim)
+        .filter(|value| value.len() == 10)
+        .map(ToOwned::to_owned)
+        .or_else(|| crate::services::timezone::current_day_date_string(timezone, due_at).ok());
+
+    if due_date.is_some() {
+        if due_session_date.as_deref() == Some(current_day.session_date.as_str()) {
+            return (Some("Today".to_string()), false);
+        }
+        if due_session_date
+            .as_deref()
+            .is_some_and(|value| value < current_day.session_date.as_str())
+        {
+            return (Some("Overdue".to_string()), true);
+        }
+    } else if due_at.unix_timestamp() < now.unix_timestamp() {
         return (Some("Overdue".to_string()), true);
     }
 
-    let due_session_date =
-        crate::services::timezone::current_day_date_string(timezone, due_at).ok();
     if due_session_date.as_deref() == Some(current_day.session_date.as_str()) {
         return (Some("Today".to_string()), false);
     }
@@ -688,10 +709,12 @@ pub(in crate::services::now) fn commitment_matches_next_up_due_context(
     current_day: &crate::services::timezone::CurrentDayWindow,
 ) -> bool {
     let due_ts = commitment.due_at.map(|value| value.unix_timestamp());
-    let due_session_date = commitment
-        .due_at
-        .and_then(|value| crate::services::timezone::current_day_date_string(timezone, value).ok());
-    due_ts.is_some_and(|value| value < now.unix_timestamp())
+    let due_session_date = commitment_due_session_date(commitment, timezone);
+    due_session_date
+        .as_deref()
+        .is_some_and(|value| value < current_day.session_date.as_str())
+        || (commitment_due_date(commitment).is_none()
+            && due_ts.is_some_and(|value| value < now.unix_timestamp()))
         || due_session_date.as_deref() == Some(current_day.session_date.as_str())
 }
 
@@ -702,9 +725,7 @@ pub(in crate::services::now) fn commitment_priority_key(
     current_day: &crate::services::timezone::CurrentDayWindow,
 ) -> (u8, i64) {
     let due_ts = commitment.due_at.map(|value| value.unix_timestamp());
-    let due_at = commitment.due_at;
-    let due_session_date = due_at
-        .and_then(|value| crate::services::timezone::current_day_date_string(timezone, value).ok());
+    let due_session_date = commitment_due_session_date(commitment, timezone);
     let has_due_time = commitment
         .metadata_json
         .get("has_due_time")
@@ -714,7 +735,12 @@ pub(in crate::services::now) fn commitment_priority_key(
         && due_session_date.as_deref() == Some(current_day.session_date.as_str())
     {
         0
-    } else if due_ts.is_some_and(|value| value < now.unix_timestamp()) {
+    } else if due_session_date
+        .as_deref()
+        .is_some_and(|value| value < current_day.session_date.as_str())
+        || (commitment_due_date(commitment).is_none()
+            && due_ts.is_some_and(|value| value < now.unix_timestamp()))
+    {
         1
     } else if due_ts.is_some_and(|value| {
         has_due_time && value >= current_day.start_ts && value < current_day.end_ts
@@ -736,6 +762,37 @@ pub(in crate::services::now) fn todoist_priority(commitment: &Commitment) -> i64
         .get("priority")
         .and_then(|value| value.as_i64())
         .unwrap_or(1)
+}
+
+fn commitment_due_date(commitment: &Commitment) -> Option<String> {
+    commitment
+        .metadata_json
+        .get("due")
+        .and_then(|value| {
+            let has_datetime = value
+                .get("datetime")
+                .and_then(JsonValue::as_str)
+                .is_some_and(|datetime| !datetime.trim().is_empty());
+            if has_datetime {
+                None
+            } else {
+                value.get("date").and_then(JsonValue::as_str)
+            }
+        })
+        .map(str::trim)
+        .filter(|value| value.len() == 10)
+        .map(ToOwned::to_owned)
+}
+
+fn commitment_due_session_date(
+    commitment: &Commitment,
+    timezone: &crate::services::timezone::ResolvedTimeZone,
+) -> Option<String> {
+    commitment_due_date(commitment).or_else(|| {
+        commitment.due_at.and_then(|value| {
+            crate::services::timezone::current_day_date_string(timezone, value).ok()
+        })
+    })
 }
 
 pub(in crate::services::now) fn todoist_updated_at(commitment: &Commitment) -> i64 {
@@ -814,6 +871,7 @@ pub(in crate::services::now) fn now_task(commitment: &Commitment) -> NowTaskOutp
         tags,
         source_type: commitment.source_type.clone(),
         due_at: commitment.due_at,
+        due_date: commitment_due_date(commitment),
         deadline,
         project: normalized_now_task_project(commitment),
         is_inbox_project,
