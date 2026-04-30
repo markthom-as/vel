@@ -35,6 +35,10 @@ Apple clients follow the same shell policy as web:
 
 Apple embodiment remains intentionally compact and backend-first. It should reuse typed backend state and keep deeper runtime/internal detail progressively disclosed instead of teaching implementation categories by default. Native quick-entry, voice, and offline affordances are wrappers over backend-owned routing and continuity, not separate Apple-local product logic.
 
+Shared Apple assets:
+
+- `Apps/Shared/Assets.xcassets` holds the cross-target accent color and shared app icon resources for `VeliOS`, `VelWatch`, and `VelMac`.
+
 Current architecture and planning references: [Master Plan](../../docs/MASTER_PLAN.md), [overarching concept spec](../../docs/cognitive-agent-architecture/00-overarching-architecture-and-concept-spec.md), [HLC sync implementation ticket](../../docs/tickets/phase-2/005-hlc-sync-implementation.md), and [tester-readiness onboarding ticket](../../docs/tickets/phase-2/012-tester-readiness-onboarding.md).
 
 ## Prerequisites

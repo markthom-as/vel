@@ -26,6 +26,9 @@
 		A1B2C3D40000000400000001 /* VelAPI in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000A00000001 /* VelAPI */; };
 		A1B2C3D40000000400000002 /* VelAPI in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000A00000002 /* VelAPI */; };
 		A1B2C3D40000000400000003 /* XCTest.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000100000004 /* XCTest.framework */; };
+		B1A9C0D10000000300000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1A9C0D10000000100000001 /* Assets.xcassets */; };
+		B1A9C0D10000000300000002 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1A9C0D10000000100000001 /* Assets.xcassets */; };
+		B1A9C0D10000000300000003 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1A9C0D10000000100000001 /* Assets.xcassets */; };
 		A1B2C3D40000000E00000001 /* VelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000200000001 /* VelApp.swift */; settings = {ATTRIBUTES = (); }; };
 		A1B2C3D40000000E00000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000200000002 /* ContentView.swift */; settings = {ATTRIBUTES = (); }; };
 		A1B2C3D40000000E00000003 /* VelWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000200000003 /* VelWatchApp.swift */; settings = {ATTRIBUTES = (); }; };
@@ -94,6 +97,7 @@
 		A1B2C3D40000000200000003 /* VelWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VelWatchApp.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000200000004 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A1B2C3D40000000200000005 /* VeliOSTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VeliOSTests.swift; sourceTree = "<group>"; };
+		B1A9C0D10000000100000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C013C0C0BEA444F7A8324FFE /* VelWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VelWidgetBundle.swift; sourceTree = "<group>"; };
 		C5C02F5CF71715FF7A67D762 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
@@ -177,6 +181,14 @@
 			path = VelMac;
 			sourceTree = "<group>";
 		};
+		B1A9C0D10000000200000001 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				B1A9C0D10000000100000001 /* Assets.xcassets */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		959D6BB19165B8E671A01226 /* iOS */ = {
 			isa = PBXGroup;
 			children = (
@@ -209,6 +221,7 @@
 				A1B2C3D40000000500000004 /* VeliOS */,
 				A1B2C3D40000000500000005 /* VelWatch */,
 				A1B2C3D40000000500000006 /* VeliOSTests */,
+				B1A9C0D10000000200000001 /* Shared */,
 				5822A76A94C3B0A9F819D0BC /* VelMac */,
 				F764C1E9D3F75AD799F0B619 /* VelWidgetExtension */,
 				DBB9C3ACD3A2179122BEFBDB /* VelIntentsExtension */,
@@ -457,6 +470,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1A9C0D10000000300000003 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -464,6 +478,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1A9C0D10000000300000001 /* Assets.xcassets in Resources */,
 				8C9F6A7B1D2E3F4051627384 /* LaunchScreen.storyboard in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -472,6 +487,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1A9C0D10000000300000002 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -823,6 +839,8 @@
 		A1B2C3D40000000F00000005 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
@@ -846,6 +864,8 @@
 		A1B2C3D40000000F00000006 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = "";
