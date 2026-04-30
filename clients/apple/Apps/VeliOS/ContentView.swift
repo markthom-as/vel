@@ -289,7 +289,6 @@ struct ContentView: View {
                     text: $dockComposerText,
                     isSyncing: store.isSyncing,
                     onOpenCapture: { quickEntrySurface = .capture },
-                    onOpenVoice: { quickEntrySurface = .voice },
                     onSubmitText: submitDockComposerText
                 )
             }
@@ -2121,11 +2120,11 @@ private struct FloatingComposerDock: View {
     @Binding var text: String
     let isSyncing: Bool
     let onOpenCapture: () -> Void
-    let onOpenVoice: () -> Void
     let onSubmitText: (String) -> Void
 
     @FocusState private var composerFocused: Bool
     @Namespace private var glassNamespace
+    private let dockWidth: CGFloat = 326
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2210,25 +2209,13 @@ private struct FloatingComposerDock: View {
                         composerFocused = false
                     }
 
-                ComposerActionButton(
-                    systemImage: "mic.fill",
-                    accessibilityLabel: "Start voice capture",
-                    foreground: .white,
-                    tint: Color.orange.opacity(0.36),
-                    size: 34,
-                    useGlass: useGlass,
-                    namespace: glassNamespace,
-                    id: "voice",
-                    action: onOpenVoice
-                )
-
                 Color.clear
-                    .frame(width: 102, height: 1)
+                    .frame(width: 86, height: 1)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 4)
-            .frame(maxWidth: 410)
+            .frame(width: dockWidth)
             .background {
                 FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
             }
@@ -2243,10 +2230,10 @@ private struct FloatingComposerDock: View {
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 118, height: 72)
-            .offset(x: 9, y: -2)
+            .frame(width: 104, height: 84)
+            .offset(x: 5, y: -2)
         }
-        .frame(maxWidth: 410)
+        .frame(width: dockWidth + 18, height: 88, alignment: .center)
     }
 }
 
@@ -2333,11 +2320,11 @@ private struct SurfaceOrbCluster: View {
     private func orbOffset(for surface: AppleSurface) -> CGSize {
         switch surface {
         case .now:
-            return CGSize(width: -62, height: -20)
+            return CGSize(width: -55, height: -26)
         case .threads:
-            return CGSize(width: -36, height: 19)
+            return CGSize(width: -52, height: 24)
         case .system:
-            return CGSize(width: -3, height: -3)
+            return CGSize(width: -9, height: 0)
         }
     }
 }
@@ -2378,7 +2365,7 @@ private struct ComposerActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: systemImage == "mic.fill" ? 16 : 15, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .frame(width: size, height: size)
                 .foregroundStyle(foreground)
                 .contentShape(Circle())
