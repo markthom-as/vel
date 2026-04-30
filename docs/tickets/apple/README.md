@@ -42,12 +42,24 @@ Evidence inspected:
 3. [003 - iOS Threads Composer And Keyboard Ergonomics](003-ios-threads-composer-and-keyboard-ergonomics.md)
 4. [004 - iOS System Pairing And Settings Information Architecture](004-ios-system-pairing-and-settings-information-architecture.md)
 5. [005 - iOS Real Device Visual Verification Matrix](005-ios-real-device-visual-verification-matrix.md)
+6. [006 - iOS Feedback Outstanding Web Parity Audit](006-ios-feedback-outstanding-web-parity-audit.md)
+7. [007 - iOS Now Operating Queue Web Parity](007-ios-now-operating-queue-web-parity.md)
+8. [008 - iOS Floating Composer Liquid Glass Interaction](008-ios-floating-composer-liquid-glass-interaction.md)
+9. [009 - iOS Threads Compact Workspace Parity](009-ios-threads-compact-workspace-parity.md)
+10. [010 - iOS System Native Settings Tree](010-ios-system-native-settings-tree.md)
+11. [011 - iOS Live Route State And Refresh Truth](011-ios-live-route-state-and-refresh-truth.md)
 
 # Recommended Execution Order
 
-1. Land `001` first so duplicated chrome and file structure are cleaned before screen-specific work.
-2. Run `002`, `003`, and `004` in parallel after `001`; their write scopes should stay disjoint.
-3. Run `005` last as the visual proof gate, or keep it open while each implementation ticket contributes screenshots.
+1. Use `006` as the current feedback audit and do not treat partial notes in `001` through `005` as completion.
+2. Land enough of `001` to extract shared shell/core pieces before broad screen rewrites.
+3. Run `007`, `008`, `009`, `010`, and `011` as separate slices with disjoint write scopes where possible:
+   - `007`: Now surface and operating queue
+   - `008`: shared composer dock and orb interaction
+   - `009`: Threads workspace
+   - `010`: System settings tree
+   - `011`: route/live/cached truth
+4. Keep `005` open as the visual proof gate while each implementation ticket contributes screenshots.
 
 # Shared Acceptance Bar
 
