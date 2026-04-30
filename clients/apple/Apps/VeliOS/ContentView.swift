@@ -708,6 +708,7 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
+        .modifier(ScrollEdgeFadeOverlay(topHeight: 34, bottomHeight: 108))
     }
 
     private func formatNowTimestamp(_ timestamp: Int?, timezone: String?) -> String {
@@ -818,33 +819,33 @@ private struct TodayTab: View {
     @ViewBuilder
     private var nudgeSection: some View {
         if !visibleNudgeBars.isEmpty {
-            CompactPanel {
-                VStack(alignment: .leading, spacing: 8) {
-                    collapsiblePanelHeader(
-                        "Nudges",
-                        count: visibleNudgeBars.count,
-                        icon: "exclamationmark.triangle",
-                        tint: .secondary,
-                        isExpanded: nudgesExpanded
-                    ) {
-                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                            nudgesExpanded.toggle()
-                        }
+            VStack(alignment: .leading, spacing: 8) {
+                collapsiblePanelHeader(
+                    "Nudges",
+                    count: visibleNudgeBars.count,
+                    icon: "exclamationmark.triangle",
+                    tint: .secondary,
+                    isExpanded: nudgesExpanded
+                ) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        nudgesExpanded.toggle()
                     }
+                }
 
-                    if nudgesExpanded {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 8) {
-                                ForEach(visibleNudgeBars) { bar in
-                                    compactNowBar(bar)
-                                        .frame(width: 292)
-                                }
+                if nudgesExpanded {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 8) {
+                            ForEach(visibleNudgeBars) { bar in
+                                compactNowBar(bar)
+                                    .frame(width: 292)
                             }
                         }
                     }
+                    .modifier(HorizontalCarouselEdgeHints())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 2)
         }
     }
 
@@ -2062,6 +2063,91 @@ private struct TopAlignedScrollContent: ViewModifier {
     }
 }
 
+private struct ScrollEdgeFadeOverlay: ViewModifier {
+    let topHeight: CGFloat
+    let bottomHeight: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemGroupedBackground).opacity(0.88),
+                        Color(uiColor: .systemGroupedBackground).opacity(0)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: topHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .overlay(alignment: .bottom) {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemGroupedBackground).opacity(0),
+                        Color(uiColor: .systemGroupedBackground).opacity(0.92)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: bottomHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+    }
+}
+
+private struct SurfaceHeaderFadeBackground: View {
+    var body: some View {
+        LinearGradient(
+            colors: [
+                Color(uiColor: .systemGroupedBackground),
+                Color(uiColor: .systemGroupedBackground).opacity(0.86),
+                Color(uiColor: .systemGroupedBackground).opacity(0)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        .frame(height: 82)
+        .offset(y: -20)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HorizontalCarouselEdgeHints: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .leading) {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemGroupedBackground),
+                        Color(uiColor: .systemGroupedBackground).opacity(0)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 18)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .overlay(alignment: .trailing) {
+                LinearGradient(
+                    colors: [
+                        Color(uiColor: .systemGroupedBackground).opacity(0),
+                        Color(uiColor: .systemGroupedBackground)
+                    ],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: 44)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+    }
+}
+
 private struct SurfaceSectionCard<Content: View>: View {
     let title: String
     let content: Content
@@ -2237,10 +2323,10 @@ private struct FloatingComposerDock: View {
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 46, height: 118)
+            .frame(width: 128, height: 118)
             .offset(x: -1, y: -68)
         }
-        .frame(width: dockWidth + 18, height: 174, alignment: .bottom)
+        .frame(width: dockWidth + 96, height: 174, alignment: .bottom)
     }
 }
 
@@ -2249,6 +2335,9 @@ private struct ComposerSurfaceStack: View {
     let isSyncing: Bool
     let useGlass: Bool
     let namespace: Namespace.ID
+
+    @State private var labelsVisible = false
+    @State private var dragAnchorSurface: AppleSurface?
 
     var body: some View {
         ZStack(alignment: .trailing) {
@@ -2263,14 +2352,29 @@ private struct ComposerSurfaceStack: View {
             }
         }
         .contentShape(Rectangle())
-        .gesture(
-            DragGesture(minimumDistance: 14)
-                .onEnded { value in
-                    if value.translation.width < -18 {
-                        cycleSurface(by: 1)
-                    } else if value.translation.width > 18 {
-                        cycleSurface(by: -1)
-                    }
+        .onLongPressGesture(
+            minimumDuration: 0.28,
+            maximumDistance: 18,
+            pressing: { pressing in
+                if !pressing {
+                    endSurfaceDrag()
+                }
+            },
+            perform: {
+                dragAnchorSurface = selectedSurface
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    labelsVisible = true
+                }
+            }
+        )
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard labelsVisible else { return }
+                    updateSurfaceSelection(for: value.translation.height)
+                }
+                .onEnded { _ in
+                    endSurfaceDrag()
                 }
         )
         .accessibilityElement(children: .contain)
@@ -2278,24 +2382,36 @@ private struct ComposerSurfaceStack: View {
 
     @ViewBuilder
     private var surfaceStack: some View {
-        VStack(spacing: 7) {
+        VStack(alignment: .trailing, spacing: 7) {
             ForEach(AppleSurface.allCases) { surface in
-                surfaceBead(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+                surfaceBead(surface, isActive: surface == selectedSurface, useGlass: useGlass, showsLabel: labelsVisible)
                     .zIndex(surface == selectedSurface ? 10 : 1)
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: labelsVisible)
     }
 
     @ViewBuilder
-    private func surfaceBead(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
+    private func surfaceBead(_ surface: AppleSurface, isActive: Bool, useGlass: Bool, showsLabel: Bool) -> some View {
         Button {
             selectSurface(surface)
         } label: {
-            Image(systemName: surface.systemImage)
-                .font(.system(size: isActive ? 14 : 12, weight: .semibold))
-                .frame(width: isActive ? 34 : 30, height: isActive ? 34 : 30)
-                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.7))
-                .contentShape(Circle())
+            HStack(spacing: 7) {
+                Image(systemName: surface.systemImage)
+                    .font(.system(size: isActive ? 14 : 12, weight: .semibold))
+                    .frame(width: isActive ? 34 : 30, height: isActive ? 34 : 30)
+                    .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.7))
+
+                if showsLabel {
+                    Text(surface.title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isActive ? Color.white : Color.secondary)
+                        .lineLimit(1)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: showsLabel ? 118 : (isActive ? 34 : 30), height: isActive ? 34 : 30, alignment: .leading)
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(surface.title)
@@ -2304,6 +2420,7 @@ private struct ComposerSurfaceStack: View {
             id: surface.id,
             namespace: namespace,
             isActive: isActive,
+            showsLabel: showsLabel,
             useGlass: useGlass
         ))
     }
@@ -2320,6 +2437,22 @@ private struct ComposerSurfaceStack: View {
         guard let index = surfaces.firstIndex(of: selectedSurface) else { return }
         let nextIndex = (index + offset + surfaces.count) % surfaces.count
         selectSurface(surfaces[nextIndex])
+    }
+
+    private func updateSurfaceSelection(for verticalTranslation: CGFloat) {
+        let surfaces = AppleSurface.allCases
+        let anchor = dragAnchorSurface ?? selectedSurface
+        guard let anchorIndex = surfaces.firstIndex(of: anchor) else { return }
+        let step = Int((verticalTranslation / 38).rounded())
+        let nextIndex = min(max(anchorIndex + step, 0), surfaces.count - 1)
+        selectSurface(surfaces[nextIndex])
+    }
+
+    private func endSurfaceDrag() {
+        dragAnchorSurface = nil
+        withAnimation(.easeInOut(duration: 0.16)) {
+            labelsVisible = false
+        }
     }
 }
 
@@ -2405,26 +2538,39 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
     let id: String
     let namespace: Namespace.ID
     let isActive: Bool
+    let showsLabel: Bool
     let useGlass: Bool
 
     func body(content: Content) -> some View {
         if useGlass, #available(iOS 26.0, *) {
-            content
-                .glassEffect(
-                    .regular
-                        .tint(isActive ? Color.orange.opacity(0.34) : Color(uiColor: .systemBackground).opacity(0.08))
-                        .interactive(),
-                    in: .circle
-                )
-                .glassEffectID("composer-surface-orb-\(id)", in: namespace)
+            if showsLabel {
+                content
+                    .padding(.horizontal, 8)
+                    .glassEffect(
+                        .regular
+                            .tint(isActive ? Color.orange.opacity(0.34) : Color(uiColor: .systemBackground).opacity(0.08))
+                            .interactive(),
+                        in: .rect(cornerRadius: 18)
+                    )
+                    .glassEffectID("composer-surface-orb-\(id)", in: namespace)
+            } else {
+                content
+                    .glassEffect(
+                        .regular
+                            .tint(isActive ? Color.orange.opacity(0.34) : Color(uiColor: .systemBackground).opacity(0.08))
+                            .interactive(),
+                        in: .circle
+                    )
+                    .glassEffectID("composer-surface-orb-\(id)", in: namespace)
+            }
         } else {
             content
                 .background(
-                    Circle()
+                    Capsule()
                         .fill(isActive ? Color.orange.opacity(0.92) : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.58))
                 )
                 .overlay {
-                    Circle()
+                    Capsule()
                         .stroke(Color.primary.opacity(isActive ? 0.08 : 0.06), lineWidth: 1)
                 }
         }
@@ -2470,7 +2616,9 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
                 .padding(.bottom, 3)
-                .background(.clear)
+                .background(alignment: .top) {
+                    SurfaceHeaderFadeBackground()
+                }
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
