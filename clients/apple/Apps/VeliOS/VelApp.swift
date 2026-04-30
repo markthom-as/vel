@@ -458,6 +458,60 @@ final class VelClientStore: ObservableObject {
         }
     }
 
+    func refreshNowSurfaceSources() async {
+        await refresh()
+        guard isReachable else { return }
+
+        let integrations = operatorIntegrations
+        let syncSources = nowSurfaceSyncSources(from: integrations)
+        var failedSources: [String] = []
+
+        for source in syncSources {
+            do {
+                _ = try await syncIntegrationSource(source)
+            } catch {
+                failedSources.append(source)
+            }
+        }
+
+        await refresh()
+
+        if failedSources.isEmpty {
+            errorMessage = nil
+        } else {
+            errorMessage = "Could not refresh \(failedSources.joined(separator: ", ")). Other Now data was updated."
+        }
+    }
+
+    private func nowSurfaceSyncSources(from integrations: AppleIntegrationsData?) -> [String] {
+        guard let integrations else {
+            return ["calendar", "todoist"]
+        }
+
+        var sources: [String] = []
+        if integrations.google_calendar.configured || integrations.google_calendar.connected {
+            sources.append("calendar")
+        }
+        if integrations.todoist.configured || integrations.todoist.connected {
+            sources.append("todoist")
+        }
+
+        let localSources: [(String, AppleLocalIntegrationData)] = [
+            ("activity", integrations.activity),
+            ("health", integrations.health),
+            ("git", integrations.git),
+            ("messaging", integrations.messaging),
+            ("reminders", integrations.reminders),
+            ("notes", integrations.notes),
+            ("transcripts", integrations.transcripts),
+        ]
+        sources.append(contentsOf: localSources.compactMap { source, data in
+            data.configured ? source : nil
+        })
+
+        return sources
+    }
+
     func markNudgeDone(id: String) async {
         await performAction(
             queuedMessage: appShellFeedback(scenario: "queued_nudge_done") ?? "Queued nudge completion for sync.",
