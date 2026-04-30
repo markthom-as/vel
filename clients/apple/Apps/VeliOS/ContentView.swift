@@ -629,7 +629,6 @@ private struct TodayTab: View {
     @ObservedObject var voiceModel: VoiceCaptureModel
     let onOpenThreads: () -> Void
 
-    @State private var overviewExpanded = true
     @State private var nudgesExpanded = true
     @State private var activeExpanded = true
     @State private var nextUpExpanded = true
@@ -741,37 +740,18 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
-        .modifier(ScrollEdgeContentMask(topHeight: 36, bottomHeight: 96))
+        .modifier(ScrollEdgeContentMask(topHeight: 0, bottomHeight: 96))
     }
 
     @ViewBuilder
     private var nowOverviewSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            collapsiblePanelHeader(
-                "Now",
-                count: nil,
-                icon: "sparkles",
-                tint: .orange,
-                isExpanded: overviewExpanded
-            ) {
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                    overviewExpanded.toggle()
-                }
-            }
-
-            if overviewExpanded {
-                calendarSummaryLabel
-                taskCompletionProgress
-            } else {
-                Text("\(activeLaneItems.count) active · \(nextUpLaneItems.count) next · \(inboxLaneItems.count) inbox · \(laterLaneItems.count) backlog")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
+        VStack(alignment: .leading, spacing: 7) {
+            calendarSummaryLabel
+            taskCompletionProgress
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
-        .padding(.vertical, 2)
+        .padding(.top, 1)
     }
 
     private var calendarSummaryLabel: some View {
