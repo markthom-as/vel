@@ -965,7 +965,7 @@ private struct TodayTab: View {
                     "COMPLETED",
                     count: completedLaneItems.count,
                     icon: "checkmark.circle",
-                    tint: .green,
+                    tint: .secondary,
                     isExpanded: completedExpanded
                 ) {
                     withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
@@ -985,13 +985,13 @@ private struct TodayTab: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 statusPill("ACTIVE", activeLaneItems.count, systemImage: "sparkles", tint: .orange)
-                statusPill("NEXT", nextUpLaneItems.count, systemImage: "calendar", tint: .blue)
-                statusPill("INBOX", inboxLaneItems.count, systemImage: "tray", tint: .orange)
+                statusPill("NEXT", nextUpLaneItems.count, systemImage: "calendar", tint: .secondary)
+                statusPill("INBOX", inboxLaneItems.count, systemImage: "tray", tint: .secondary)
                 if !laterLaneItems.isEmpty {
                     statusPill("BACKLOG", laterLaneItems.count, systemImage: "archivebox", tint: .secondary)
                 }
                 if overdueCount > 0 {
-                    statusPill("OVERDUE", overdueCount, systemImage: "clock", tint: .red)
+                    statusPill("OVERDUE", overdueCount, systemImage: "clock", tint: .secondary)
                 }
             }
         }
@@ -1150,7 +1150,7 @@ private struct TodayTab: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(laneItemTitle(item))
-                    .font(.body.weight(emphasis == .active ? .semibold : .regular))
+                    .font(.body)
                     .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1303,39 +1303,17 @@ private struct TodayTab: View {
             return "checkmark.circle.fill"
         case (.event, _):
             return "calendar"
-        case (.commitment, _):
-            return laneItemIsCompleted(item) ? "checkmark.circle.fill" : "circle"
-        case (.task, .active):
-            return "bolt.circle"
-        case (_, .inbox):
-            return "tray"
-        case (_, .later):
-            return "archivebox"
         default:
-            return "circle"
+            return laneItemIsCompleted(item) ? "checkmark.circle.fill" : "circle"
         }
     }
 
-    private func laneItemColor(_ emphasis: LaneItemEmphasis) -> Color {
-        switch emphasis {
-        case .active:
-            return .orange
-        case .pending, .inbox, .later:
-            return .secondary
-        case .completed:
-            return .green
-        }
+    private func laneItemColor(_: LaneItemEmphasis) -> Color {
+        .secondary
     }
 
-    private func laneItemBackground(_ emphasis: LaneItemEmphasis) -> Color {
-        switch emphasis {
-        case .active:
-            return Color.orange.opacity(0.10)
-        case .pending, .inbox, .later:
-            return Color(uiColor: .tertiarySystemGroupedBackground)
-        case .completed:
-            return Color.green.opacity(0.10)
-        }
+    private func laneItemBackground(_: LaneItemEmphasis) -> Color {
+        Color(uiColor: .tertiarySystemGroupedBackground)
     }
 
     @ViewBuilder
@@ -1489,17 +1467,8 @@ private struct TodayTab: View {
         return "arrow.right"
     }
 
-    private func nowBarActionColor(_ kind: String) -> Color {
-        if kind == "open_thread" {
-            return .green
-        }
-        if kind.starts(with: "reschedule_today") {
-            return .blue
-        }
-        if kind.starts(with: "jump_backlog") {
-            return .purple
-        }
-        return .orange
+    private func nowBarActionColor(_: String) -> Color {
+        .orange
     }
 
 }
