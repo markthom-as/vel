@@ -2125,119 +2125,146 @@ private struct FloatingComposerDock: View {
     let onSubmitText: (String) -> Void
 
     @FocusState private var composerFocused: Bool
+    @Namespace private var glassNamespace
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 6) {
-            Button(action: onOpenCapture) {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 32, height: 32)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.orange)
-            .background(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.72), in: Circle())
-            .accessibilityLabel("New capture")
-
-            TextField("Capture or hand off...", text: $text, axis: .vertical)
-                .focused($composerFocused)
-                .textInputAutocapitalization(.sentences)
-                .submitLabel(.send)
-                .lineLimit(1...2)
-                .font(.callout)
-                .padding(.leading, 10)
-                .padding(.trailing, trimmedText.isEmpty ? 10 : 32)
-                .padding(.vertical, 6)
-                .frame(minHeight: 32)
-                .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.82), in: Capsule())
-                .overlay(alignment: .trailing) {
-                    if !trimmedText.isEmpty {
-                        Button {
-                            onSubmitText(trimmedText)
-                            composerFocused = false
-                        } label: {
-                            Image(systemName: "arrow.up.circle.fill")
-                                .font(.title3)
-                                .symbolRenderingMode(.hierarchical)
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.orange)
-                        .padding(.trailing, 7)
-                        .accessibilityLabel("Send capture")
-                    }
+        Group {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 5) {
+                    dockContent(useGlass: true)
                 }
-                .onSubmit {
-                    onSubmitText(trimmedText)
-                    composerFocused = false
-                }
-
-            Button(action: onOpenVoice) {
-                Image(systemName: "mic.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 34, height: 34)
+            } else {
+                dockContent(useGlass: false)
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(Color.orange, in: Circle())
-            .accessibilityLabel("Start voice capture")
-
-            SurfaceOrbCluster(selectedSurface: $selectedSurface, isSyncing: isSyncing)
-                .frame(width: 82, height: 38)
-        }
-        .padding(4)
-        .frame(maxWidth: 390)
-        .background {
-            FloatingComposerDockBackground()
-        }
-        .overlay {
-            Capsule()
-                .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
         .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
         .padding(.horizontal, 10)
-        .padding(.top, 4)
+        .padding(.top, 6)
         .padding(.bottom, 4)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
     }
-}
 
-private struct FloatingComposerDockBackground: View {
-    var body: some View {
-        if #available(iOS 26.0, *) {
-            Capsule()
-                .fill(Color.clear)
-                .glassEffect(.regular.tint(Color(uiColor: .systemBackground).opacity(0.18)).interactive(), in: .capsule)
-        } else {
-            Capsule()
-                .fill(.ultraThinMaterial)
+    @ViewBuilder
+    private func dockContent(useGlass: Bool) -> some View {
+        ZStack(alignment: .trailing) {
+            HStack(alignment: .center, spacing: 6) {
+                ComposerActionButton(
+                    systemImage: "plus",
+                    accessibilityLabel: "New capture",
+                    foreground: .orange,
+                    tint: Color.orange.opacity(0.16),
+                    size: 32,
+                    useGlass: useGlass,
+                    namespace: glassNamespace,
+                    id: "capture",
+                    action: onOpenCapture
+                )
+
+                TextField("", text: $text, axis: .vertical)
+                    .focused($composerFocused)
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .lineLimit(1...2)
+                    .font(.callout)
+                    .padding(.leading, 10)
+                    .padding(.trailing, trimmedText.isEmpty ? 10 : 32)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 32)
+                    .background(
+                        Color(uiColor: .secondarySystemGroupedBackground)
+                            .opacity(useGlass ? 0.24 : 0.82),
+                        in: Capsule()
+                    )
+                    .overlay(alignment: .trailing) {
+                        if !trimmedText.isEmpty {
+                            Button {
+                                onSubmitText(trimmedText)
+                                composerFocused = false
+                            } label: {
+                                Image(systemName: "arrow.up.circle.fill")
+                                    .font(.title3)
+                                    .symbolRenderingMode(.hierarchical)
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.orange)
+                            .padding(.trailing, 7)
+                            .accessibilityLabel("Send capture")
+                        }
+                    }
+                    .overlay(alignment: .leading) {
+                        if trimmedText.isEmpty {
+                            Text("Ask, capture, or talk to Vel")
+                                .font(.callout)
+                                .foregroundStyle(Color.secondary.opacity(0.92))
+                                .padding(.leading, 10)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .accessibilityLabel("Ask, capture, or talk to Vel")
+                    .onSubmit {
+                        onSubmitText(trimmedText)
+                        composerFocused = false
+                    }
+
+                ComposerActionButton(
+                    systemImage: "mic.fill",
+                    accessibilityLabel: "Start voice capture",
+                    foreground: .white,
+                    tint: Color.orange.opacity(0.36),
+                    size: 34,
+                    useGlass: useGlass,
+                    namespace: glassNamespace,
+                    id: "voice",
+                    action: onOpenVoice
+                )
+
+                Color.clear
+                    .frame(width: 102, height: 1)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 5)
+            .padding(.vertical, 4)
+            .frame(maxWidth: 410)
+            .background {
+                FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
+            }
+            .overlay {
+                Capsule()
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            }
+
+            SurfaceOrbCluster(
+                selectedSurface: $selectedSurface,
+                isSyncing: isSyncing,
+                useGlass: useGlass,
+                namespace: glassNamespace
+            )
+            .frame(width: 118, height: 72)
+            .offset(x: 9, y: -2)
         }
+        .frame(maxWidth: 410)
     }
 }
 
 private struct SurfaceOrbCluster: View {
     @Binding var selectedSurface: AppleSurface
     let isSyncing: Bool
-
-    @Namespace private var glassNamespace
+    let useGlass: Bool
+    let namespace: Namespace.ID
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if #available(iOS 26.0, *) {
-                GlassEffectContainer(spacing: 12) {
-                    orbStack(useGlass: true)
-                }
-            } else {
-                orbStack(useGlass: false)
-            }
+            orbStack
 
             if isSyncing {
                 ProgressView()
                     .scaleEffect(0.68)
                     .tint(.orange)
-                    .offset(x: -2, y: -20)
+                    .offset(x: -2, y: -27)
                     .accessibilityHidden(true)
             }
         }
@@ -2256,7 +2283,7 @@ private struct SurfaceOrbCluster: View {
     }
 
     @ViewBuilder
-    private func orbStack(useGlass: Bool) -> some View {
+    private var orbStack: some View {
         ZStack {
             ForEach(AppleSurface.allCases) { surface in
                 surfaceOrb(surface, isActive: surface == selectedSurface, useGlass: useGlass)
@@ -2273,9 +2300,9 @@ private struct SurfaceOrbCluster: View {
             selectSurface(surface)
         } label: {
             Image(systemName: surface.systemImage)
-                .font(.system(size: isActive ? 16 : 12, weight: .semibold))
-                .frame(width: isActive ? 38 : 26, height: isActive ? 38 : 26)
-                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.72))
+                .font(.system(size: isActive ? 17 : 12, weight: .semibold))
+                .frame(width: isActive ? 42 : 28, height: isActive ? 42 : 28)
+                .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.66))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2283,7 +2310,7 @@ private struct SurfaceOrbCluster: View {
         .accessibilityAddTraits(isActive ? .isSelected : [])
         .modifier(SurfaceOrbGlassModifier(
             id: surface.id,
-            namespace: glassNamespace,
+            namespace: namespace,
             isActive: isActive,
             useGlass: useGlass
         ))
@@ -2306,11 +2333,89 @@ private struct SurfaceOrbCluster: View {
     private func orbOffset(for surface: AppleSurface) -> CGSize {
         switch surface {
         case .now:
-            return CGSize(width: -40, height: -10)
+            return CGSize(width: -62, height: -20)
         case .threads:
-            return CGSize(width: -25, height: 10)
+            return CGSize(width: -36, height: 19)
         case .system:
-            return CGSize(width: -2, height: 0)
+            return CGSize(width: -3, height: -3)
+        }
+    }
+}
+
+private struct FloatingComposerDockBackground: View {
+    let namespace: Namespace.ID
+    let useGlass: Bool
+
+    var body: some View {
+        if useGlass, #available(iOS 26.0, *) {
+            Capsule()
+                .fill(Color.clear)
+                .glassEffect(
+                    .regular
+                        .tint(Color(uiColor: .systemBackground).opacity(0.18))
+                        .interactive(),
+                    in: .capsule
+                )
+                .glassEffectID("composer-base", in: namespace)
+        } else {
+            Capsule()
+                .fill(.ultraThinMaterial)
+        }
+    }
+}
+
+private struct ComposerActionButton: View {
+    let systemImage: String
+    let accessibilityLabel: String
+    let foreground: Color
+    let tint: Color
+    let size: CGFloat
+    let useGlass: Bool
+    let namespace: Namespace.ID
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: systemImage == "mic.fill" ? 16 : 15, weight: .semibold))
+                .frame(width: size, height: size)
+                .foregroundStyle(foreground)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .modifier(ComposerActionGlassModifier(
+            id: id,
+            namespace: namespace,
+            tint: tint,
+            useGlass: useGlass
+        ))
+    }
+}
+
+private struct ComposerActionGlassModifier: ViewModifier {
+    let id: String
+    let namespace: Namespace.ID
+    let tint: Color
+    let useGlass: Bool
+
+    func body(content: Content) -> some View {
+        if useGlass, #available(iOS 26.0, *) {
+            content
+                .glassEffect(
+                    .regular
+                        .tint(tint)
+                        .interactive(),
+                    in: .circle
+                )
+                .glassEffectID("composer-action-\(id)", in: namespace)
+        } else {
+            content
+                .background(
+                    Circle()
+                        .fill(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.72))
+                )
         }
     }
 }
@@ -2330,7 +2435,7 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
                         .interactive(),
                     in: .circle
                 )
-                .glassEffectID("surface-orb-\(id)", in: namespace)
+                .glassEffectID("composer-surface-orb-\(id)", in: namespace)
         } else {
             content
                 .background(
