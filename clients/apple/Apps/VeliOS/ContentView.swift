@@ -738,7 +738,7 @@ private struct TodayTab: View {
         }
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
-        .refreshable { await store.refresh() }
+        .refreshable { await store.refreshNowSurfaceSources() }
         .modifier(ScrollEdgeContentMask(topHeight: 0, bottomHeight: 96))
     }
 
