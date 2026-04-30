@@ -2230,10 +2230,10 @@ private struct FloatingComposerDock: View {
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 104, height: 84)
+            .frame(width: 124, height: 110)
             .offset(x: 5, y: -2)
         }
-        .frame(width: dockWidth + 18, height: 88, alignment: .center)
+        .frame(width: dockWidth + 18, height: 106, alignment: .center)
     }
 }
 
@@ -2318,13 +2318,18 @@ private struct SurfaceOrbCluster: View {
     }
 
     private func orbOffset(for surface: AppleSurface) -> CGSize {
+        let focusX: CGFloat = -18
+        let radius: CGFloat = 40
+        let sideX = focusX + (radius * 0.5)
+        let sideY = radius * 0.866
+
         switch surface {
         case .now:
-            return CGSize(width: -55, height: -26)
+            return CGSize(width: sideX, height: -sideY)
         case .threads:
-            return CGSize(width: -30, height: 24)
+            return CGSize(width: focusX + radius, height: 0)
         case .system:
-            return CGSize(width: 8, height: 0)
+            return CGSize(width: sideX, height: sideY)
         }
     }
 }
