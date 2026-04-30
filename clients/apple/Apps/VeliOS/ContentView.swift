@@ -586,9 +586,14 @@ private struct TodayTab: View {
     @ObservedObject var voiceModel: VoiceCaptureModel
     let onOpenThreads: () -> Void
 
+    @State private var overviewExpanded = true
+    @State private var nudgesExpanded = true
+    @State private var activeExpanded = true
+    @State private var nextUpExpanded = true
     @State private var inboxExpanded = false
     @State private var backlogExpanded = false
     @State private var completedExpanded = false
+    @State private var calendarExpanded = false
 
     private var cachedNow: NowData? {
         store.now
@@ -713,58 +718,82 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private var nowOverviewSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-                Text("Now")
-                    .font(.title2.weight(.semibold))
-                Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 8) {
+            collapsiblePanelHeader(
+                "Now",
+                count: nil,
+                icon: "sparkles",
+                tint: .orange,
+                isExpanded: overviewExpanded
+            ) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    overviewExpanded.toggle()
+                }
             }
 
-            Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            if overviewExpanded {
+                Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
 
-            HStack(spacing: 8) {
-                Image(systemName: "calendar")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                Text(activeCalendarLabel)
-                    .font(.caption)
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Text(activeCalendarLabel)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                statusPillStrip
+                taskCompletionProgress
+            } else {
+                Text("\(activeLaneItems.count) active · \(nextUpLaneItems.count) next · \(inboxLaneItems.count) inbox · \(laterLaneItems.count) backlog")
+                    .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
-
-            statusPillStrip
-            taskCompletionProgress
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(10)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .stroke(Color.orange.opacity(0.18), lineWidth: 1)
         )
     }
 
     @ViewBuilder
     private var calendarSection: some View {
-        SurfaceSectionCard("Calendar") {
+        CompactPanel {
             VStack(alignment: .leading, spacing: 10) {
-                if let emptyMessage = cachedNow?.schedule.empty_message,
-                   calendarItems.isEmpty {
-                    Text(emptyMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if calendarItems.isEmpty {
-                    Text("No calendar events are currently staged.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(calendarItems.enumerated()), id: \.offset) { index, event in
-                        calendarRow(event, emphasis: index == 0 ? "Next" : nil)
+                collapsiblePanelHeader(
+                    "Calendar",
+                    count: calendarItems.count,
+                    icon: "calendar",
+                    tint: .secondary,
+                    isExpanded: calendarExpanded
+                ) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        calendarExpanded.toggle()
+                    }
+                }
+
+                if calendarExpanded {
+                    if let emptyMessage = cachedNow?.schedule.empty_message,
+                       calendarItems.isEmpty {
+                        Text(emptyMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else if calendarItems.isEmpty {
+                        Text("No calendar events are currently staged.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(Array(calendarItems.enumerated()), id: \.offset) { index, event in
+                            calendarRow(event, emphasis: index == 0 ? "Next" : nil)
+                        }
                     }
                 }
             }
@@ -775,10 +804,30 @@ private struct TodayTab: View {
     @ViewBuilder
     private var nudgeSection: some View {
         if !visibleNudgeBars.isEmpty {
-            SurfaceSectionCard("Nudges (\(visibleNudgeBars.count))") {
+            CompactPanel {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(visibleNudgeBars) { bar in
-                        compactNowBar(bar)
+                    collapsiblePanelHeader(
+                        "Nudges",
+                        count: visibleNudgeBars.count,
+                        icon: "exclamationmark.triangle",
+                        tint: .secondary,
+                        isExpanded: nudgesExpanded
+                    ) {
+                        withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                            nudgesExpanded.toggle()
+                        }
+                    }
+
+                    if nudgesExpanded {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            LazyHStack(alignment: .top, spacing: 10) {
+                                ForEach(visibleNudgeBars) { bar in
+                                    compactNowBar(bar)
+                                        .frame(width: 292)
+                                }
+                            }
+                            .padding(.vertical, 1)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -789,21 +838,27 @@ private struct TodayTab: View {
     @ViewBuilder
     private var activeTaskSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            laneGroupHeader(
+            collapsiblePanelHeader(
                 activeLaneItems.count == 1 ? "ACTIVE TASK" : "ACTIVE TASKS",
                 count: activeLaneItems.count,
                 icon: "sparkles",
                 tint: .orange,
-                expanded: true
-            )
+                isExpanded: activeExpanded
+            ) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    activeExpanded.toggle()
+                }
+            }
 
-            if activeLaneItems.isEmpty {
-                Text("NONE")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-            } else {
-                taskLaneRows(activeLaneItems, emphasis: .active)
+            if activeExpanded {
+                if activeLaneItems.isEmpty {
+                    Text("NONE")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+                } else {
+                    taskLaneRows(activeLaneItems, emphasis: .active)
+                }
             }
         }
         .padding(.top, 4)
@@ -812,88 +867,103 @@ private struct TodayTab: View {
     @ViewBuilder
     private var nextUpSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            laneGroupHeader(
+            collapsiblePanelHeader(
                 "NEXT UP",
                 count: nextUpLaneItems.count,
                 icon: "calendar",
                 tint: .secondary,
-                expanded: true
-            )
+                isExpanded: nextUpExpanded
+            ) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    nextUpExpanded.toggle()
+                }
+            }
 
-            if nextUpLaneItems.isEmpty {
-                Text("No next item is staged right now.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                taskLaneRows(nextUpLaneItems, emphasis: .pending)
+            if nextUpExpanded {
+                if nextUpLaneItems.isEmpty {
+                    Text("No next item is staged right now.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    taskLaneRows(nextUpLaneItems, emphasis: .pending)
+                }
             }
         }
     }
 
     @ViewBuilder
     private var inboxSection: some View {
-        DisclosureGroup(isExpanded: $inboxExpanded) {
-            if inboxLaneItems.isEmpty {
-                Text("No Inbox tasks are waiting right now.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 6)
-            } else {
-                taskLaneRows(inboxLaneItems, emphasis: .inbox)
-                    .padding(.top, 6)
-            }
-        } label: {
-            laneGroupHeader(
+        VStack(alignment: .leading, spacing: 8) {
+            collapsiblePanelHeader(
                 "INBOX",
                 count: inboxLaneItems.count,
                 icon: "tray",
                 tint: .secondary,
-                expanded: inboxExpanded
-            )
+                isExpanded: inboxExpanded
+            ) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    inboxExpanded.toggle()
+                }
+            }
+
+            if inboxLaneItems.isEmpty {
+                Text("No Inbox tasks are waiting right now.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if inboxExpanded {
+                taskLaneRows(inboxLaneItems, emphasis: .inbox)
+            }
         }
-        .tint(.secondary)
     }
 
     @ViewBuilder
     private var backlogSection: some View {
         if !laterLaneItems.isEmpty {
-            DisclosureGroup(isExpanded: $backlogExpanded) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Tasks outside today's due context stay here until you pull them into the day.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    taskLaneRows(laterLaneItems, emphasis: .later)
-                }
-                .padding(.top, 6)
-            } label: {
-                laneGroupHeader(
+            VStack(alignment: .leading, spacing: 8) {
+                collapsiblePanelHeader(
                     "BACKLOG",
                     count: laterLaneItems.count,
                     icon: "clock",
                     tint: .secondary,
-                    expanded: backlogExpanded
-                )
+                    isExpanded: backlogExpanded
+                ) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        backlogExpanded.toggle()
+                    }
+                }
+
+                if backlogExpanded {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Tasks outside today's due context stay here until you pull them into the day.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        taskLaneRows(laterLaneItems, emphasis: .later)
+                    }
+                }
             }
-            .tint(.secondary)
         }
     }
 
     @ViewBuilder
     private var completedSection: some View {
         if !completedLaneItems.isEmpty {
-            DisclosureGroup(isExpanded: $completedExpanded) {
-                taskLaneRows(completedLaneItems, emphasis: .completed)
-                    .padding(.top, 6)
-            } label: {
-                laneGroupHeader(
+            VStack(alignment: .leading, spacing: 8) {
+                collapsiblePanelHeader(
                     "COMPLETED",
                     count: completedLaneItems.count,
                     icon: "checkmark.circle",
                     tint: .green,
-                    expanded: completedExpanded
-                )
+                    isExpanded: completedExpanded
+                ) {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                        completedExpanded.toggle()
+                    }
+                }
+
+                if completedExpanded {
+                    taskLaneRows(completedLaneItems, emphasis: .completed)
+                }
             }
-            .tint(.secondary)
         }
     }
 
@@ -969,29 +1039,37 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private func laneGroupHeader(
+    private func collapsiblePanelHeader(
         _ title: String,
-        count: Int,
+        count: Int?,
         icon: String = "checklist",
         tint: Color = .secondary,
-        expanded: Bool = true
+        isExpanded: Bool,
+        action: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.caption2)
-                .foregroundStyle(tint)
-            Text("\(title) (\(count))")
-            Spacer(minLength: 8)
-            Rectangle()
-                .fill(Color.primary.opacity(0.12))
-                .frame(height: 1)
-            Image(systemName: "chevron.right")
-                .font(.caption2)
-                .rotationEffect(.degrees(expanded ? 90 : 0))
-                .foregroundStyle(.tertiary)
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.caption2)
+                    .foregroundStyle(tint)
+                Text(count.map { "\(title) (\($0))" } ?? title)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(height: 1)
+                Image(systemName: "chevron.right")
+                    .font(.caption2)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .foregroundStyle(.tertiary)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .font(.caption.weight(.semibold))
         .foregroundStyle(tint)
+        .accessibilityLabel("\(title)\(count.map { " \($0)" } ?? "")")
+        .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
     }
 
     private func handleNudgeAction(bar: NowNudgeBarData, action: NowNudgeActionData) {
@@ -1324,13 +1402,16 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private func compactNowBar(_ bar: NowNudgeBarData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(bar.title)
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(2)
                     Text(bar.summary)
-                        .font(.caption)
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
+                        .lineLimit(3)
                 }
                 Spacer()
                 Text(nowBarKindLabel(bar.kind))
@@ -1350,8 +1431,8 @@ private struct TodayTab: View {
                                     .font(.caption2.weight(.semibold))
                             }
                             .buttonStyle(.borderless)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 5)
                             .foregroundStyle(nowBarActionColor(action.kind))
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
                             .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
@@ -1360,8 +1441,8 @@ private struct TodayTab: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+        .padding(9)
         .background(
             bar.urgent ? Color.orange.opacity(0.10) : Color(uiColor: .tertiarySystemGroupedBackground),
             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -2014,6 +2095,27 @@ private struct SurfaceSectionCard<Content: View>: View {
     }
 }
 
+private struct CompactPanel<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(10)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+            )
+    }
+}
+
 private struct FloatingComposerDock: View {
     @Binding var selectedSurface: AppleSurface
     @Binding var text: String
@@ -2029,11 +2131,11 @@ private struct FloatingComposerDock: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
+        HStack(alignment: .center, spacing: 6) {
             Button(action: onOpenCapture) {
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 36, height: 36)
+                    .font(.system(size: 15, weight: .semibold))
+                    .frame(width: 32, height: 32)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.orange)
@@ -2046,10 +2148,10 @@ private struct FloatingComposerDock: View {
                 .submitLabel(.send)
                 .lineLimit(1...2)
                 .font(.callout)
-                .padding(.leading, 12)
-                .padding(.trailing, trimmedText.isEmpty ? 12 : 36)
-                .padding(.vertical, 8)
-                .frame(minHeight: 36)
+                .padding(.leading, 10)
+                .padding(.trailing, trimmedText.isEmpty ? 10 : 32)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
                 .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.82), in: Capsule())
                 .overlay(alignment: .trailing) {
                     if !trimmedText.isEmpty {
@@ -2074,8 +2176,8 @@ private struct FloatingComposerDock: View {
 
             Button(action: onOpenVoice) {
                 Image(systemName: "mic.fill")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 38, height: 38)
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 34, height: 34)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
@@ -2083,10 +2185,10 @@ private struct FloatingComposerDock: View {
             .accessibilityLabel("Start voice capture")
 
             SurfaceOrbCluster(selectedSurface: $selectedSurface, isSyncing: isSyncing)
-                .frame(width: 98, height: 46)
+                .frame(width: 82, height: 38)
         }
-        .padding(5)
-        .frame(maxWidth: 430)
+        .padding(4)
+        .frame(maxWidth: 390)
         .background {
             FloatingComposerDockBackground()
         }
@@ -2094,7 +2196,7 @@ private struct FloatingComposerDock: View {
             Capsule()
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         }
-        .shadow(color: Color.black.opacity(0.22), radius: 14, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
         .padding(.horizontal, 10)
         .padding(.top, 4)
         .padding(.bottom, 4)
@@ -2171,8 +2273,8 @@ private struct SurfaceOrbCluster: View {
             selectSurface(surface)
         } label: {
             Image(systemName: surface.systemImage)
-                .font(.system(size: isActive ? 18 : 13, weight: .semibold))
-                .frame(width: isActive ? 46 : 30, height: isActive ? 46 : 30)
+                .font(.system(size: isActive ? 16 : 12, weight: .semibold))
+                .frame(width: isActive ? 38 : 26, height: isActive ? 38 : 26)
                 .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.72))
                 .contentShape(Circle())
         }
@@ -2204,9 +2306,9 @@ private struct SurfaceOrbCluster: View {
     private func orbOffset(for surface: AppleSurface) -> CGSize {
         switch surface {
         case .now:
-            return CGSize(width: -48, height: -12)
+            return CGSize(width: -40, height: -10)
         case .threads:
-            return CGSize(width: -30, height: 12)
+            return CGSize(width: -25, height: 10)
         case .system:
             return CGSize(width: -2, height: 0)
         }
@@ -2280,8 +2382,8 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                     store: store
                 )
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
                 .background(.clear)
             }
             .toolbar {
@@ -2303,12 +2405,12 @@ private struct SurfaceHeroHeader: View {
     @ObservedObject var store: VelClientStore
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 7) {
             Text("Vel")
-                .font(.headline.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Color.orange)
             Text(title)
-                .font(.headline.weight(.semibold))
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -2321,6 +2423,7 @@ private struct SurfaceHeroHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
+        .padding(.vertical, 1)
         .accessibilityElement(children: .combine)
     }
 
@@ -2330,13 +2433,13 @@ private struct SurfaceHeroHeader: View {
                 .fill(store.isReachable ? Color.green : Color.orange)
                 .frame(width: 8, height: 8)
             Text("\(store.isReachable ? "Live" : "Cached") · \(connectedClientLabel)")
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
         .background(.ultraThinMaterial, in: Capsule())
     }
 
