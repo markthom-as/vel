@@ -2145,8 +2145,8 @@ private struct FloatingComposerDock: View {
         .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
         .padding(.horizontal, 10)
         .padding(.top, 2)
-        .padding(.bottom, -12)
-        .offset(y: 14)
+        .padding(.bottom, -6)
+        .offset(y: 7)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
     }
 
@@ -2159,7 +2159,7 @@ private struct FloatingComposerDock: View {
                     accessibilityLabel: "New capture",
                     foreground: .orange,
                     tint: Color.orange.opacity(0.16),
-                    size: 32,
+                    size: 36,
                     useGlass: useGlass,
                     namespace: glassNamespace,
                     id: "capture",
@@ -2174,8 +2174,8 @@ private struct FloatingComposerDock: View {
                     .font(.callout)
                     .padding(.leading, 10)
                     .padding(.trailing, trimmedText.isEmpty ? 10 : 32)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 32)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 38)
                     .background(
                         Color(uiColor: .secondarySystemGroupedBackground)
                             .opacity(useGlass ? 0.24 : 0.82),
@@ -2217,7 +2217,7 @@ private struct FloatingComposerDock: View {
                     accessibilityLabel: "Start voice capture",
                     foreground: .white,
                     tint: Color.orange.opacity(0.32),
-                    size: 34,
+                    size: 38,
                     useGlass: useGlass,
                     namespace: glassNamespace,
                     id: "voice",
@@ -2225,7 +2225,7 @@ private struct FloatingComposerDock: View {
                 )
             }
             .padding(.horizontal, 5)
-            .padding(.vertical, 4)
+            .padding(.vertical, 7)
             .frame(width: dockWidth)
             .background {
                 FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
@@ -2242,9 +2242,9 @@ private struct FloatingComposerDock: View {
                 namespace: glassNamespace
             )
             .frame(width: 46, height: 118)
-            .offset(x: -1, y: -58)
+            .offset(x: -1, y: -68)
         }
-        .frame(width: dockWidth + 18, height: 166, alignment: .bottom)
+        .frame(width: dockWidth + 18, height: 174, alignment: .bottom)
     }
 }
 
