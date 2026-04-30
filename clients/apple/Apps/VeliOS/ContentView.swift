@@ -708,7 +708,7 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
-        .modifier(ScrollEdgeFadeOverlay(topHeight: 34, bottomHeight: 108))
+        .modifier(ScrollEdgeContentMask(topHeight: 52, bottomHeight: 220))
     }
 
     private func formatNowTimestamp(_ timestamp: Int?, timezone: String?) -> String {
@@ -2063,54 +2063,62 @@ private struct TopAlignedScrollContent: ViewModifier {
     }
 }
 
-private struct ScrollEdgeFadeOverlay: ViewModifier {
+private struct ScrollEdgeContentMask: ViewModifier {
     let topHeight: CGFloat
     let bottomHeight: CGFloat
 
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .top) {
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemGroupedBackground).opacity(0.88),
-                        Color(uiColor: .systemGroupedBackground).opacity(0)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: topHeight)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            .overlay(alignment: .bottom) {
-                LinearGradient(
-                    colors: [
-                        Color(uiColor: .systemGroupedBackground).opacity(0),
-                        Color(uiColor: .systemGroupedBackground).opacity(0.92)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: bottomHeight)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            .mask {
+                GeometryReader { proxy in
+                    let bottomClearHeight = min(132, bottomHeight)
+                    let bottomFadeHeight = max(0, bottomHeight - bottomClearHeight)
+                    VStack(spacing: 0) {
+                        LinearGradient(
+                            colors: [
+                                Color.black.opacity(0),
+                                Color.black
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: topHeight)
+
+                        Color.black
+                            .frame(height: max(0, proxy.size.height - topHeight - bottomFadeHeight - bottomClearHeight))
+
+                        LinearGradient(
+                            colors: [
+                                Color.black,
+                                Color.black.opacity(0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: bottomFadeHeight)
+
+                        Color.black.opacity(0)
+                            .frame(height: bottomClearHeight)
+                    }
+                }
             }
     }
 }
 
-private struct SurfaceHeaderFadeBackground: View {
+private struct SurfaceHeaderScrimBackground: View {
     var body: some View {
         LinearGradient(
             colors: [
                 Color(uiColor: .systemGroupedBackground),
-                Color(uiColor: .systemGroupedBackground).opacity(0.86),
+                Color(uiColor: .systemGroupedBackground).opacity(0.98),
+                Color(uiColor: .systemGroupedBackground).opacity(0.72),
                 Color(uiColor: .systemGroupedBackground).opacity(0)
             ],
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: 82)
-        .offset(y: -20)
+        .frame(height: 112)
+        .offset(y: -48)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -2616,8 +2624,8 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 .padding(.horizontal, 14)
                 .padding(.top, 2)
                 .padding(.bottom, 3)
-                .background(alignment: .top) {
-                    SurfaceHeaderFadeBackground()
+                .background {
+                    SurfaceHeaderScrimBackground()
                 }
             }
             .toolbar {
