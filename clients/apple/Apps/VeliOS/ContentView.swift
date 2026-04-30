@@ -292,7 +292,6 @@ struct ContentView: View {
                 FloatingComposerDock(
                     selectedSurface: $selectedTab,
                     text: $dockComposerText,
-                    isSyncing: store.isSyncing,
                     onOpenCapture: { quickEntrySurface = .capture },
                     onOpenVoice: { quickEntrySurface = .voice },
                     onSubmitText: submitDockComposerText
@@ -1140,27 +1139,25 @@ private struct TodayTab: View {
                         .lineLimit(2)
                 }
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        ForEach(laneItemMetadata(item), id: \.self) { value in
-                            Text(value)
-                                .lineLimit(1)
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(laneItemMetadata(item), id: \.self) { value in
-                            Text(value)
-                        }
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                laneItemMetadataRow(item)
             }
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 6) {
-                if let threadID = item.primary_thread_id, !threadID.isEmpty {
+            VStack(alignment: .trailing, spacing: 6) {
+                if let dueLabel = laneItemDueLabel(item) {
+                    Text(dueLabel)
+                        .font(.caption2.weight(.semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(laneItemDueColor(item))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(laneItemDueColor(item).opacity(0.10), in: Capsule())
+                        .overlay(Capsule().stroke(laneItemDueColor(item).opacity(0.18), lineWidth: 1))
+                        .accessibilityLabel("Due \(dueLabel)")
+                }
+
+                if item.primary_thread_id?.isEmpty == false {
                     Button {
                         onOpenThreads()
                     } label: {
@@ -1202,6 +1199,44 @@ private struct TodayTab: View {
         }
     }
 
+    @ViewBuilder
+    private func laneItemMetadataRow(_ item: NowTaskLaneItemData) -> some View {
+        let project = laneItemProjectLabel(item)
+        let metadata = laneItemMetadata(item)
+        if project != nil || !metadata.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    if let project {
+                        laneItemProjectChip(project)
+                    }
+                    ForEach(metadata, id: \.self) { value in
+                        Text(value)
+                            .font(.caption2.weight(.medium))
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.055), in: Capsule())
+                    }
+                }
+                .fixedSize(horizontal: true, vertical: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func laneItemProjectChip(_ project: String) -> some View {
+        let tint = laneItemProjectColor(project)
+        return Text(project)
+            .font(.caption2.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(tint.opacity(0.12), in: Capsule())
+            .overlay(Capsule().stroke(tint.opacity(0.22), lineWidth: 1))
+    }
+
     private func laneItemTitle(_ item: NowTaskLaneItemData) -> String {
         if let title = item.title, !title.isEmpty {
             return title
@@ -1209,46 +1244,60 @@ private struct TodayTab: View {
         return item.text
     }
 
+    private func laneItemProjectLabel(_ item: NowTaskLaneItemData) -> String? {
+        let project = item.project?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return project.isEmpty ? nil : project
+    }
+
     private func laneItemMetadata(_ item: NowTaskLaneItemData) -> [String] {
         var values: [String] = []
+        let project = laneItemProjectLabel(item)
         func append(_ value: String?) {
             let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !trimmed.isEmpty, !laneItemLooksLikeTimestamp(trimmed) else { return }
+            if let project, project.caseInsensitiveCompare(trimmed) == .orderedSame {
+                return
+            }
             if !values.contains(where: { $0.caseInsensitiveCompare(trimmed) == .orderedSame }) {
                 values.append(trimmed)
             }
         }
 
-        append(item.task_kind.rawValue.capitalized)
-        if let state = laneItemStateLabel(item.state) {
-            append(state)
-        }
-        if let project = item.project, !project.isEmpty {
-            append(project)
-        }
-        if let dueLabel = item.due_label, !dueLabel.isEmpty {
-            append(dueLabel)
-        } else if let deadlineLabel = item.deadline_label, !deadlineLabel.isEmpty {
-            append(deadlineLabel)
-        } else if let dueAtLabel = laneItemDateLabel(item.due_at) {
-            append(dueAtLabel)
-        }
-        if item.is_overdue == true || item.deadline_passed == true {
-            append("Overdue")
-        }
         for tag in item.tags ?? [] where !tag.isEmpty && values.count < 6 {
             append(tag)
         }
         return values
     }
 
-    private func laneItemStateLabel(_ value: String) -> String? {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return nil }
-        if trimmed.contains("T"), trimmed.contains(":") {
-            return nil
+    private func laneItemDueLabel(_ item: NowTaskLaneItemData) -> String? {
+        if item.is_overdue == true || item.deadline_passed == true {
+            return "Overdue"
         }
-        return trimmed.replacingOccurrences(of: "_", with: " ").capitalized
+        let dueLabel = item.due_label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !dueLabel.isEmpty, !laneItemLooksLikeTimestamp(dueLabel) {
+            return dueLabel
+        }
+        let deadlineLabel = item.deadline_label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !deadlineLabel.isEmpty, !laneItemLooksLikeTimestamp(deadlineLabel) {
+            return deadlineLabel
+        }
+        return laneItemDateLabel(item.due_at)
+    }
+
+    private func laneItemDueColor(_ item: NowTaskLaneItemData) -> Color {
+        if item.is_overdue == true || item.deadline_passed == true {
+            return .orange
+        }
+        if laneItemDueLabel(item)?.localizedCaseInsensitiveContains("overdue") == true {
+            return .orange
+        }
+        return .secondary
+    }
+
+    private func laneItemProjectColor(_ project: String) -> Color {
+        let palette: [Color] = [.orange, .blue, .green, .purple, .pink, .teal, .indigo]
+        let scalarSum = project.unicodeScalars.reduce(0) { $0 + Int($1.value) }
+        return palette[scalarSum % palette.count]
     }
 
     private func laneItemLooksLikeTimestamp(_ value: String) -> Bool {
@@ -2116,16 +2165,15 @@ private struct SurfaceHeaderScrimBackground: View {
     var body: some View {
         LinearGradient(
             colors: [
-                Color(uiColor: .systemGroupedBackground),
-                Color(uiColor: .systemGroupedBackground).opacity(0.98),
-                Color(uiColor: .systemGroupedBackground).opacity(0.72),
-                Color(uiColor: .systemGroupedBackground).opacity(0)
+                Color(uiColor: .systemGroupedBackground).opacity(0),
+                Color(uiColor: .systemGroupedBackground).opacity(0.74),
+                Color(uiColor: .systemGroupedBackground)
             ],
-            startPoint: .top,
-            endPoint: .bottom
+            startPoint: .bottom,
+            endPoint: .top
         )
-        .frame(height: 88)
-        .offset(y: -38)
+        .frame(height: 54)
+        .offset(y: -26)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -2184,7 +2232,6 @@ private struct CompactPanel<Content: View>: View {
 private struct FloatingComposerDock: View {
     @Binding var selectedSurface: AppleSurface
     @Binding var text: String
-    let isSyncing: Bool
     let onOpenCapture: () -> Void
     let onOpenVoice: () -> Void
     let onSubmitText: (String) -> Void
@@ -2302,7 +2349,6 @@ private struct FloatingComposerDock: View {
 
             ComposerSurfaceStack(
                 selectedSurface: $selectedSurface,
-                isSyncing: isSyncing,
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
@@ -2315,7 +2361,6 @@ private struct FloatingComposerDock: View {
 
 private struct ComposerSurfaceStack: View {
     @Binding var selectedSurface: AppleSurface
-    let isSyncing: Bool
     let useGlass: Bool
     let namespace: Namespace.ID
 
@@ -2323,44 +2368,34 @@ private struct ComposerSurfaceStack: View {
     @State private var dragAnchorSurface: AppleSurface?
 
     var body: some View {
-        ZStack(alignment: .trailing) {
-            surfaceStack
-
-            if isSyncing {
-                ProgressView()
-                    .scaleEffect(0.68)
-                    .tint(.orange)
-                    .offset(x: -6, y: -56)
-                    .accessibilityHidden(true)
-            }
-        }
-        .contentShape(Rectangle())
-        .onLongPressGesture(
-            minimumDuration: 0.28,
-            maximumDistance: 18,
-            pressing: { pressing in
-                if !pressing {
-                    endSurfaceDrag()
+        surfaceStack
+            .contentShape(Rectangle())
+            .onLongPressGesture(
+                minimumDuration: 0.28,
+                maximumDistance: 18,
+                pressing: { pressing in
+                    if !pressing {
+                        endSurfaceDrag()
+                    }
+                },
+                perform: {
+                    dragAnchorSurface = selectedSurface
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        labelsVisible = true
+                    }
                 }
-            },
-            perform: {
-                dragAnchorSurface = selectedSurface
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    labelsVisible = true
-                }
-            }
-        )
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    guard labelsVisible else { return }
-                    updateSurfaceSelection(for: value.translation.height)
-                }
-                .onEnded { _ in
-                    endSurfaceDrag()
-                }
-        )
-        .accessibilityElement(children: .contain)
+            )
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        guard labelsVisible else { return }
+                        updateSurfaceSelection(for: value.translation.height)
+                    }
+                    .onEnded { _ in
+                        endSurfaceDrag()
+                    }
+            )
+            .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder
