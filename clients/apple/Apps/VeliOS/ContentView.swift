@@ -593,7 +593,7 @@ struct ContentView: View {
             badges.append(SurfaceHeaderBadge(id: "backlog", systemImage: "archivebox", count: backlogItems.count, tint: .secondary, accessibilityLabel: "Backlog tasks"))
         }
         if overdueCount > 0 {
-            badges.append(SurfaceHeaderBadge(id: "overdue", systemImage: "clock", count: overdueCount, tint: .secondary, accessibilityLabel: "Overdue tasks"))
+            badges.append(SurfaceHeaderBadge(id: "overdue", systemImage: "clock", count: overdueCount, tint: .red, accessibilityLabel: "Overdue tasks"))
         }
         return badges
     }
@@ -635,6 +635,7 @@ private struct TodayTab: View {
     @State private var backlogExpanded = false
     @State private var completedExpanded = false
     @State private var calendarExpanded = false
+    @State private var showsHeaderFade = false
 
     private var cachedNow: NowData? {
         store.now
@@ -721,6 +722,15 @@ private struct TodayTab: View {
 
     var body: some View {
         ScrollView {
+            GeometryReader { proxy in
+                Color.clear
+                    .preference(
+                        key: NowHeaderFadePreferenceKey.self,
+                        value: proxy.frame(in: .named(NowScrollCoordinateSpace.name)).minY < -8
+                    )
+            }
+            .frame(height: 0)
+
             LazyVStack(alignment: .leading, spacing: 12) {
                 nowOverviewSection
                 nudgeSection
@@ -736,10 +746,18 @@ private struct TodayTab: View {
             .padding(.top, 4)
             .padding(.bottom, 170)
         }
+        .coordinateSpace(name: NowScrollCoordinateSpace.name)
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refreshNowSurfaceSources() }
-        .modifier(ScrollEdgeContentMask(topHeight: 18, bottomHeight: 96))
+        .tint(.orange)
+        .modifier(ScrollEdgeContentMask(topHeight: showsHeaderFade ? 18 : 0, bottomHeight: 96))
+        .onPreferenceChange(NowHeaderFadePreferenceKey.self) { value in
+            withAnimation(.easeInOut(duration: 0.16)) {
+                showsHeaderFade = value
+            }
+        }
+        .preference(key: SurfaceHeaderFadePreferenceKey.self, value: showsHeaderFade)
     }
 
     @ViewBuilder
@@ -1291,10 +1309,10 @@ private struct TodayTab: View {
 
     private func laneItemDueColor(_ item: NowTaskLaneItemData) -> Color {
         if item.is_overdue == true || item.deadline_passed == true {
-            return .orange
+            return .red
         }
         if laneItemDueLabel(item)?.localizedCaseInsensitiveContains("overdue") == true {
-            return .orange
+            return .red
         }
         return .secondary
     }
@@ -2139,6 +2157,26 @@ private struct TopAlignedScrollContent: ViewModifier {
     }
 }
 
+private enum NowScrollCoordinateSpace {
+    static let name = "vel-now-scroll"
+}
+
+private struct NowHeaderFadePreferenceKey: PreferenceKey {
+    static var defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
+private struct SurfaceHeaderFadePreferenceKey: PreferenceKey {
+    static var defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 private struct ScrollEdgeContentMask: ViewModifier {
     let topHeight: CGFloat
     let bottomHeight: CGFloat
@@ -2686,6 +2724,7 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
     let headerBadges: [SurfaceHeaderBadge]
     let quickActions: QuickActions
     let content: Content
+    @State private var showsHeaderFade = false
 
     init(
         surface: AppleSurface,
@@ -2722,8 +2761,19 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 .padding(.top, 2)
                 .padding(.bottom, 3)
                 .overlay(alignment: .bottom) {
-                    SurfaceHeaderScrimBackground()
+                    if showsHeaderFade {
+                        SurfaceHeaderScrimBackground()
+                            .transition(.opacity)
+                    }
                 }
+            }
+            .onPreferenceChange(SurfaceHeaderFadePreferenceKey.self) { value in
+                withAnimation(.easeInOut(duration: 0.16)) {
+                    showsHeaderFade = value
+                }
+            }
+            .onChange(of: surface) { _ in
+                showsHeaderFade = false
             }
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {

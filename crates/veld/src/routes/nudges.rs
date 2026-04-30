@@ -6,6 +6,8 @@ use axum::{
 use time::OffsetDateTime;
 use vel_api_types::{ApiResponse, NudgeData, NudgeSnoozeRequest};
 
+use crate::services::nudges::is_retired_nudge;
+
 fn nudge_record_to_data(r: vel_storage::NudgeRecord) -> NudgeData {
     NudgeData {
         nudge_id: r.nudge_id,
@@ -29,11 +31,15 @@ pub async fn list_nudges(
     let snoozed = state.storage.list_nudges(Some("snoozed"), 50).await?;
     let resolved = state.storage.list_nudges(Some("resolved"), 50).await?;
     let dismissed = state.storage.list_nudges(Some("dismissed"), 50).await?;
-    let mut data: Vec<NudgeData> = active.into_iter().map(nudge_record_to_data).collect();
-    data.extend(pending.into_iter().map(nudge_record_to_data));
-    data.extend(snoozed.into_iter().map(nudge_record_to_data));
-    data.extend(resolved.into_iter().map(nudge_record_to_data));
-    data.extend(dismissed.into_iter().map(nudge_record_to_data));
+    let data: Vec<NudgeData> = active
+        .into_iter()
+        .chain(pending)
+        .chain(snoozed)
+        .chain(resolved)
+        .chain(dismissed)
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .map(nudge_record_to_data)
+        .collect();
     Ok(response::success(data))
 }
 
@@ -45,6 +51,7 @@ pub async fn get_nudge(
         .storage
         .get_nudge(id.trim())
         .await?
+        .filter(|nudge| !is_retired_nudge(nudge))
         .ok_or_else(|| AppError::not_found("nudge not found"))?;
     Ok(response::success(nudge_record_to_data(nudge)))
 }

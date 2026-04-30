@@ -8,6 +8,7 @@ use vel_core::{CommitmentStatus, CurrentContextV1};
 use vel_storage::{NudgeInsert, Storage};
 
 use crate::policy_config::{PolicyCommuteLeaveTime, PolicyConfig};
+use crate::services::nudges::is_retired_nudge;
 use crate::services::risk::list_latest_snapshots;
 
 fn nudge_level_rank(level: &str) -> u8 {
@@ -243,12 +244,6 @@ pub async fn evaluate(
         .await?
         .unwrap_or((0, CurrentContextV1::default()));
 
-    let meds_status = if context.meds_status.is_empty() {
-        "none"
-    } else {
-        context.meds_status.as_str()
-    };
-    let meds_pending = meds_status == "pending";
     let prep_window_active = context.prep_window_active;
     let commute_window_active = context.commute_window_active;
     let morning_state = if context.morning_state.is_empty() {
@@ -278,25 +273,22 @@ pub async fn evaluate(
         if n.state != "active" && n.state != "snoozed" {
             continue;
         }
-        let should_resolve = match n.nudge_type.as_str() {
-            "meds_not_logged" => {
-                let com_id = n.related_commitment_id.as_deref();
-                !meds_pending
-                    || com_id
-                        .and_then(|id| open_commitments.iter().find(|c| c.id.as_ref() == id))
-                        .is_none()
+        let should_resolve = if is_retired_nudge(n) {
+            true
+        } else {
+            match n.nudge_type.as_str() {
+                "meeting_prep_window" => !prep_window_active,
+                "morning_drift" => morning_started,
+                "response_debt" => message_waiting_on_me_count == 0,
+                "commute_leave_time" => {
+                    let related_resolved = n
+                        .related_commitment_id
+                        .as_deref()
+                        .is_some_and(|cid| !open_commitments.iter().any(|c| c.id.as_ref() == cid));
+                    event_started || related_resolved
+                }
+                _ => false,
             }
-            "meeting_prep_window" => !prep_window_active,
-            "morning_drift" => morning_started,
-            "response_debt" => message_waiting_on_me_count == 0,
-            "commute_leave_time" => {
-                let related_resolved = n
-                    .related_commitment_id
-                    .as_deref()
-                    .is_some_and(|cid| !open_commitments.iter().any(|c| c.id.as_ref() == cid));
-                event_started || related_resolved
-            }
-            _ => false,
         };
         if should_resolve {
             if let Err(e) = storage
@@ -318,65 +310,6 @@ pub async fn evaluate(
                     .await;
                 count += 1;
             }
-        }
-    }
-
-    let has_active_meds_nudge = existing_nudges
-        .iter()
-        .any(|n| suppresses_new_nudge(n, "meds_not_logged", now_ts));
-    if meds_pending && !has_active_meds_nudge {
-        if reactivate_expired_snoozed_nudge(storage, &existing_nudges, "meds_not_logged", now_ts)
-            .await?
-        {
-            count += 1;
-        } else {
-            let com = open_commitments
-                .iter()
-                .find(|c| c.commitment_kind.as_deref() == Some("medication"));
-            let explanation = serde_json::json!({
-                "policy": "meds_not_logged",
-                "decision": "create_nudge",
-                "level": "gentle",
-                "reasons": ["meds commitment open (from context)", "no completion signal today"],
-                "suppressed_reasons": []
-            });
-            let nudge_id = storage
-                .insert_nudge(NudgeInsert {
-                    nudge_type: "meds_not_logged".to_string(),
-                    level: "gentle".to_string(),
-                    state: "active".to_string(),
-                    related_commitment_id: com.map(|c| c.id.as_ref().to_string()),
-                    message: "Meds not logged yet.".to_string(),
-                    snoozed_until: None,
-                    resolved_at: None,
-                    signals_snapshot_json: None,
-                    inference_snapshot_json: Some(
-                        serde_json::json!({ "meds_pending": true, "source": "context" })
-                            .to_string(),
-                    ),
-                    metadata_json: Some(explanation),
-                })
-                .await?;
-            let _ = storage
-                .insert_nudge_event(
-                    &nudge_id,
-                    "nudge_created",
-                    &serde_json::json!({ "nudge_type": "meds_not_logged" }).to_string(),
-                    now_ts,
-                )
-                .await;
-            if let Err(e) = storage
-                .emit_event(
-                    "NUDGE_GENERATED",
-                    "nudge",
-                    None,
-                    r#"{"nudge_type":"meds_not_logged"}"#,
-                )
-                .await
-            {
-                tracing::warn!(error = %e, "emit NUDGE_GENERATED");
-            }
-            count += 1;
         }
     }
 

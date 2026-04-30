@@ -823,7 +823,7 @@ fn trust_readiness_surfaces_assistant_proposals_in_follow_through() {
 }
 
 #[test]
-fn build_nudge_bars_suppresses_individual_overdue_commitment_follow_through() {
+fn build_nudge_bars_suppress_commitment_follow_through_items() {
     let overdue_item = ActionItem {
         id: "act_commitment_overdue_1".to_string().into(),
         surface: ActionSurface::Now,
@@ -843,6 +843,29 @@ fn build_nudge_bars_suppresses_individual_overdue_commitment_follow_through() {
             source_kind: "commitment".to_string(),
             source_id: "com_overdue_1".to_string(),
             label: "Reply to overdue thread".to_string(),
+            detail: Some("todo".to_string()),
+        }],
+        thread_route: None,
+    };
+    let due_soon_item = ActionItem {
+        id: "act_commitment_due_soon_1".to_string().into(),
+        surface: ActionSurface::Now,
+        kind: ActionKind::NextStep,
+        permission_mode: ActionPermissionMode::UserConfirm,
+        scope_affinity: ActionScopeAffinity::Global,
+        title: "Prep for tomorrow".to_string(),
+        summary: "This commitment is due within the next 24 hours.".to_string(),
+        project_id: None,
+        project_label: None,
+        project_family: None,
+        state: ActionState::Active,
+        rank: 80,
+        surfaced_at: OffsetDateTime::UNIX_EPOCH,
+        snoozed_until: None,
+        evidence: vec![ActionEvidenceRef {
+            source_kind: "commitment".to_string(),
+            source_id: "com_due_soon_1".to_string(),
+            label: "Prep for tomorrow".to_string(),
             detail: Some("todo".to_string()),
         }],
         thread_route: None,
@@ -874,13 +897,8 @@ fn build_nudge_bars_suppresses_individual_overdue_commitment_follow_through() {
     let bars = build_nudge_bars(
         None,
         None,
-        &[overdue_item, ordinary_item.clone()],
+        &[overdue_item, due_soon_item, ordinary_item.clone()],
         None,
-        None,
-        &[],
-        None,
-        None,
-        fixed_now(),
     );
 
     assert_eq!(bars.len(), 1);

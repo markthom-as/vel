@@ -9,6 +9,7 @@ use vel_core::{ConfidenceBand, SuggestionType};
 use vel_storage::{NudgeRecord, Storage, SuggestionRecord};
 
 use crate::policy_config::{PolicyConfig, SuggestionPolicies};
+use crate::services::nudges::is_retired_nudge;
 
 #[derive(Debug, Clone)]
 struct SuggestionEvidenceCandidate {
@@ -62,7 +63,12 @@ async fn collect_candidates(
 ) -> Result<Vec<SuggestionCandidate>, crate::errors::AppError> {
     let suggestion_policy = policy_config.suggestions();
     let window_start = now_ts - suggestion_policy.window_days * 86_400;
-    let nudges = storage.list_nudges(None, 500).await?;
+    let nudges = storage
+        .list_nudges(None, 500)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .collect::<Vec<_>>();
     let mut candidates = Vec::new();
 
     let resolved_commute_danger =

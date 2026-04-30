@@ -168,7 +168,8 @@ final class VelWatchStore: ObservableObject {
                     offlineStore.saveCachedAppleBehaviorSummary(behavior)
                 }
                 await refreshOverdueMenu(for: Date())
-                let active = bootstrap.nudges.filter { $0.state == "active" || $0.state == "snoozed" }
+                let active = bootstrap.nudges
+                    .filter { $0.state == "active" || $0.state == "snoozed" }
                 applySnapshot(
                     nudges: active,
                     now: now,

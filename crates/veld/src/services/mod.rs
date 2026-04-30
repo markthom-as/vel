@@ -62,6 +62,7 @@ pub mod module_policy_bridge;
 pub mod mutation_guard;
 pub mod now;
 pub mod nudge_engine;
+pub mod nudges;
 pub mod object_actions;
 pub mod operator_queue;
 pub(crate) mod operator_settings;

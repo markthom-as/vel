@@ -10,6 +10,7 @@ use vel_core::{
 use vel_storage::ArtifactInsert;
 
 use crate::errors::AppError;
+use crate::services::nudges::is_retired_nudge;
 use crate::state::AppState;
 
 enum SynthesisRetryKind {
@@ -248,7 +249,13 @@ async fn execute_week_synthesis(state: &AppState, run_id: &RunId) -> Result<Arti
         .storage
         .list_commitments(Some(CommitmentStatus::Open), None, None, 200)
         .await?;
-    let nudges = state.storage.list_nudges(None, 100).await?;
+    let nudges = state
+        .storage
+        .list_nudges(None, 100)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .collect::<Vec<_>>();
     let _signals = state
         .storage
         .list_signals(None, Some(seven_days_ago), 500)

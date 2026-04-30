@@ -5338,6 +5338,29 @@ async fn explain_endpoints_do_not_mutate_persisted_state() {
         })
         .await
         .unwrap();
+    let nudge_id = storage2
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meeting_prep_window".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Prep window for your first meeting has started.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let _ = storage2
+        .insert_nudge_event(
+            &nudge_id,
+            "nudge_created",
+            r#"{"nudge_type":"meeting_prep_window"}"#,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+        )
+        .await;
     let current_context_before = storage2.get_current_context().await.unwrap();
     let inferred_state_before = storage2.count_inferred_state().await.unwrap();
     let context_timeline_before = storage2.count_context_timeline().await.unwrap();
@@ -5345,14 +5368,6 @@ async fn explain_endpoints_do_not_mutate_persisted_state() {
     let nudge_events_before = storage2.count_nudge_events().await.unwrap();
     let runs_before = storage2.list_runs(None, None, 20).await.unwrap().len();
     let suggestions_before = storage2.list_suggestions(None, 20).await.unwrap().len();
-    let nudge_id = storage2
-        .list_nudges(None, 10)
-        .await
-        .unwrap()
-        .into_iter()
-        .next()
-        .expect("evaluate should create at least one nudge")
-        .nudge_id;
 
     let resp = app
         .clone()
@@ -5496,7 +5511,7 @@ async fn explain_endpoints_do_not_mutate_persisted_state() {
 
 /// Resolution order: resolved nudge never escalates; second evaluate does not re-trigger.
 #[tokio::test]
-async fn resolved_nudge_stays_resolved_after_second_evaluate() {
+async fn evaluate_does_not_create_meds_not_logged_nudge() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     storage
@@ -5513,14 +5528,14 @@ async fn resolved_nudge_stays_resolved_after_second_evaluate() {
         .await
         .unwrap();
     let app = build_app(
-        storage,
+        storage.clone(),
         AppConfig::default(),
         test_policy_config(),
         None,
         None,
     );
-    let _ = app
-        .clone()
+
+    let response = app
         .oneshot(
             Request::builder()
                 .method("POST")
@@ -5530,8 +5545,148 @@ async fn resolved_nudge_stays_resolved_after_second_evaluate() {
         )
         .await
         .unwrap();
-    let nudges_resp = app
-        .clone()
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let nudges = storage.list_nudges(None, 20).await.unwrap();
+    assert!(
+        nudges
+            .iter()
+            .all(|nudge| nudge.nudge_type != "meds_not_logged"),
+        "evaluate should not generate medication commitment nudges"
+    );
+}
+
+#[tokio::test]
+async fn evaluate_resolves_retired_nudges() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let meds_nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meds_not_logged".to_string(),
+            level: "gentle".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Meds not logged yet.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let commitment_nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "follow_through".to_string(),
+            level: "warning".to_string(),
+            state: "snoozed".to_string(),
+            related_commitment_id: Some("com_hidden_1".to_string()),
+            message: "Follow through on a commitment.".to_string(),
+            snoozed_until: Some(time::OffsetDateTime::now_utc().unix_timestamp() + 600),
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/evaluate")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let meds = storage
+        .get_nudge(&meds_nudge_id)
+        .await
+        .unwrap()
+        .expect("meds nudge should still exist");
+    let commitment = storage
+        .get_nudge(&commitment_nudge_id)
+        .await
+        .unwrap()
+        .expect("commitment nudge should still exist");
+
+    assert_eq!(meds.state, "resolved");
+    assert!(meds.resolved_at.is_some());
+    assert_eq!(commitment.state, "resolved");
+    assert!(commitment.resolved_at.is_some());
+}
+
+#[tokio::test]
+async fn list_nudges_omits_retired_entries() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let _hidden_meds_nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meds_not_logged".to_string(),
+            level: "gentle".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Meds not logged yet.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let _hidden_commitment_nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "follow_through".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: Some("com_hidden_1".to_string()),
+            message: "Follow through on a commitment.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let visible_nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meeting_prep_window".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Prep window for your first meeting has started.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+
+    let response = app
         .oneshot(
             Request::builder()
                 .uri("/v1/nudges")
@@ -5540,20 +5695,98 @@ async fn resolved_nudge_stays_resolved_after_second_evaluate() {
         )
         .await
         .unwrap();
-    let body = axum::body::to_bytes(nudges_resp.into_body(), usize::MAX)
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let nudges = json["data"]
+    let nudge_ids: Vec<_> = json["data"]
         .as_array()
-        .map(|v| v.as_slice())
-        .unwrap_or_default();
-    let meds_nudge = nudges
-        .iter()
-        .find(|n| n["nudge_type"].as_str() == Some("meds_not_logged"));
-    let nudge_id = meds_nudge
-        .and_then(|n| n["nudge_id"].as_str())
-        .expect("meds nudge should exist");
+        .into_iter()
+        .flatten()
+        .filter_map(|nudge| nudge["nudge_id"].as_str())
+        .collect();
+
+    assert_eq!(nudge_ids, vec![visible_nudge_id.as_str()]);
+}
+
+#[tokio::test]
+async fn explain_nudge_hides_retired_entries() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meds_not_logged".to_string(),
+            level: "gentle".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Meds not logged yet.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/v1/explain/nudge/{}", nudge_id))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+/// Resolution order: resolved nudge never escalates; second evaluate does not re-trigger.
+#[tokio::test]
+async fn resolved_nudge_stays_resolved_after_second_evaluate() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+    let nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meeting_prep_window".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Prep window for your first meeting has started.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let _ = storage
+        .insert_nudge_event(
+            &nudge_id,
+            "nudge_created",
+            r#"{"nudge_type":"meeting_prep_window"}"#,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+        )
+        .await
+        .unwrap();
     let done_resp = app
         .clone()
         .oneshot(
@@ -5594,7 +5827,7 @@ async fn resolved_nudge_stays_resolved_after_second_evaluate() {
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|n| n["nudge_id"].as_str() == Some(nudge_id))
+        .filter(|n| n["nudge_id"].as_str() == Some(nudge_id.as_str()))
         .collect();
     assert_eq!(resolved.len(), 1, "nudge should appear exactly once");
     assert_eq!(
@@ -5608,19 +5841,6 @@ async fn resolved_nudge_stays_resolved_after_second_evaluate() {
 async fn dismissed_nudge_is_listed_with_dismiss_history() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    storage
-        .insert_commitment(vel_storage::CommitmentInsert {
-            text: "Take meds".to_string(),
-            source_type: "test".to_string(),
-            source_id: "".to_string(),
-            status: vel_core::CommitmentStatus::Open,
-            due_at: None,
-            project: None,
-            commitment_kind: Some("medication".to_string()),
-            metadata_json: None,
-        })
-        .await
-        .unwrap();
     let app = build_app(
         storage.clone(),
         AppConfig::default(),
@@ -5629,41 +5849,30 @@ async fn dismissed_nudge_is_listed_with_dismiss_history() {
         None,
     );
 
-    let eval_resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v1/evaluate")
-                .body(Body::empty())
-                .unwrap(),
+    let nudge_id = storage
+        .insert_nudge(vel_storage::NudgeInsert {
+            nudge_type: "meeting_prep_window".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Prep window for your first meeting has started.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let _ = storage
+        .insert_nudge_event(
+            &nudge_id,
+            "nudge_created",
+            r#"{"nudge_type":"meeting_prep_window"}"#,
+            time::OffsetDateTime::now_utc().unix_timestamp(),
         )
         .await
         .unwrap();
-    assert_eq!(eval_resp.status(), StatusCode::OK);
-
-    let nudges_resp = app
-        .clone()
-        .oneshot(
-            Request::builder()
-                .uri("/v1/nudges")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    let body = axum::body::to_bytes(nudges_resp.into_body(), usize::MAX)
-        .await
-        .unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    let nudge_id = json["data"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|n| n["nudge_type"].as_str() == Some("meds_not_logged"))
-        .and_then(|n| n["nudge_id"].as_str())
-        .expect("meds nudge should exist")
-        .to_string();
 
     let dismiss_resp = app
         .clone()
@@ -5712,7 +5921,7 @@ async fn dismissed_nudge_is_listed_with_dismiss_history() {
 }
 
 #[tokio::test]
-async fn expired_snoozed_meds_nudge_reactivates_on_evaluate() {
+async fn expired_snoozed_commute_nudge_reactivates_on_evaluate() {
     let dir = std::env::temp_dir();
     let path = dir.join(format!(
         "vel_nudge_reactivate_{}.db",
@@ -5725,19 +5934,8 @@ async fn expired_snoozed_meds_nudge_reactivates_on_evaluate() {
 
     let storage = Storage::connect(&path_str).await.unwrap();
     storage.migrate().await.unwrap();
-    storage
-        .insert_commitment(vel_storage::CommitmentInsert {
-            text: "Take meds".to_string(),
-            source_type: "test".to_string(),
-            source_id: "".to_string(),
-            status: vel_core::CommitmentStatus::Open,
-            due_at: None,
-            project: None,
-            commitment_kind: Some("medication".to_string()),
-            metadata_json: None,
-        })
-        .await
-        .unwrap();
+    let now_ts = time::OffsetDateTime::now_utc().unix_timestamp();
+    canonical_day_fixture(&storage, now_ts, 35).await;
     let app = build_app(
         storage,
         AppConfig::default(),
@@ -5763,8 +5961,8 @@ async fn expired_snoozed_meds_nudge_reactivates_on_evaluate() {
         .await
         .unwrap()
         .into_iter()
-        .find(|nudge| nudge.nudge_type == "meds_not_logged")
-        .expect("meds nudge should exist");
+        .find(|nudge| nudge.nudge_type == "commute_leave_time")
+        .expect("commute nudge should exist");
     let nudge_events_before = storage2.count_nudge_events().await.unwrap();
     storage2
         .update_nudge_state(
@@ -5811,19 +6009,8 @@ async fn explain_nudge_includes_lifecycle_events() {
 
     let storage = Storage::connect(&path_str).await.unwrap();
     storage.migrate().await.unwrap();
-    storage
-        .insert_commitment(vel_storage::CommitmentInsert {
-            text: "Take meds".to_string(),
-            source_type: "test".to_string(),
-            source_id: "".to_string(),
-            status: vel_core::CommitmentStatus::Open,
-            due_at: None,
-            project: None,
-            commitment_kind: Some("medication".to_string()),
-            metadata_json: None,
-        })
-        .await
-        .unwrap();
+    let now_ts = time::OffsetDateTime::now_utc().unix_timestamp();
+    canonical_day_fixture(&storage, now_ts, 35).await;
     let app = build_app(
         storage,
         AppConfig::default(),
@@ -5849,8 +6036,8 @@ async fn explain_nudge_includes_lifecycle_events() {
         .await
         .unwrap()
         .into_iter()
-        .find(|nudge| nudge.nudge_type == "meds_not_logged")
-        .expect("meds nudge should exist");
+        .find(|nudge| nudge.nudge_type == "commute_leave_time")
+        .expect("commute nudge should exist");
     storage2
         .update_nudge_state(
             &nudge.nudge_id,

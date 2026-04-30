@@ -12,6 +12,7 @@ use vel_core::{Clock, CommitmentStatus, CurrentContextV1, RiskSnapshot, SystemCl
 use vel_storage::{InferredStateInsert, Storage};
 
 use self::registry::ReducerRegistry;
+use crate::services::nudges::is_retired_nudge;
 
 /// Trait implemented by every signal domain reducer.
 ///
@@ -446,6 +447,18 @@ async fn collect_inputs(
     let signals_today = storage
         .list_signals_in_window(None, start_of_today, end_of_today, 2000)
         .await?;
+    let active_nudges = storage
+        .list_nudges(Some("active"), 50)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .collect();
+    let snoozed_nudges = storage
+        .list_nudges(Some("snoozed"), 50)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .collect();
     Ok(InferenceInputs {
         open_commitments: storage
             .list_commitments(Some(CommitmentStatus::Open), None, None, 200)
@@ -454,8 +467,8 @@ async fn collect_inputs(
             .list_commitments(None, None, Some("medication"), 100)
             .await?,
         signals_today,
-        active_nudges: storage.list_nudges(Some("active"), 50).await?,
-        snoozed_nudges: storage.list_nudges(Some("snoozed"), 50).await?,
+        active_nudges,
+        snoozed_nudges,
         risk_snapshots: crate::services::risk::list_latest_snapshots(storage)
             .await
             .unwrap_or_default(),

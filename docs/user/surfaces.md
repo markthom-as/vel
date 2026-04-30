@@ -159,10 +159,11 @@ Nudges are lightweight prompts generated from context and policy.
 
 Current shipped nudge types include:
 
-- meds-related reminders
 - meeting prep reminders
 - morning drift
 - response debt
+
+Medication- and commitment-derived reminder nudges are currently disabled.
 
 Use nudges as review prompts. They are meant to surface risk or neglected state, not to replace judgment.
 

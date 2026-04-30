@@ -1,6 +1,7 @@
 //! Explainability: why a nudge fired, context state, commitment risk, drift.
 
 use crate::routes::response;
+use crate::services::nudges::is_retired_nudge;
 use crate::{errors::AppError, services, state::AppState};
 use axum::{
     extract::{Path, State},
@@ -142,6 +143,7 @@ pub async fn explain_nudge(
         .storage
         .get_nudge(id.trim())
         .await?
+        .filter(|nudge| !is_retired_nudge(nudge))
         .ok_or_else(|| AppError::not_found("nudge not found"))?;
     let inference_snapshot = nudge
         .inference_snapshot_json

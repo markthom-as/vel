@@ -229,4 +229,5 @@ describe('Navbar', () => {
     expect(await screen.findByRole('button', { name: /current event design review/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /active task write weekly review/i })).toBeInTheDocument()
   })
+
 })

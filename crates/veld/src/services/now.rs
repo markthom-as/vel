@@ -10,6 +10,7 @@ use vel_core::{
 };
 use vel_storage::{SignalRecord, Storage};
 
+use crate::services::nudges::is_commitment_action_item;
 use crate::{errors::AppError, services::integrations, state::AppState};
 
 mod builders;
@@ -105,6 +106,14 @@ async fn get_now_internal(
     let recent_watch_signals =
         crate::services::apple_behavior::recent_watch_signal_summaries(storage).await?;
     let action_queue = crate::services::operator_queue::build_action_items(storage, config).await?;
+    let action_queue = crate::services::operator_queue::ActionQueueSnapshot {
+        action_items: action_queue
+            .action_items
+            .into_iter()
+            .filter(|item| !is_commitment_action_item(item))
+            .collect(),
+        ..action_queue
+    };
     let mesh_summary = if let Some(state) = state {
         Some(build_mesh_summary(state, action_queue.pending_writebacks.len() as u32).await?)
     } else {
@@ -319,11 +328,6 @@ async fn get_now_internal(
         reflow.as_ref(),
         &action_queue.action_items,
         mesh_summary.as_ref(),
-        task_lane.as_ref(),
-        &all_open_tasks,
-        context_line.as_ref(),
-        docked_input.as_ref(),
-        now,
     );
 
     Ok(NowOutput {

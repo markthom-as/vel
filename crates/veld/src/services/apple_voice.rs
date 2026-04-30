@@ -10,6 +10,7 @@ use vel_core::{
 };
 use vel_storage::{CaptureInsert, SignalInsert};
 
+use crate::services::nudges::is_retired_nudge;
 use crate::{
     errors::AppError,
     services::{
@@ -599,7 +600,13 @@ async fn active_nudges_response(
     capture_id: vel_core::CaptureId,
     thread_id: Option<String>,
 ) -> Result<AppleVoiceTurnResponse, AppError> {
-    let nudges = storage.list_nudges(Some("active"), 5).await?;
+    let nudges = storage
+        .list_nudges(Some("active"), 10)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .take(5)
+        .collect::<Vec<_>>();
     let mut evidence = nudges
         .iter()
         .map(|nudge| AppleResponseEvidence {
@@ -677,7 +684,14 @@ async fn apply_nudge_snooze(
     thread_id: Option<String>,
     transcript: &str,
 ) -> Result<AppleVoiceTurnResponse, AppError> {
-    let active_nudges = state.storage.list_nudges(Some("active"), 5).await?;
+    let active_nudges = state
+        .storage
+        .list_nudges(Some("active"), 10)
+        .await?
+        .into_iter()
+        .filter(|nudge| !is_retired_nudge(nudge))
+        .take(5)
+        .collect::<Vec<_>>();
     if active_nudges.len() != 1 {
         return Ok(ambiguous_action_response(
             operation,

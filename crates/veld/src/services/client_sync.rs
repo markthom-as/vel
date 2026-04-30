@@ -9,6 +9,7 @@ use tokio::time::{timeout, Duration};
 use uuid::Uuid;
 use vel_api_types::{ApiResponse, ClusterBootstrapData};
 
+use crate::services::nudges::{is_commitment_action_item, is_retired_nudge};
 use crate::{errors::AppError, state::AppState};
 use vel_core::{
     ActionItem, Commitment, CommitmentStatus, ConflictCaseRecord, LinkedNodeRecord, PrivacyClass,
@@ -260,6 +261,13 @@ pub async fn build_sync_bootstrap(state: &AppState) -> Result<SyncBootstrap, App
     let mut nudges = active;
     nudges.extend(pending);
     nudges.extend(snoozed);
+    nudges.retain(|nudge| !is_retired_nudge(nudge));
+    let action_items: Vec<_> = action_queue
+        .action_items
+        .iter()
+        .filter(|item| !is_commitment_action_item(item))
+        .cloned()
+        .collect();
 
     let commitments = state
         .storage
@@ -268,7 +276,7 @@ pub async fn build_sync_bootstrap(state: &AppState) -> Result<SyncBootstrap, App
     let mut cluster = effective_cluster_bootstrap(state).await?;
     cluster.linked_nodes = linked_nodes.clone();
     cluster.projects = projects.clone();
-    cluster.action_items = action_queue.action_items.clone();
+    cluster.action_items = action_items.clone();
     cluster.pending_writebacks = action_queue.pending_writebacks.clone();
     cluster.conflicts = action_queue.conflicts.clone();
     cluster.people = people.clone();
@@ -280,7 +288,7 @@ pub async fn build_sync_bootstrap(state: &AppState) -> Result<SyncBootstrap, App
         commitments,
         linked_nodes,
         projects,
-        action_items: action_queue.action_items,
+        action_items,
         pending_writebacks: action_queue.pending_writebacks,
         conflicts: action_queue.conflicts,
         people,
@@ -2680,6 +2688,68 @@ mod tests {
             .iter()
             .any(|record| record.kind == vel_core::ConflictCaseKind::ExecutorUnavailable));
         assert_eq!(bootstrap.people[0].display_name, "Annie Case");
+    }
+
+    #[tokio::test]
+    async fn build_sync_bootstrap_omits_retired_nudges() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage.clone());
+
+        let _hidden_meds_nudge = storage
+            .insert_nudge(vel_storage::NudgeInsert {
+                nudge_type: "meds_not_logged".to_string(),
+                level: "gentle".to_string(),
+                state: "active".to_string(),
+                related_commitment_id: None,
+                message: "Meds not logged yet.".to_string(),
+                snoozed_until: None,
+                resolved_at: None,
+                signals_snapshot_json: None,
+                inference_snapshot_json: None,
+                metadata_json: None,
+            })
+            .await
+            .unwrap();
+        let _hidden_commitment_nudge = storage
+            .insert_nudge(vel_storage::NudgeInsert {
+                nudge_type: "follow_through".to_string(),
+                level: "warning".to_string(),
+                state: "active".to_string(),
+                related_commitment_id: Some("com_hidden_1".to_string()),
+                message: "Follow through on a commitment.".to_string(),
+                snoozed_until: None,
+                resolved_at: None,
+                signals_snapshot_json: None,
+                inference_snapshot_json: None,
+                metadata_json: None,
+            })
+            .await
+            .unwrap();
+        let visible_nudge = storage
+            .insert_nudge(vel_storage::NudgeInsert {
+                nudge_type: "meeting_prep_window".to_string(),
+                level: "warning".to_string(),
+                state: "active".to_string(),
+                related_commitment_id: None,
+                message: "Prep window for your first meeting has started.".to_string(),
+                snoozed_until: None,
+                resolved_at: None,
+                signals_snapshot_json: None,
+                inference_snapshot_json: None,
+                metadata_json: None,
+            })
+            .await
+            .unwrap();
+
+        let bootstrap = build_sync_bootstrap(&state).await.unwrap();
+        let nudge_ids: Vec<_> = bootstrap
+            .nudges
+            .iter()
+            .map(|nudge| nudge.nudge_id.as_str())
+            .collect();
+
+        assert_eq!(nudge_ids, vec![visible_nudge.as_str()]);
     }
 
     #[test]

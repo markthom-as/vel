@@ -129,12 +129,6 @@ pub(in crate::services::now) fn empty_now(
             None,
             &action_queue.action_items,
             mesh_summary.as_ref(),
-            None,
-            &[],
-            None,
-            None,
-            OffsetDateTime::from_unix_timestamp(now_ts)
-                .expect("empty now timestamp should convert to offset datetime"),
         ),
         task_lane: Some(NowTaskLaneOutput {
             active: None,
@@ -527,11 +521,6 @@ pub(in crate::services::now) fn build_nudge_bars(
     reflow: Option<&ReflowCard>,
     action_items: &[ActionItem],
     mesh_summary: Option<&NowMeshSummaryOutput>,
-    task_lane: Option<&NowTaskLaneOutput>,
-    all_open_tasks: &[NowTaskOutput],
-    context_line: Option<&NowContextLineOutput>,
-    docked_input: Option<&NowDockedInputOutput>,
-    now: OffsetDateTime,
 ) -> Vec<NowNudgeBarOutput> {
     let mut bars = Vec::new();
 
@@ -601,12 +590,6 @@ pub(in crate::services::now) fn build_nudge_bars(
         });
     }
 
-    if let Some(overdue_bar) =
-        build_overdue_nudge_bar(task_lane, all_open_tasks, context_line, docked_input, now)
-    {
-        bars.push(overdue_bar);
-    }
-
     for item in action_items
         .iter()
         .filter(|item| item.surface == vel_core::ActionSurface::Now)
@@ -637,82 +620,8 @@ pub(in crate::services::now) fn build_nudge_bars(
     bars
 }
 
-pub(in crate::services::now) fn build_overdue_nudge_bar(
-    task_lane: Option<&NowTaskLaneOutput>,
-    all_open_tasks: &[NowTaskOutput],
-    context_line: Option<&NowContextLineOutput>,
-    docked_input: Option<&NowDockedInputOutput>,
-    now: OffsetDateTime,
-) -> Option<NowNudgeBarOutput> {
-    let overdue_ids = all_open_tasks
-        .iter()
-        .filter_map(|task| {
-            task.due_at
-                .filter(|due_at| due_at.unix_timestamp() < now.unix_timestamp())
-                .map(|_| task.id.clone())
-        })
-        .collect::<Vec<_>>();
-    if overdue_ids.is_empty() {
-        return None;
-    }
-
-    let primary_thread_id = context_line
-        .and_then(|line| line.thread_id.clone())
-        .or_else(|| docked_input.and_then(|input| input.day_thread_id.clone()))
-        .or_else(|| {
-            task_lane
-                .into_iter()
-                .flat_map(|lane| {
-                    lane.active_items
-                        .iter()
-                        .chain(lane.next_up.iter())
-                        .chain(lane.inbox.iter())
-                        .chain(lane.if_time_allows.iter())
-                        .chain(lane.completed.iter())
-                })
-                .find_map(|item| item.primary_thread_id.clone())
-        });
-    let overdue_count = overdue_ids.len();
-
-    let mut actions = vec![
-        NowNudgeActionOutput {
-            kind: format!("reschedule_today:{}", overdue_ids.join(",")),
-            label: "Reschedule all to today".to_string(),
-        },
-        NowNudgeActionOutput {
-            kind: "jump_backlog:now-backlog".to_string(),
-            label: "Review backlog".to_string(),
-        },
-    ];
-    if primary_thread_id.is_some() {
-        actions.push(NowNudgeActionOutput {
-            kind: "open_thread".to_string(),
-            label: "Open thread".to_string(),
-        });
-    }
-
-    Some(NowNudgeBarOutput {
-        id: "todoist_overdue_backlog".to_string(),
-        kind: "nudge".to_string(),
-        title: format!(
-            "{} overdue {} still unresolved",
-            overdue_count,
-            if overdue_count == 1 { "item is" } else { "items are" }
-        ),
-        summary: "Overdue work stays visible until you commit it into the day, keep it in backlog, or reschedule it to today without committing it.".to_string(),
-        urgent: true,
-        primary_thread_id,
-        actions,
-    })
-}
-
 pub(in crate::services::now) fn suppress_action_item_nudge(item: &ActionItem) -> bool {
-    item.kind == ActionKind::NextStep
-        && item.summary == "This commitment is overdue and should be handled or rescheduled."
-        && item
-            .evidence
-            .iter()
-            .any(|evidence| evidence.source_kind == "commitment")
+    crate::services::nudges::is_commitment_action_item(item)
 }
 
 pub(in crate::services::now) fn map_action_item_to_bar_kind(kind: ActionKind) -> String {
@@ -919,15 +828,6 @@ pub(in crate::services::now) fn build_visible_nudge(
             kind: "commute_window".to_string(),
             title: "Commute window is active".to_string(),
             summary: "Travel pressure is active and may change what is safe to start next."
-                .to_string(),
-        });
-    }
-
-    if context.meds_status == "pending" {
-        return Some(NowOverviewNudgeOutput {
-            kind: "meds".to_string(),
-            title: "Medication is still pending".to_string(),
-            summary: "The current context still marks medication follow-through as incomplete."
                 .to_string(),
         });
     }
