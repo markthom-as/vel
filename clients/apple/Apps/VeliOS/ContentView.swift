@@ -586,22 +586,16 @@ private struct TodayTab: View {
     @ObservedObject var voiceModel: VoiceCaptureModel
     let onOpenThreads: () -> Void
 
-    private var cachedProjects: [ProjectRecordData] {
-        Array(store.projects.prefix(5))
-    }
-
-    private var actionItems: [ActionItemData] {
-        store.actionItems
-            .filter { $0.surface == .now }
-            .sorted { $0.rank < $1.rank }
-    }
+    @State private var inboxExpanded = false
+    @State private var backlogExpanded = false
+    @State private var completedExpanded = false
 
     private var cachedNow: NowData? {
         store.now
     }
 
     private var visibleNudgeBars: [NowNudgeBarData] {
-        Array((cachedNow?.nudge_bars ?? []).prefix(3))
+        cachedNow?.nudge_bars ?? []
     }
 
     private var taskLane: NowTaskLaneData? {
@@ -610,7 +604,7 @@ private struct TodayTab: View {
 
     private var activeLaneItems: [NowTaskLaneItemData] {
         if let activeItems = taskLane?.active_items, !activeItems.isEmpty {
-            return Array(activeItems.prefix(3))
+            return activeItems
         }
         if let active = taskLane?.active {
             return [active]
@@ -618,50 +612,45 @@ private struct TodayTab: View {
         return []
     }
 
-    private var nowLaneCount: Int {
-        if !activeLaneItems.isEmpty {
-            return activeLaneItems.count
-        }
-        return cachedNow?.tasks.next_commitment == nil ? 0 : 1
-    }
-
-    private var pendingLaneItems: [NowTaskLaneItemData] {
-        Array((taskLane?.next_up ?? taskLane?.pending ?? []).prefix(6))
+    private var nextUpLaneItems: [NowTaskLaneItemData] {
+        taskLane?.next_up ?? taskLane?.pending ?? []
     }
 
     private var inboxLaneItems: [NowTaskLaneItemData] {
-        Array((taskLane?.inbox ?? []).prefix(4))
+        taskLane?.inbox ?? []
     }
 
     private var laterLaneItems: [NowTaskLaneItemData] {
-        Array((taskLane?.if_time_allows ?? []).prefix(4))
+        taskLane?.if_time_allows ?? []
     }
 
     private var completedLaneItems: [NowTaskLaneItemData] {
-        Array((taskLane?.completed ?? taskLane?.recent_completed ?? []).prefix(4))
+        taskLane?.completed ?? taskLane?.recent_completed ?? []
     }
 
     private var laneBaseCount: Int {
-        max(1, activeLaneItems.count + pendingLaneItems.count + inboxLaneItems.count + laterLaneItems.count + completedLaneItems.count)
+        cachedNow?.progress?.base_count ?? max(1, activeLaneItems.count + nextUpLaneItems.count + completedLaneItems.count)
     }
 
     private var laneCompletedRatio: Double {
-        Double(completedLaneItems.count) / Double(laneBaseCount)
+        min(1, max(0, cachedNow?.progress?.completed_ratio ?? (Double(completedLaneItems.count) / Double(laneBaseCount))))
     }
 
     private var laneOverflowRatio: Double {
-        guard let taskLane, taskLane.overflow_count > 0 else { return 0 }
-        return min(1, Double(taskLane.overflow_count) / Double(laneBaseCount))
+        min(1, max(0, cachedNow?.progress?.backlog_ratio ?? (laterLaneItems.isEmpty ? 0 : Double(laterLaneItems.count) / Double(laneBaseCount))))
     }
 
-    private var focusSummaryText: String {
-        if let contextLine = cachedNow?.context_line?.text, !contextLine.isEmpty {
-            return contextLine
-        }
-        if let contextLabel = cachedNow?.status_row?.context_label, !contextLabel.isEmpty {
-            return contextLabel
-        }
-        return "No backend-ranked focus is cached yet."
+    private var taskProgressLabel: String {
+        let completed = cachedNow?.progress?.completed_count ?? completedLaneItems.count
+        let base = cachedNow?.progress?.base_count ?? laneBaseCount
+        let backlog = cachedNow?.progress?.backlog_count ?? laterLaneItems.count
+        return backlog > 0 ? "\(completed)/\(base) +\(backlog)" : "\(completed)/\(base)"
+    }
+
+    private var overdueCount: Int {
+        (activeLaneItems + nextUpLaneItems + inboxLaneItems + laterLaneItems + completedLaneItems)
+            .filter { laneItemIsOverdue($0) }
+            .count
     }
 
     private var calendarItems: [NowEventData] {
@@ -684,21 +673,21 @@ private struct TodayTab: View {
         return Array(items.prefix(4))
     }
 
-    private var activeNudges: [NudgeData] {
-        Array(store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.prefix(3))
-    }
-
-    private var triageActionCount: Int {
-        store.actionItems
-            .filter { $0.surface == .inbox }
-            .count
+    private var activeCalendarLabel: String {
+        guard let event = calendarItems.first else { return "None" }
+        return event.title
     }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                triageSection
-                taskLaneSection
+                nowOverviewSection
+                nudgeSection
+                activeTaskSection
+                nextUpSection
+                inboxSection
+                backlogSection
+                completedSection
                 calendarSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -711,88 +700,58 @@ private struct TodayTab: View {
         .refreshable { await store.refresh() }
     }
 
-    private func projectLabel(for projectID: String?) -> String? {
-        guard let projectID else { return nil }
-        return store.projects.first(where: { $0.id == projectID })?.name
+    private func formatNowTimestamp(_ timestamp: Int?, timezone: String?) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp ?? Int(Date().timeIntervalSince1970)))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEEE, MMMM d, yyyy 'at' h:mm a z"
+        if let timezone, let displayZone = TimeZone(identifier: timezone) {
+            formatter.timeZone = displayZone
+        }
+        return formatter.string(from: date)
     }
 
     @ViewBuilder
-    private func actionItemFocusRow(_ action: ActionItemData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(action.title)
-                .font(.headline)
-            Text(action.summary)
+    private var nowOverviewSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "sparkles")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                Text("Now")
+                    .font(.title2.weight(.semibold))
+                Spacer(minLength: 8)
+            }
+
+            Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Button("Open threads") {
-                onOpenThreads()
+
+            HStack(spacing: 8) {
+                Image(systemName: "calendar")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+                Text(activeCalendarLabel)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
-            .velActionButtonStyle()
+
+            statusPillStrip
+            taskCompletionProgress
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    @ViewBuilder
-    private var taskLaneSection: some View {
-        SurfaceSectionCard("Tasks") {
-            VStack(alignment: .leading, spacing: 12) {
-                taskMetricStrip
-
-                if !activeLaneItems.isEmpty {
-                    taskLaneGroup("Now", items: activeLaneItems, emphasis: .active)
-                } else if let nextCommitment = cachedNow?.tasks.next_commitment {
-                    VStack(alignment: .leading, spacing: 6) {
-                        laneGroupHeader("Now", count: 1)
-                        commitmentRow(nextCommitment, prominent: true)
-                    }
-                }
-
-                if !pendingLaneItems.isEmpty {
-                    taskLaneGroup("Today", items: pendingLaneItems, emphasis: .pending)
-                }
-
-                if !inboxLaneItems.isEmpty {
-                    taskLaneGroup("Inbox", items: inboxLaneItems, emphasis: .inbox)
-                }
-
-                if !actionItems.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        laneGroupHeader("At risk", count: actionItems.count)
-                        ForEach(actionItems.prefix(3)) { action in
-                            actionItemFocusRow(action)
-                        }
-                    }
-                }
-
-                if !laterLaneItems.isEmpty {
-                    taskLaneGroup("Later", items: laterLaneItems, emphasis: .later)
-                }
-
-                if !completedLaneItems.isEmpty {
-                    taskLaneGroup("Completed", items: completedLaneItems, emphasis: .completed)
-                }
-
-                if activeLaneItems.isEmpty && pendingLaneItems.isEmpty && inboxLaneItems.isEmpty && laterLaneItems.isEmpty && completedLaneItems.isEmpty && cachedNow?.tasks.next_commitment == nil && actionItems.isEmpty {
-                    Text("No current task lane is cached from the backend.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                if let overflow = taskLane?.overflow_count, overflow > 0 {
-                    Text("\(overflow) additional lane items stay in backlog on the backend.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.orange.opacity(0.18), lineWidth: 1)
+        )
     }
 
     @ViewBuilder
     private var calendarSection: some View {
-        SurfaceSectionCard("Schedule") {
+        SurfaceSectionCard("Calendar") {
             VStack(alignment: .leading, spacing: 10) {
                 if let emptyMessage = cachedNow?.schedule.empty_message,
                    calendarItems.isEmpty {
@@ -814,119 +773,195 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private var triageSection: some View {
-        SurfaceSectionCard("Nudges") {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(nudgeStatusSummary)
-                    Spacer()
-                    if !visibleNudgeBars.isEmpty {
-                        Text("\(visibleNudgeBars.count) backend")
-                    } else if !activeNudges.isEmpty {
-                        Text("\(activeNudges.count) local")
-                    } else {
-                        Text("Clear")
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                if visibleNudgeBars.isEmpty && activeNudges.isEmpty {
-                    Text("No active nudges right now.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                } else if !visibleNudgeBars.isEmpty {
+    private var nudgeSection: some View {
+        if !visibleNudgeBars.isEmpty {
+            SurfaceSectionCard("Nudges (\(visibleNudgeBars.count))") {
+                VStack(alignment: .leading, spacing: 10) {
                     ForEach(visibleNudgeBars) { bar in
                         compactNowBar(bar)
                     }
-                } else {
-                    ForEach(activeNudges, id: \.nudge_id) { nudge in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(nudge.message)
-                            Text("\(nudge.nudge_type) · \(nudge.level) · \(nudge.state)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
 
-                            HStack {
-                                Button("Done") {
-                                    Task { await store.markNudgeDone(id: nudge.nudge_id) }
-                                }
-                                .velProminentActionButtonStyle()
+    @ViewBuilder
+    private var activeTaskSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            laneGroupHeader(
+                activeLaneItems.count == 1 ? "ACTIVE TASK" : "ACTIVE TASKS",
+                count: activeLaneItems.count,
+                icon: "sparkles",
+                tint: .orange,
+                expanded: true
+            )
 
-                                Button("Snooze 10m") {
-                                    Task { await store.snoozeNudge(id: nudge.nudge_id, minutes: 10) }
-                                }
-                                .velActionButtonStyle()
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            if activeLaneItems.isEmpty {
+                Text("NONE")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 2)
+            } else {
+                taskLaneRows(activeLaneItems, emphasis: .active)
+            }
+        }
+        .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private var nextUpSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            laneGroupHeader(
+                "NEXT UP",
+                count: nextUpLaneItems.count,
+                icon: "calendar",
+                tint: .secondary,
+                expanded: true
+            )
+
+            if nextUpLaneItems.isEmpty {
+                Text("No next item is staged right now.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                taskLaneRows(nextUpLaneItems, emphasis: .pending)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var inboxSection: some View {
+        DisclosureGroup(isExpanded: $inboxExpanded) {
+            if inboxLaneItems.isEmpty {
+                Text("No Inbox tasks are waiting right now.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.top, 6)
+            } else {
+                taskLaneRows(inboxLaneItems, emphasis: .inbox)
+                    .padding(.top, 6)
+            }
+        } label: {
+            laneGroupHeader(
+                "INBOX",
+                count: inboxLaneItems.count,
+                icon: "tray",
+                tint: .secondary,
+                expanded: inboxExpanded
+            )
+        }
+        .tint(.secondary)
+    }
+
+    @ViewBuilder
+    private var backlogSection: some View {
+        if !laterLaneItems.isEmpty {
+            DisclosureGroup(isExpanded: $backlogExpanded) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Tasks outside today's due context stay here until you pull them into the day.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    taskLaneRows(laterLaneItems, emphasis: .later)
+                }
+                .padding(.top, 6)
+            } label: {
+                laneGroupHeader(
+                    "BACKLOG",
+                    count: laterLaneItems.count,
+                    icon: "clock",
+                    tint: .secondary,
+                    expanded: backlogExpanded
+                )
+            }
+            .tint(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var completedSection: some View {
+        if !completedLaneItems.isEmpty {
+            DisclosureGroup(isExpanded: $completedExpanded) {
+                taskLaneRows(completedLaneItems, emphasis: .completed)
+                    .padding(.top, 6)
+            } label: {
+                laneGroupHeader(
+                    "COMPLETED",
+                    count: completedLaneItems.count,
+                    icon: "checkmark.circle",
+                    tint: .green,
+                    expanded: completedExpanded
+                )
+            }
+            .tint(.secondary)
+        }
+    }
+
+    @ViewBuilder
+    private var statusPillStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                statusPill("ACTIVE", activeLaneItems.count, systemImage: "sparkles", tint: .orange)
+                statusPill("NEXT", nextUpLaneItems.count, systemImage: "calendar", tint: .blue)
+                statusPill("INBOX", inboxLaneItems.count, systemImage: "tray", tint: .orange)
+                if !laterLaneItems.isEmpty {
+                    statusPill("BACKLOG", laterLaneItems.count, systemImage: "archivebox", tint: .secondary)
+                }
+                if overdueCount > 0 {
+                    statusPill("OVERDUE", overdueCount, systemImage: "clock", tint: .red)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func statusPill(_ label: String, _ count: Int, systemImage: String, tint: Color) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: systemImage)
+                .font(.caption2)
+            Text("\(count) \(label)")
+                .font(.caption2.weight(.semibold))
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(tint.opacity(0.12), in: Capsule())
+        .overlay(Capsule().stroke(tint.opacity(0.22), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private var taskCompletionProgress: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("TASK COMPLETION")
+                Spacer()
+                Text(taskProgressLabel)
+            }
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.08))
+                    Capsule()
+                        .fill(Color.orange)
+                        .frame(width: proxy.size.width * laneCompletedRatio)
+                    if laneOverflowRatio > 0 {
+                        Capsule()
+                            .fill(Color.orange.opacity(0.38))
+                            .frame(width: max(3, proxy.size.width * laneOverflowRatio))
+                            .offset(x: proxy.size.width * laneCompletedRatio)
                     }
                 }
-
-                let totalBackendNudges = cachedNow?.nudge_bars?.count ?? 0
-                let totalLocalNudges = store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.count
-                let hiddenNudgeCount = max(0, totalBackendNudges + totalLocalNudges - visibleNudgeBars.count - (visibleNudgeBars.isEmpty ? activeNudges.count : 0))
-                if hiddenNudgeCount > 0 {
-                    Text("\(hiddenNudgeCount) more nudges stay available outside the first view.")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private var nudgeStatusSummary: String {
-        let backendCount = cachedNow?.nudge_bars?.count ?? 0
-        let localCount = store.nudges.filter { $0.state == "active" || $0.state == "snoozed" }.count
-        let total = backendCount > 0 ? backendCount : localCount
-        if total > 0 {
-            return "\(total) active"
-        }
-        if triageActionCount > 0 {
-            return "\(triageActionCount) review"
-        }
-        return "Clear"
-    }
-
-    @ViewBuilder
-    private var taskMetricStrip: some View {
-        LazyVGrid(
-            columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)],
-            alignment: .leading,
-            spacing: 8
-        ) {
-            taskMetricChip("Now", nowLaneCount, systemImage: "checklist")
-            taskMetricChip("Today", pendingLaneItems.count, systemImage: "circle")
-            taskMetricChip("Inbox", inboxLaneItems.count, systemImage: "tray")
-            taskMetricChip("Later", laterLaneItems.count + (taskLane?.overflow_count ?? 0), systemImage: "archivebox")
-            taskMetricChip("Done", completedLaneItems.count, systemImage: "checkmark.circle.fill")
+            .frame(height: 8)
         }
     }
 
     @ViewBuilder
-    private func taskMetricChip(_ title: String, _ value: Int, systemImage: String) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .foregroundStyle(title == "Done" ? Color.green : Color.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title.uppercased())
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                Text("\(value)")
-                    .font(.subheadline.weight(.semibold))
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    @ViewBuilder
-    private func taskLaneGroup(_ title: String, items: [NowTaskLaneItemData], emphasis: LaneItemEmphasis) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            laneGroupHeader(title, count: items.count)
+    private func taskLaneRows(_ items: [NowTaskLaneItemData], emphasis: LaneItemEmphasis) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             ForEach(items) { item in
                 laneItemRow(item, emphasis: emphasis)
             }
@@ -934,130 +969,53 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private func laneGroupHeader(_ title: String, count: Int) -> some View {
+    private func laneGroupHeader(
+        _ title: String,
+        count: Int,
+        icon: String = "checklist",
+        tint: Color = .secondary,
+        expanded: Bool = true
+    ) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: "checklist")
+            Image(systemName: icon)
                 .font(.caption2)
-            Text(title.uppercased())
-            Text("\(count)")
+                .foregroundStyle(tint)
+            Text("\(title) (\(count))")
+            Spacer(minLength: 8)
+            Rectangle()
+                .fill(Color.primary.opacity(0.12))
+                .frame(height: 1)
+            Image(systemName: "chevron.right")
+                .font(.caption2)
+                .rotationEffect(.degrees(expanded ? 90 : 0))
                 .foregroundStyle(.tertiary)
         }
         .font(.caption.weight(.semibold))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(tint)
     }
 
-    @ViewBuilder
-    private var supportingDetailSection: some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 12) {
-                if let meshSummary = cachedNow?.mesh_summary {
-                    compactNowMeshSummary(meshSummary)
-                }
-
-                if let statusRow = cachedNow?.status_row {
-                    compactNowStatusRow(statusRow)
-                }
-
-                if let voiceSummary = voiceModel.continuitySummary(using: store) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Voice continuity")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(voiceSummary.headline)
-                        if let detail = voiceSummary.detail {
-                            Text(detail)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                if let ctx = store.context?.context {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Context")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ContextValueRow(label: "Mode", value: ctx.mode)
-                        ContextValueRow(label: "Morning state", value: ctx.morning_state)
-                        ContextValueRow(label: "Attention", value: ctx.attention_state)
-                        ContextValueRow(label: "Drift", value: ctx.drift_type)
-                        if let urgentThreads = ctx.message_urgent_thread_count {
-                            ContextValueRow(label: "Urgent threads", value: "\(urgentThreads)")
-                        }
-                    }
-                }
-
-                if !cachedProjects.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Projects")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        ForEach(Array(cachedProjects.prefix(3)), id: \.id) { project in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(project.name)
-                                Text(project.primary_repo.path)
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
-                            }
-                        }
-                    }
-                }
-
-                if let freshness = cachedNow?.freshness {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Freshness")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(freshness.overall_status.replacingOccurrences(of: "_", with: " ").capitalized)
-                            .font(.subheadline.weight(.semibold))
-                        ForEach(Array(freshness.sources.prefix(4))) { source in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(source.label)
-                                    .font(.caption)
-                                Text(source.status.replacingOccurrences(of: "_", with: " ").capitalized)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                if let guidance = source.guidance, !guidance.isEmpty {
-                                    Text(guidance)
-                                        .font(.caption2)
-                                        .foregroundStyle(.tertiary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if let sources = cachedNow?.sources {
-                    sourceActivitySection(sources)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        } label: {
-            Text("Supporting detail")
-                .font(.headline)
+    private func handleNudgeAction(bar: NowNudgeBarData, action: NowNudgeActionData) {
+        if action.kind.starts(with: "jump_backlog") {
+            backlogExpanded = true
+            return
         }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        if action.kind == "open_thread", bar.primary_thread_id?.isEmpty == false {
+            onOpenThreads()
+            return
+        }
+        if action.kind.starts(with: "reschedule_today") {
+            let ids = parseNudgeCommitmentIDs(from: action.kind)
+            Task { await store.rescheduleNowTasksToToday(commitmentIDs: ids) }
+        }
     }
 
-    @ViewBuilder
-    private func summaryBadge(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title.uppercased())
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-            Text(value)
-                .font(.caption)
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .minimumScaleFactor(0.82)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    private func parseNudgeCommitmentIDs(from actionKind: String) -> [String] {
+        guard let separatorIndex = actionKind.firstIndex(of: ":") else { return [] }
+        let suffix = actionKind[actionKind.index(after: separatorIndex)...]
+        return suffix
+            .split(separator: ",")
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     private enum LaneItemEmphasis {
@@ -1071,9 +1029,28 @@ private struct TodayTab: View {
     @ViewBuilder
     private func laneItemRow(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
-                .foregroundStyle(laneItemColor(emphasis))
-                .padding(.top, 2)
+            if item.task_kind == .commitment {
+                Button {
+                    Task {
+                        await store.updateNowTaskLane(
+                            commitmentID: item.id,
+                            lane: laneItemIsCompleted(item) ? "active" : "completed"
+                        )
+                    }
+                } label: {
+                    Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
+                        .font(.title2)
+                        .foregroundStyle(laneItemColor(emphasis))
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 1)
+                .accessibilityLabel((laneItemIsCompleted(item) ? "Reopen " : "Complete ") + laneItemTitle(item))
+            } else {
+                Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
+                    .font(.title3)
+                    .foregroundStyle(laneItemColor(emphasis))
+                    .padding(.top, 2)
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(laneItemTitle(item))
@@ -1106,18 +1083,6 @@ private struct TodayTab: View {
             Spacer(minLength: 8)
 
             HStack(spacing: 6) {
-                if item.task_kind == .commitment && !laneItemIsCompleted(item) {
-                    Button {
-                        Task { await store.markCommitmentDone(id: item.id) }
-                    } label: {
-                        Image(systemName: "checkmark.circle")
-                            .font(.title3)
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Complete \(laneItemTitle(item))")
-                }
-
                 if let threadID = item.primary_thread_id, !threadID.isEmpty {
                     Button {
                         onOpenThreads()
@@ -1134,6 +1099,27 @@ private struct TodayTab: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
         .background(laneItemBackground(emphasis), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .contextMenu {
+            if item.task_kind == .commitment {
+                Button("Move to active task") {
+                    Task { await store.updateNowTaskLane(commitmentID: item.id, lane: "active") }
+                }
+                Button("Move to next up") {
+                    Task { await store.updateNowTaskLane(commitmentID: item.id, lane: "next_up") }
+                }
+                Button("Move to backlog") {
+                    Task { await store.updateNowTaskLane(commitmentID: item.id, lane: "if_time_allows") }
+                }
+                Button(laneItemIsCompleted(item) ? "Reopen" : "Complete") {
+                    Task {
+                        await store.updateNowTaskLane(
+                            commitmentID: item.id,
+                            lane: laneItemIsCompleted(item) ? "active" : "completed"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private func laneItemTitle(_ item: NowTaskLaneItemData) -> String {
@@ -1200,6 +1186,13 @@ private struct TodayTab: View {
 
     private func laneItemIsCompleted(_ item: NowTaskLaneItemData) -> Bool {
         item.state == "completed" || item.state == "done"
+    }
+
+    private func laneItemIsOverdue(_ item: NowTaskLaneItemData) -> Bool {
+        item.is_overdue == true
+            || item.deadline_passed == true
+            || item.due_label?.caseInsensitiveCompare("Overdue") == .orderedSame
+            || item.deadline_label?.caseInsensitiveCompare("Overdue") == .orderedSame
     }
 
     private func laneItemIcon(for item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> String {
@@ -1330,55 +1323,6 @@ private struct TodayTab: View {
     }
 
     @ViewBuilder
-    private func compactNowStatusRow(_ statusRow: NowStatusRowData) -> some View {
-        SurfaceSectionCard("Status") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Text(statusRow.date_label)
-                    Spacer()
-                    Text(statusRow.time_label)
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                Text(statusRow.context_label)
-                    .font(.headline)
-
-                Text(statusRow.elapsed_label)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
-    private func compactNowMeshSummary(_ meshSummary: NowMeshSummaryData) -> some View {
-        SurfaceSectionCard("Trust") {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Text(meshSummary.authority_label)
-                    Spacer()
-                    Text(nowMeshStateLabel(meshSummary.sync_state))
-                        .foregroundStyle(meshSummary.urgent ? Color.orange : .secondary)
-                }
-                .font(.caption)
-
-                Text("\(meshSummary.linked_node_count) linked · \(meshSummary.queued_write_count) queued")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                if let repairRoute = meshSummary.repair_route {
-                    Text(repairRoute.summary)
-                        .font(.caption2)
-                        .foregroundStyle(meshSummary.urgent ? Color.orange : .secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    @ViewBuilder
     private func compactNowBar(_ bar: NowNudgeBarData) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
@@ -1398,11 +1342,19 @@ private struct TodayTab: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(bar.actions) { action in
-                            Text(action.label)
-                                .font(.caption2)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 5)
-                                .background(Color(uiColor: .tertiarySystemGroupedBackground), in: Capsule())
+                            Button {
+                                handleNudgeAction(bar: bar, action: action)
+                            } label: {
+                                Label(action.label, systemImage: nowBarActionIcon(action.kind))
+                                    .labelStyle(.titleAndIcon)
+                                    .font(.caption2.weight(.semibold))
+                            }
+                            .buttonStyle(.borderless)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 6)
+                            .foregroundStyle(nowBarActionColor(action.kind))
+                            .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
+                            .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
                         }
                     }
                 }
@@ -1416,47 +1368,32 @@ private struct TodayTab: View {
         )
     }
 
-    @ViewBuilder
-    private func sourceActivitySection(_ sources: NowSourcesData) -> some View {
-        let entries: [(String, NowSourceActivityData?)] = [
-            ("Git", sources.git_activity),
-            ("Health", sources.health),
-            ("Mood", sources.mood),
-            ("Pain", sources.pain),
-            ("Notes", sources.note_document),
-            ("Assistant", sources.assistant_message),
-        ]
-        let visible = entries.compactMap { label, entry -> (String, NowSourceActivityData)? in
-            guard let entry else { return nil }
-            return (label, entry)
+    private func nowBarActionIcon(_ kind: String) -> String {
+        if kind == "open_thread" {
+            return "bubble.left"
         }
-
-        if !visible.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Source activity")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                ForEach(Array(visible.enumerated()), id: \.offset) { _, item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(item.0)
-                                .font(.caption)
-                            Spacer()
-                            Text(formatUnix(item.1.timestamp))
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text(item.1.label)
-                            .font(.subheadline)
-                        Text(item.1.summary.compactText)
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(2)
-                    }
-                }
-            }
+        if kind.starts(with: "reschedule_today") {
+            return "calendar.badge.clock"
         }
+        if kind.starts(with: "jump_backlog") {
+            return "archivebox"
+        }
+        return "arrow.right"
     }
+
+    private func nowBarActionColor(_ kind: String) -> Color {
+        if kind == "open_thread" {
+            return .green
+        }
+        if kind.starts(with: "reschedule_today") {
+            return .blue
+        }
+        if kind.starts(with: "jump_backlog") {
+            return .purple
+        }
+        return .orange
+    }
+
 }
 
 private struct ThreadsTab: View {

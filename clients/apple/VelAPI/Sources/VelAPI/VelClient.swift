@@ -239,6 +239,24 @@ public final class VelClient {
         try await get("/v1/now")
     }
 
+    public func updateNowTaskLane(
+        commitmentID: String,
+        lane: String,
+        position: Int? = nil
+    ) async throws -> NowData {
+        let body = NowTaskLanePatchBody(
+            commitment_id: commitmentID,
+            lane: lane,
+            position: position
+        )
+        return try await patch("/v1/now/task-lane", body: body)
+    }
+
+    public func rescheduleNowTasksToToday(commitmentIDs: [String]) async throws -> NowData {
+        let body = RescheduleNowTasksToTodayBody(commitment_ids: commitmentIDs)
+        return try await post("/v1/now/tasks/reschedule-today", body: body)
+    }
+
     public func planningProfile() async throws -> PlanningProfileResponseData {
         try await get("/v1/planning-profile")
     }
@@ -1258,6 +1276,16 @@ private struct CommitmentCreateBody: Encodable {
 
 private struct CommitmentPatchBody: Encodable {
     let status: String
+}
+
+private struct NowTaskLanePatchBody: Encodable {
+    let commitment_id: String
+    let lane: String
+    let position: Int?
+}
+
+private struct RescheduleNowTasksToTodayBody: Encodable {
+    let commitment_ids: [String]
 }
 
 struct ConnectSSEFrame: Equatable {

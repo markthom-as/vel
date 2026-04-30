@@ -1195,6 +1195,14 @@ public struct NowTaskLaneData: Codable, Sendable {
     public let overflow_count: Int
 }
 
+public struct NowProgressData: Codable, Sendable {
+    public let base_count: Int
+    public let completed_count: Int
+    public let backlog_count: Int
+    public let completed_ratio: Double
+    public let backlog_ratio: Double
+}
+
 public enum NowDockedInputIntentData: String, Codable, Sendable {
     case task
     case url
@@ -1310,6 +1318,7 @@ public struct NowData: Codable, Sendable {
     public let context_line: NowContextLineData?
     public let nudge_bars: [NowNudgeBarData]?
     public let task_lane: NowTaskLaneData?
+    public let progress: NowProgressData?
     public let docked_input: NowDockedInputData?
     public let summary: NowSummaryData
     public let schedule: NowScheduleData

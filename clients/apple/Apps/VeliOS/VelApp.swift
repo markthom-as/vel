@@ -494,6 +494,58 @@ final class VelClientStore: ObservableObject {
         )
     }
 
+    func updateNowTaskLane(
+        commitmentID: String,
+        lane: String,
+        position: Int? = nil
+    ) async {
+        guard isReachable else {
+            errorMessage = "Reconnect to Vel to update the Now task lane."
+            return
+        }
+
+        do {
+            let updatedNow = try await client.updateNowTaskLane(
+                commitmentID: commitmentID,
+                lane: lane,
+                position: position
+            )
+            offlineStore.saveCachedNow(updatedNow)
+            now = updatedNow
+            pendingActionCount = offlineStore.pendingActionCount()
+            errorMessage = nil
+        } catch {
+            errorMessage = appShellFeedback(
+                scenario: "now_task_lane_update_failed",
+                detail: error.localizedDescription
+            ) ?? "Could not update the Now task lane. \(error.localizedDescription)"
+        }
+    }
+
+    func rescheduleNowTasksToToday(commitmentIDs: [String]) async {
+        let ids = commitmentIDs
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !ids.isEmpty else { return }
+        guard isReachable else {
+            errorMessage = "Reconnect to Vel to reschedule backlog into today."
+            return
+        }
+
+        do {
+            let updatedNow = try await client.rescheduleNowTasksToToday(commitmentIDs: ids)
+            offlineStore.saveCachedNow(updatedNow)
+            now = updatedNow
+            pendingActionCount = offlineStore.pendingActionCount()
+            errorMessage = nil
+        } catch {
+            errorMessage = appShellFeedback(
+                scenario: "now_reschedule_today_failed",
+                detail: error.localizedDescription
+            ) ?? "Could not reschedule those tasks. \(error.localizedDescription)"
+        }
+    }
+
     func createCommitment(text: String) async {
         let preparedText = embeddedBridge.configuration.permits(.localQuickActionPreparation)
             ? embeddedBridge.quickActionBridge.prepareQuickCapture(text)

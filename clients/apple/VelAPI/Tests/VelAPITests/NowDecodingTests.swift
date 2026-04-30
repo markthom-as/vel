@@ -54,6 +54,13 @@ final class NowDecodingTests: XCTestCase {
               "recent_completed": [],
               "overflow_count": 2
             },
+            "progress": {
+              "base_count": 31,
+              "completed_count": 0,
+              "backlog_count": 114,
+              "completed_ratio": 0.0,
+              "backlog_ratio": 3.6774193548
+            },
             "summary": {
               "mode": {"key": "morning", "label": "Morning"},
               "phase": {"key": "engaged", "label": "Engaged"},
@@ -108,5 +115,7 @@ final class NowDecodingTests: XCTestCase {
         XCTAssertEqual(envelope.data?.task_lane?.active_items?.first?.tags, ["ios", "pairing"])
         XCTAssertEqual(envelope.data?.task_lane?.inbox?.first?.text, "Review iOS lane grouping")
         XCTAssertEqual(envelope.data?.task_lane?.overflow_count, 2)
+        XCTAssertEqual(envelope.data?.progress?.base_count, 31)
+        XCTAssertEqual(envelope.data?.progress?.backlog_count, 114)
     }
 }

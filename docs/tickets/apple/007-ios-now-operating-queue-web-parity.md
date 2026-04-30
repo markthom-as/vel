@@ -1,6 +1,6 @@
 ---
 title: iOS Now Operating Queue Web Parity
-status: in_progress
+status: completed
 owner: staff-eng
 type: implementation
 priority: high
@@ -45,9 +45,10 @@ Native iOS should use Apple interaction patterns, but it should carry the same p
    - show title, summary, kind/urgency, project/source tags when available
    - prioritize actions and make them reachable at thumb size
    - summarize overflow without hiding the top actionable rows
-3. Rework native `Tasks` to match web `NowTasksSection` behavior:
-   - metric strip with completed, remaining/today, and backlog counts where available
-   - lane groups for `NOW`, `TODAY`, `INBOX`, `LATER`/backlog, `AT RISK`, and `COMPLETED` when data exists
+3. Rework native task lanes to match the current web Now hierarchy:
+   - task completion progress with completed/base/backlog counts where available
+   - status pills for `ACTIVE`, `NEXT`, `INBOX`, `BACKLOG`, and `OVERDUE` when data exists
+   - lane groups for `ACTIVE TASK(S)`, `NEXT UP`, `INBOX`, `BACKLOG`, and `COMPLETED` when data exists
    - checkbox/complete affordance on commitment/task rows
    - open-thread affordance when `primary_thread_id` exists
    - optimistic or clearly pending completion state when route support exists
@@ -68,8 +69,8 @@ Native iOS should use Apple interaction patterns, but it should carry the same p
 
 # Acceptance Criteria
 
-1. A screenshot of native Now first viewport shows only surface chrome, real nudges, and the task operating queue before schedule.
-2. A screenshot with enough tasks shows at least `NOW` and `TODAY` lanes, with checkbox affordances visible.
+1. A screenshot of native Now first viewport shows only surface chrome, real nudges, and the task operating queue before calendar.
+2. A screenshot with enough tasks shows at least `ACTIVE TASK(S)` and `NEXT UP` lanes, with checkbox affordances visible.
 3. Completing or reopening a supported commitment updates the row state or shows a clear pending/error state.
 4. A task with `primary_thread_id` can open Threads.
 5. Dynamic Type does not cut off the nudge action buttons or task row title/action controls.
@@ -94,8 +95,15 @@ Native iOS should use Apple interaction patterns, but it should carry the same p
 - Native Now now renders `Inbox` and `Later` lane groups when data exists, and includes those buckets in the task metric strip.
 - Task lane rows now use compact checkbox and thread icon actions across lanes, plus title/description/tag/due metadata from the backend contract.
 - Simulator screenshot captured during verification.
+- Added Apple DTO coverage for the web `progress` payload and typed helpers for `/v1/now/task-lane` and `/v1/now/tasks/reschedule-today`.
+- Replaced the native-only Tasks card with the current web Now hierarchy: Now overview, real nudge bars, `ACTIVE TASK(S)`, `NEXT UP`, collapsed `INBOX`, collapsed `BACKLOG`, optional `COMPLETED`, then Calendar.
+- Removed Now-page local nudge fallback, At Risk/action-item rows, supporting-detail disclosure, and duplicated `next_commitment` fallback so displayed data matches the web task-lane buckets.
+- Nudge actions are now tappable: backlog actions expand the native backlog section, thread actions open Threads, and reschedule actions call the backend route.
+- Task row completion/reopen and lane movement use the Now task-lane route so the UI refreshes from the returned Now payload.
 
 # Completed Verification
 
 - `swift test --package-path clients/apple/VelAPI`
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build`
+- Simulator screenshot for Now default viewport: `/tmp/vel-ios-ui/ios-now-web-parity-2026-04-29-final.png`
+- Simulator screenshot with Dynamic Type increased one step: `/tmp/vel-ios-ui/ios-now-web-parity-dynamic-type-2026-04-29.png`
