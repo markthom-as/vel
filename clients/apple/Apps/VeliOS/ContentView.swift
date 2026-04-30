@@ -696,8 +696,8 @@ private struct TodayTab: View {
                 calendarSection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
+            .padding(.horizontal, 12)
+            .padding(.top, 4)
             .padding(.bottom, 170)
         }
         .modifier(TopAlignedScrollContent())
@@ -718,7 +718,7 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private var nowOverviewSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             collapsiblePanelHeader(
                 "Now",
                 count: nil,
@@ -732,19 +732,18 @@ private struct TodayTab: View {
             }
 
             if overviewExpanded {
-                Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-
-                HStack(spacing: 6) {
-                    Image(systemName: "calendar")
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                    Text(activeCalendarLabel)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
+                        calendarSummaryLabel
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
+                        calendarSummaryLabel
+                    }
                 }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
 
                 statusPillStrip
                 taskCompletionProgress
@@ -756,12 +755,22 @@ private struct TodayTab: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(8)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.orange.opacity(0.18), lineWidth: 1)
         )
+    }
+
+    private var calendarSummaryLabel: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "calendar")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+            Text(activeCalendarLabel)
+                .lineLimit(1)
+        }
     }
 
     @ViewBuilder
@@ -805,7 +814,7 @@ private struct TodayTab: View {
     private var nudgeSection: some View {
         if !visibleNudgeBars.isEmpty {
             CompactPanel {
-                VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 8) {
                     collapsiblePanelHeader(
                         "Nudges",
                         count: visibleNudgeBars.count,
@@ -820,13 +829,12 @@ private struct TodayTab: View {
 
                     if nudgesExpanded {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(alignment: .top, spacing: 10) {
+                            LazyHStack(alignment: .top, spacing: 8) {
                                 ForEach(visibleNudgeBars) { bar in
                                     compactNowBar(bar)
-                                        .frame(width: 292)
+                                        .frame(width: 252)
                                 }
                             }
-                            .padding(.vertical, 1)
                         }
                     }
                 }
@@ -994,14 +1002,14 @@ private struct TodayTab: View {
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
         .background(tint.opacity(0.12), in: Capsule())
         .overlay(Capsule().stroke(tint.opacity(0.22), lineWidth: 1))
     }
 
     @ViewBuilder
     private var taskCompletionProgress: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("TASK COMPLETION")
                 Spacer()
@@ -1020,12 +1028,13 @@ private struct TodayTab: View {
                     if laneOverflowRatio > 0 {
                         Capsule()
                             .fill(Color.orange.opacity(0.38))
-                            .frame(width: max(3, proxy.size.width * laneOverflowRatio))
+                            .frame(width: min(max(3, proxy.size.width * laneOverflowRatio), max(0, proxy.size.width * (1 - laneCompletedRatio))))
                             .offset(x: proxy.size.width * laneCompletedRatio)
                     }
                 }
+                .clipShape(Capsule())
             }
-            .frame(height: 8)
+            .frame(height: 6)
         }
     }
 
@@ -1402,16 +1411,16 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private func compactNowBar(_ bar: NowNudgeBarData) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(bar.title)
-                        .font(.subheadline.weight(.semibold))
-                        .lineLimit(2)
+                        .font(.callout.weight(.semibold))
+                        .lineLimit(1)
                     Text(bar.summary)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                        .lineLimit(1)
                 }
                 Spacer()
                 Text(nowBarKindLabel(bar.kind))
@@ -1432,7 +1441,7 @@ private struct TodayTab: View {
                             }
                             .buttonStyle(.borderless)
                             .padding(.horizontal, 7)
-                            .padding(.vertical, 5)
+                            .padding(.vertical, 4)
                             .foregroundStyle(nowBarActionColor(action.kind))
                             .background(Color(uiColor: .secondarySystemGroupedBackground), in: Capsule())
                             .overlay(Capsule().stroke(nowBarActionColor(action.kind).opacity(0.26), lineWidth: 1))
@@ -1441,11 +1450,11 @@ private struct TodayTab: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-        .padding(9)
+        .frame(maxWidth: .infinity, minHeight: 90, alignment: .topLeading)
+        .padding(8)
         .background(
             bar.urgent ? Color.orange.opacity(0.10) : Color(uiColor: .tertiarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
         )
     }
 
@@ -2104,13 +2113,13 @@ private struct CompactPanel<Content: View>: View {
 
     var body: some View {
         content
-            .padding(10)
+            .padding(8)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(Color(uiColor: .secondarySystemGroupedBackground))
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .stroke(Color.primary.opacity(0.05), lineWidth: 1)
             )
     }
@@ -2471,9 +2480,9 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                     roleLabel: roleLabel,
                     store: store
                 )
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 6)
+                .padding(.horizontal, 14)
+                .padding(.top, 2)
+                .padding(.bottom, 3)
                 .background(.clear)
             }
             .toolbar {
@@ -2495,12 +2504,12 @@ private struct SurfaceHeroHeader: View {
     @ObservedObject var store: VelClientStore
 
     var body: some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             Text("Vel")
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.orange)
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.primary)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -2513,7 +2522,6 @@ private struct SurfaceHeroHeader: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
-        .padding(.vertical, 1)
         .accessibilityElement(children: .combine)
     }
 
@@ -2521,15 +2529,15 @@ private struct SurfaceHeroHeader: View {
         HStack(spacing: 5) {
             Circle()
                 .fill(store.isReachable ? Color.green : Color.orange)
-                .frame(width: 8, height: 8)
+                .frame(width: 7, height: 7)
             Text("\(store.isReachable ? "Live" : "Cached") · \(connectedClientLabel)")
                 .font(.caption2.weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .foregroundStyle(.secondary)
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
         .background(.ultraThinMaterial, in: Capsule())
     }
 
