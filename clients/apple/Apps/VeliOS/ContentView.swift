@@ -2,6 +2,7 @@ import AVFoundation
 import PhotosUI
 import Speech
 import SwiftUI
+import UniformTypeIdentifiers
 import VelApplePlatform
 import VelApplication
 import VelAPI
@@ -1216,15 +1217,13 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private func laneItemDueBadge(_ item: NowTaskLaneItemData, label: String) -> some View {
-        if item.is_overdue == true {
-            Image(systemName: "clock")
+        if laneItemIsOverdue(item) {
+            Label("\(laneItemOverdueDays(item))d", systemImage: "clock")
+                .labelStyle(.titleAndIcon)
                 .font(.caption2.weight(.bold))
+                .lineLimit(1)
                 .foregroundStyle(.red)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background(Color.red.opacity(0.10), in: Capsule())
-                .overlay(Capsule().stroke(Color.red.opacity(0.18), lineWidth: 1))
-                .accessibilityLabel("Overdue")
+                .accessibilityLabel("Overdue by \(laneItemOverdueDays(item)) days")
         } else {
             Text(label)
                 .font(.caption2.weight(.semibold))
@@ -1309,7 +1308,7 @@ private struct TodayTab: View {
     }
 
     private func laneItemDueLabel(_ item: NowTaskLaneItemData) -> String? {
-        if item.is_overdue == true {
+        if laneItemIsOverdue(item) {
             return "Overdue"
         }
         let dueLabel = item.due_label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -1323,11 +1322,35 @@ private struct TodayTab: View {
         return laneItemDateLabel(item.due_at)
     }
 
-    private func laneItemDueColor(_ item: NowTaskLaneItemData) -> Color {
-        if item.is_overdue == true || item.deadline_passed == true {
-            return .red
+    private func laneItemIsOverdue(_ item: NowTaskLaneItemData) -> Bool {
+        item.is_overdue == true
+            || item.deadline_passed == true
+            || item.due_label?.localizedCaseInsensitiveContains("overdue") == true
+            || item.deadline_label?.localizedCaseInsensitiveContains("overdue") == true
+    }
+
+    private func laneItemOverdueDays(_ item: NowTaskLaneItemData) -> Int {
+        let candidates = [item.due_at, item.deadline]
+        let formatter = ISO8601DateFormatter()
+        let now = Date()
+        let calendar = Calendar.current
+
+        for value in candidates {
+            guard let value,
+                  let date = formatter.date(from: value)
+            else {
+                continue
+            }
+            let start = calendar.startOfDay(for: date)
+            let end = calendar.startOfDay(for: now)
+            return max(0, calendar.dateComponents([.day], from: start, to: end).day ?? 0)
         }
-        if laneItemDueLabel(item)?.localizedCaseInsensitiveContains("overdue") == true {
+
+        return 0
+    }
+
+    private func laneItemDueColor(_ item: NowTaskLaneItemData) -> Color {
+        if laneItemIsOverdue(item) {
             return .red
         }
         return .secondary
@@ -2345,10 +2368,20 @@ private struct FloatingComposerDock: View {
 
     @FocusState private var composerFocused: Bool
     @Namespace private var glassNamespace
+    @State private var attachmentMenuPresented = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var fileImporterPresented = false
+    @State private var cameraPresented = false
+    @State private var attachmentDrafts: [ComposerAttachmentDraft] = []
+    @State private var attachmentError: String?
     private let dockWidth: CGFloat = 386
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSubmit: Bool {
+        !trimmedText.isEmpty || !attachmentDrafts.isEmpty
     }
 
     var body: some View {
@@ -2367,69 +2400,97 @@ private struct FloatingComposerDock: View {
         .padding(.bottom, -6)
         .offset(y: 7)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
+        .onChange(of: selectedPhotoItem) { item in
+            attachmentMenuPresented = false
+            Task { await enqueuePhotoAttachment(from: item) }
+        }
+        .fileImporter(
+            isPresented: $fileImporterPresented,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            enqueueFileAttachments(from: result)
+        }
+#if canImport(UIKit)
+        .fullScreenCover(isPresented: $cameraPresented) {
+            ComposerCameraPicker { image in
+                enqueueCameraAttachment(image)
+            }
+            .ignoresSafeArea()
+        }
+#endif
     }
 
     @ViewBuilder
     private func dockContent(useGlass: Bool) -> some View {
         ZStack(alignment: .bottomTrailing) {
             HStack(alignment: .center, spacing: 6) {
-                ComposerActionButton(
-                    systemImage: "plus",
-                    accessibilityLabel: "New capture",
-                    foreground: .orange,
-                    tint: Color.orange.opacity(0.16),
-                    size: 36,
-                    useGlass: useGlass,
-                    namespace: glassNamespace,
-                    id: "capture",
-                    action: onOpenCapture
-                )
+                attachmentMenuButton(useGlass: useGlass)
 
-                TextField("", text: $text, axis: .vertical)
-                    .focused($composerFocused)
-                    .textInputAutocapitalization(.sentences)
-                    .submitLabel(.send)
-                    .lineLimit(1...2)
-                    .font(.callout)
-                    .padding(.leading, 10)
-                    .padding(.trailing, trimmedText.isEmpty ? 10 : 32)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 38)
-                    .background(
-                        Color(uiColor: .secondarySystemGroupedBackground)
-                            .opacity(useGlass ? 0.24 : 0.82),
-                        in: Capsule()
-                    )
-                    .overlay(alignment: .trailing) {
-                        if !trimmedText.isEmpty {
-                            Button {
-                                onSubmitText(trimmedText)
-                                composerFocused = false
-                            } label: {
-                                Image(systemName: "arrow.up.circle.fill")
-                                    .font(.title3)
-                                    .symbolRenderingMode(.hierarchical)
+                VStack(alignment: .leading, spacing: 4) {
+                    if !attachmentDrafts.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(attachmentDrafts) { attachment in
+                                    composerAttachmentChip(attachment)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.orange)
-                            .padding(.trailing, 7)
-                            .accessibilityLabel("Send capture")
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .overlay(alignment: .leading) {
-                        if trimmedText.isEmpty {
-                            Text("Ask, capture, or talk to Vel")
-                                .font(.callout)
-                                .foregroundStyle(Color.secondary.opacity(0.92))
-                                .padding(.leading, 10)
-                                .allowsHitTesting(false)
+
+                    TextField("", text: $text, axis: .vertical)
+                        .focused($composerFocused)
+                        .textInputAutocapitalization(.sentences)
+                        .submitLabel(.send)
+                        .lineLimit(1...2)
+                        .font(.callout)
+                        .padding(.leading, 10)
+                        .padding(.trailing, canSubmit ? 32 : 10)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 38)
+                        .foregroundStyle(Color.primary)
+                        .background(Color.black.opacity(0.94), in: Capsule())
+                        .overlay {
+                            Capsule()
+                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
                         }
+                        .overlay(alignment: .trailing) {
+                            if canSubmit {
+                                Button {
+                                    submitComposerPayload()
+                                } label: {
+                                    Image(systemName: "arrow.up.circle.fill")
+                                        .font(.title3)
+                                        .symbolRenderingMode(.hierarchical)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.orange)
+                                .padding(.trailing, 7)
+                                .accessibilityLabel("Send capture")
+                            }
+                        }
+                        .overlay(alignment: .leading) {
+                            if trimmedText.isEmpty {
+                                Text("Ask, capture, or talk to Vel")
+                                    .font(.callout)
+                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .padding(.leading, 10)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .accessibilityLabel("Ask, capture, or talk to Vel")
+                        .onSubmit {
+                            submitComposerPayload()
+                        }
+
+                    if let attachmentError, !attachmentError.isEmpty {
+                        Text(attachmentError)
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                            .lineLimit(1)
                     }
-                    .accessibilityLabel("Ask, capture, or talk to Vel")
-                    .onSubmit {
-                        onSubmitText(trimmedText)
-                        composerFocused = false
-                    }
+                }
 
                 ComposerActionButton(
                     systemImage: "mic.fill",
@@ -2464,6 +2525,313 @@ private struct FloatingComposerDock: View {
         }
         .frame(width: dockWidth + 96, height: 174, alignment: .bottom)
     }
+
+    @ViewBuilder
+    private func attachmentMenuButton(useGlass: Bool) -> some View {
+        Button {
+            attachmentMenuPresented.toggle()
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .foregroundStyle(.orange)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Add attachment")
+        .modifier(ComposerActionGlassModifier(
+            id: "capture",
+            namespace: glassNamespace,
+            tint: Color.orange.opacity(0.16),
+            useGlass: useGlass
+        ))
+        .popover(isPresented: $attachmentMenuPresented, attachmentAnchor: .point(.top), arrowEdge: .bottom) {
+            ComposerAttachmentMenu(
+                selectedPhotoItem: $selectedPhotoItem,
+                canUseCamera: composerCameraAvailable,
+                onOpenCapture: {
+                    attachmentMenuPresented = false
+                    onOpenCapture()
+                },
+                onOpenFiles: {
+                    attachmentMenuPresented = false
+                    fileImporterPresented = true
+                },
+                onOpenCamera: {
+                    attachmentMenuPresented = false
+                    cameraPresented = true
+                }
+            )
+            .modifier(ComposerPopoverAdaptationModifier())
+            .padding(4)
+        }
+    }
+
+    @ViewBuilder
+    private func composerAttachmentChip(_ attachment: ComposerAttachmentDraft) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: attachment.kind == .image ? "photo" : "doc")
+            Text(attachment.name)
+                .lineLimit(1)
+            Button {
+                attachmentDrafts.removeAll { $0.id == attachment.id }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(attachment.name)")
+        }
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Color.primary.opacity(0.08), in: Capsule())
+    }
+
+    private var composerCameraAvailable: Bool {
+#if canImport(UIKit)
+        UIImagePickerController.isSourceTypeAvailable(.camera)
+#else
+        false
+#endif
+    }
+
+    private func submitComposerPayload() {
+        guard canSubmit else {
+            onOpenCapture()
+            return
+        }
+        onSubmitText(composerPayload())
+        attachmentDrafts = []
+        attachmentError = nil
+        composerFocused = false
+    }
+
+    private func composerPayload() -> String {
+        guard !attachmentDrafts.isEmpty else { return trimmedText }
+        var lines: [String] = []
+        if !trimmedText.isEmpty {
+            lines.append(trimmedText)
+            lines.append("")
+        }
+        lines.append("attachments:")
+        for attachment in attachmentDrafts {
+            lines.append("- kind: \(attachment.kind.rawValue)")
+            lines.append("  name: \(attachment.name)")
+            if let mimeType = attachment.mimeType {
+                lines.append("  mime_type: \(mimeType)")
+            }
+            if let sizeBytes = attachment.sizeBytes {
+                lines.append("  size_bytes: \(sizeBytes)")
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    @MainActor
+    private func enqueuePhotoAttachment(from item: PhotosPickerItem?) async {
+        guard let item else { return }
+        defer { selectedPhotoItem = nil }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self) else {
+                attachmentError = "Could not load selected image."
+                return
+            }
+            let name = item.itemIdentifier.map { "photo-\($0.suffix(8)).jpg" } ?? "photo.jpg"
+            attachmentDrafts.append(ComposerAttachmentDraft(kind: .image, name: name, mimeType: "image/jpeg", sizeBytes: data.count))
+            attachmentError = nil
+        } catch {
+            attachmentError = "Image import failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func enqueueFileAttachments(from result: Result<[URL], Error>) {
+        do {
+            let urls = try result.get()
+            for url in urls {
+                let started = url.startAccessingSecurityScopedResource()
+                defer {
+                    if started {
+                        url.stopAccessingSecurityScopedResource()
+                    }
+                }
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).flatMap { $0 }
+                attachmentDrafts.append(ComposerAttachmentDraft(kind: .file, name: url.lastPathComponent, mimeType: nil, sizeBytes: size))
+            }
+            attachmentError = nil
+        } catch {
+            attachmentError = "File import failed: \(error.localizedDescription)"
+        }
+    }
+
+#if canImport(UIKit)
+    private func enqueueCameraAttachment(_ image: UIImage) {
+        guard let data = image.jpegData(compressionQuality: 0.82) else {
+            attachmentError = "Camera image could not be encoded."
+            return
+        }
+        let timestamp = DateFormatter.composerAttachmentTimestamp.string(from: Date())
+        attachmentDrafts.append(ComposerAttachmentDraft(kind: .image, name: "camera-\(timestamp).jpg", mimeType: "image/jpeg", sizeBytes: data.count))
+        attachmentError = nil
+    }
+#endif
+}
+
+private enum ComposerAttachmentKind: String {
+    case file
+    case image
+}
+
+private struct ComposerAttachmentDraft: Identifiable, Equatable {
+    let id = UUID()
+    let kind: ComposerAttachmentKind
+    let name: String
+    let mimeType: String?
+    let sizeBytes: Int?
+}
+
+private struct ComposerAttachmentMenu: View {
+    @Binding var selectedPhotoItem: PhotosPickerItem?
+    let canUseCamera: Bool
+    let onOpenCapture: () -> Void
+    let onOpenFiles: () -> Void
+    let onOpenCamera: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            ComposerAttachmentMenuButton(
+                title: "New capture",
+                systemImage: "square.and.pencil",
+                action: onOpenCapture
+            )
+
+            PhotosPicker(
+                selection: $selectedPhotoItem,
+                matching: .images,
+                photoLibrary: .shared()
+            ) {
+                ComposerAttachmentMenuRow(title: "Photo library", systemImage: "photo.on.rectangle.angled")
+            }
+            .buttonStyle(.plain)
+
+            ComposerAttachmentMenuButton(
+                title: "Camera",
+                systemImage: "camera",
+                action: onOpenCamera
+            )
+            .disabled(!canUseCamera)
+            .opacity(canUseCamera ? 1 : 0.42)
+
+            Divider()
+                .padding(.vertical, 3)
+
+            ComposerAttachmentMenuButton(
+                title: "Files",
+                systemImage: "doc",
+                action: onOpenFiles
+            )
+        }
+        .frame(width: 220)
+        .padding(8)
+    }
+}
+
+private struct ComposerAttachmentMenuButton: View {
+    let title: String
+    let systemImage: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ComposerAttachmentMenuRow(title: title, systemImage: systemImage)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct ComposerAttachmentMenuRow: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label {
+            Text(title)
+                .font(.callout.weight(.medium))
+        } icon: {
+            Image(systemName: systemImage)
+                .font(.callout.weight(.semibold))
+                .frame(width: 22)
+                .foregroundStyle(.orange)
+        }
+        .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+private struct ComposerPopoverAdaptationModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) {
+            content.presentationCompactAdaptation(.popover)
+        } else {
+            content
+        }
+    }
+}
+
+#if canImport(UIKit)
+private struct ComposerCameraPicker: UIViewControllerRepresentable {
+    let onSelect: (UIImage) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let picker = UIImagePickerController()
+        picker.sourceType = .camera
+        picker.allowsEditing = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
+
+    final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+        private let parent: ComposerCameraPicker
+
+        init(parent: ComposerCameraPicker) {
+            self.parent = parent
+        }
+
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
+            if let image = info[.originalImage] as? UIImage {
+                parent.onSelect(image)
+            }
+            parent.dismiss()
+        }
+
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+            parent.dismiss()
+        }
+    }
+}
+#endif
+
+private extension DateFormatter {
+    static let composerAttachmentTimestamp: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        return formatter
+    }()
 }
 
 private struct ComposerSurfaceStack: View {
@@ -2588,13 +2956,11 @@ private struct FloatingComposerDockBackground: View {
     var body: some View {
         if useGlass, #available(iOS 26.0, *) {
             Capsule()
-                .fill(Color.clear)
-                .glassEffect(
-                    .regular
-                        .tint(Color(uiColor: .systemBackground).opacity(0.18))
-                        .interactive(),
-                    in: .capsule
-                )
+                .fill(Color.black.opacity(0.78))
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                }
                 .glassEffectID("composer-base", in: namespace)
         } else {
             Capsule()

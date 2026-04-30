@@ -50,6 +50,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Vel discovers nearby local-first nodes on your network.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Vel lets you capture photos for multimodal notes.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Vel uses microphone input for push-to-talk voice capture.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
