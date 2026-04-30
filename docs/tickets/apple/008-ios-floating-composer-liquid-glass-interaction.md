@@ -50,7 +50,9 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
    - inactive orb color should fade rather than reorder or jump
 3. Voice state:
    - microphone must remain a first-class visible dock action
-   - for this ticket, the microphone may open the existing Voice sheet or current non-duplex voice flow
+   - tap may open the existing Voice sheet or current non-duplex voice flow
+   - reserve press-and-hold on the microphone as the future duplex voice gesture
+   - the dock should expose pressed/armed visual feedback for hold if it can do so without implementing duplex transport
    - show basic idle/busy/error affordance only if the current model already exposes it without new voice architecture
    - do not implement new duplex voice, live turn-taking, or in-place recording semantics in this ticket
 4. Keyboard ergonomics:
@@ -76,7 +78,7 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 2. Screenshot with keyboard open shows text field, microphone, and active surface orb still usable.
 3. Dragging or tapping surface orbs changes active surface without reordering the orbs.
 4. On iOS 26+, the dock uses Liquid Glass APIs; on older OS targets it has a visually compatible material fallback.
-5. Voice action can start the existing voice flow without requiring duplex voice or new recording semantics.
+5. Tapping the voice action can start the existing voice flow, and press-and-hold is reserved for future duplex voice without requiring duplex transport in this ticket.
 
 # Verification
 
@@ -94,4 +96,4 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 
 # Decisions
 
-- 2026-04-29: Hold duplex voice out of this dock-polish ticket. The next implementation should make the mic feel primary in the dock while launching or reflecting the existing voice path; duplex/in-place voice should get its own later ticket once the dock, routing truth, and Now/Threads/System surfaces are stable.
+- 2026-04-29: Hold duplex voice transport out of this dock-polish ticket, but reserve the microphone press-and-hold gesture for duplex. Tap should launch or reflect the existing voice path; hold should provide an obvious armed/pressed affordance where practical without implementing live turn-taking yet. Duplex voice should get its own later voice-specific ticket once the dock, routing truth, and Now/Threads/System surfaces are stable.
