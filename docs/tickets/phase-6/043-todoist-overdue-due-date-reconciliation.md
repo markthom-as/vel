@@ -21,4 +21,3 @@ Some legacy or imported Todoist commitments can have the upstream task ID only i
 ## Verification
 
 - `cargo test -p veld todoist_sync_matches_legacy_metadata_id_and_clears_removed_due_date -- --nocapture`
-
