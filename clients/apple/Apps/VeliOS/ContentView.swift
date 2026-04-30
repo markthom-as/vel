@@ -683,11 +683,6 @@ private struct TodayTab: View {
         return Array(items.prefix(4))
     }
 
-    private var activeCalendarLabel: String {
-        guard let event = calendarItems.first else { return "None" }
-        return event.title
-    }
-
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
@@ -708,18 +703,7 @@ private struct TodayTab: View {
         .modifier(TopAlignedScrollContent())
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refresh() }
-        .modifier(ScrollEdgeContentMask(topHeight: 52, bottomHeight: 96))
-    }
-
-    private func formatNowTimestamp(_ timestamp: Int?, timezone: String?) -> String {
-        let date = Date(timeIntervalSince1970: TimeInterval(timestamp ?? Int(Date().timeIntervalSince1970)))
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEEE, MMMM d, yyyy 'at' h:mm a z"
-        if let timezone, let displayZone = TimeZone(identifier: timezone) {
-            formatter.timeZone = displayZone
-        }
-        return formatter.string(from: date)
+        .modifier(ScrollEdgeContentMask(topHeight: 36, bottomHeight: 96))
     }
 
     @ViewBuilder
@@ -738,19 +722,7 @@ private struct TodayTab: View {
             }
 
             if overviewExpanded {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
-                        calendarSummaryLabel
-                    }
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(formatNowTimestamp(cachedNow?.computed_at, timezone: cachedNow?.timezone))
-                        calendarSummaryLabel
-                    }
-                }
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
+                calendarSummaryLabel
                 statusPillStrip
                 taskCompletionProgress
             } else {
@@ -761,12 +733,8 @@ private struct TodayTab: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(8)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .stroke(Color.orange.opacity(0.18), lineWidth: 1)
-        )
+        .padding(.horizontal, 2)
+        .padding(.vertical, 2)
     }
 
     private var calendarSummaryLabel: some View {
@@ -774,8 +742,42 @@ private struct TodayTab: View {
             Image(systemName: "calendar")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
-            Text(activeCalendarLabel)
+            if let nextEvent = calendarItems.first {
+                Text("Next: \(nextEvent.title) · \(formatCalendarTime(nextEvent.start_ts))")
+                    .lineLimit(1)
+            } else {
+                Text("Next: None")
+                    .lineLimit(1)
+            }
+        }
+        .font(.caption2)
+        .foregroundStyle(.secondary)
+    }
+
+    private func formatCalendarTime(_ timestamp: Int) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeStyle = .short
+        if let timezone = cachedNow?.timezone,
+           let displayZone = TimeZone(identifier: timezone) {
+            formatter.timeZone = displayZone
+        }
+        return formatter.string(from: date)
+    }
+
+    private func calendarTitleWithTime(_ event: NowEventData, emphasis: String?) -> some View {
+        HStack(spacing: 4) {
+            if let emphasis {
+                Text("\(emphasis):")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(event.title)
                 .lineLimit(1)
+            Text("· \(formatCalendarTime(event.start_ts))")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -1365,17 +1367,10 @@ private struct TodayTab: View {
     private func calendarRow(_ event: NowEventData, emphasis: String?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if let emphasis {
-                    Text(emphasis)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Text(event.title)
+                calendarTitleWithTime(event, emphasis: emphasis)
                     .font(.body.weight(.semibold))
-                Spacer()
-                Text(formatUnix(event.start_ts))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
             }
 
             if let location = event.location, !location.isEmpty {
@@ -2117,8 +2112,8 @@ private struct SurfaceHeaderScrimBackground: View {
             startPoint: .top,
             endPoint: .bottom
         )
-        .frame(height: 112)
-        .offset(y: -48)
+        .frame(height: 88)
+        .offset(y: -38)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
