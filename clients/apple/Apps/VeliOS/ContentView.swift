@@ -2322,9 +2322,9 @@ private struct SurfaceOrbCluster: View {
         case .now:
             return CGSize(width: -55, height: -26)
         case .threads:
-            return CGSize(width: -52, height: 24)
+            return CGSize(width: -30, height: 24)
         case .system:
-            return CGSize(width: -9, height: 0)
+            return CGSize(width: 8, height: 0)
         }
     }
 }
