@@ -51,7 +51,7 @@ This audit exists so follow-on agents do not treat partial implementation notes 
 | Threads card, capture new commitment, and supporting detail do not belong on Now. | Removed from the primary Now stack, but the remaining Now layout still needs a final mobile-web parity pass. | `007-ios-now-operating-queue-web-parity.md` |
 | Nudges should show real nudges. | Native Now now renders backend/local nudge content, but it does not yet match web `NowNudgeStrip` row density, lead orb, action priority, or overflow behavior. | `007-ios-now-operating-queue-web-parity.md` |
 | Tasks should use checkbox affordances and lanes like web. | Native Now has `Now`, `Today`, `At risk`, `Completed` groups, but lacks web-equivalent lane mutation, inbox/later/backlog semantics, collapsible groups, and metadata treatment. | `007-ios-now-operating-queue-web-parity.md` |
-| Composer should replace the tab bar and use liquid-glass/metaball-style right orbs. | Tab bar is replaced and the dock exists. Shape, hit-testing, morphing behavior, keyboard fit, voice recording state, and intent routing still need a dedicated implementation pass. | `008-ios-floating-composer-liquid-glass-interaction.md` |
+| Composer should replace the tab bar and use liquid-glass/metaball-style right orbs. | Tab bar is replaced and the dock exists. Shape, hit-testing, morphing behavior, keyboard fit, and intent routing still need a dedicated implementation pass. Duplex voice is intentionally held for later. | `008-ios-floating-composer-liquid-glass-interaction.md` |
 | Threads should look like the mini threads window on the Now page. | Native Threads was compacted, but it still needs web mini-mode parity: filter/list behavior, selected thread continuity, message viewport, and composer integration. | `009-ios-threads-compact-workspace-parity.md` |
 | System should follow Apple design patterns and be more neat and nested. | Some compact navigation cleanup landed, but System still needs a native grouped settings tree and deeper diagnostic relocation. | `010-ios-system-native-settings-tree.md` |
 | Pairing/regression/debug state should not keep showing stale cached/Tailscale truth after local hosts are available. | Routing tests exist, but UI truth and launch/refresh reconciliation need a user-visible verification gate. | `011-ios-live-route-state-and-refresh-truth.md` |
@@ -59,4 +59,3 @@ This audit exists so follow-on agents do not treat partial implementation notes 
 # Required Closeout
 
 This audit is complete when tickets `007` through `011` have either shipped or been explicitly superseded by narrower tickets with the same acceptance coverage.
-

@@ -49,8 +49,10 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
    - active/inactive orbs should morph/merge visually with the dock during selection or drag
    - inactive orb color should fade rather than reorder or jump
 3. Voice state:
-   - microphone must show idle, recording/listening, processing, and error/unsupported states where the model exposes them
-   - voice should be usable without leaving the current surface unless the existing voice sheet is intentionally opened
+   - microphone must remain a first-class visible dock action
+   - for this ticket, the microphone may open the existing Voice sheet or current non-duplex voice flow
+   - show basic idle/busy/error affordance only if the current model already exposes it without new voice architecture
+   - do not implement new duplex voice, live turn-taking, or in-place recording semantics in this ticket
 4. Keyboard ergonomics:
    - dock moves or resizes cleanly with the keyboard
    - Done dismisses keyboard
@@ -66,6 +68,7 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 - No backend command grammar redesign.
 - No custom physics engine unless native animation cannot express the required merge.
 - No new persistent draft store unless required to avoid data loss.
+- No duplex voice implementation; keep that as a later voice-specific ticket.
 
 # Acceptance Criteria
 
@@ -73,7 +76,7 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 2. Screenshot with keyboard open shows text field, microphone, and active surface orb still usable.
 3. Dragging or tapping surface orbs changes active surface without reordering the orbs.
 4. On iOS 26+, the dock uses Liquid Glass APIs; on older OS targets it has a visually compatible material fallback.
-5. Voice action can start the existing voice flow or in-place recording with visible state.
+5. Voice action can start the existing voice flow without requiring duplex voice or new recording semantics.
 
 # Verification
 
@@ -87,6 +90,8 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 
 # Open Questions
 
-- Should the microphone record in place in the dock first, or is opening the existing Voice sheet acceptable for the next implementation slice?
 - Should the plus action open a menu, a capture sheet, or immediately create a capture when the text field is empty?
 
+# Decisions
+
+- 2026-04-29: Hold duplex voice out of this dock-polish ticket. The next implementation should make the mic feel primary in the dock while launching or reflecting the existing voice path; duplex/in-place voice should get its own later ticket once the dock, routing truth, and Now/Threads/System surfaces are stable.
