@@ -11,6 +11,8 @@ var/
 .idea/
 .vscode/
 clients/apple/VelAPI/.build/
+clients/apple/Packages/*/.build/
+.bg-shell/
 
 # GSD runtime state
 .gsd/activity/
@@ -19,6 +21,7 @@ clients/apple/VelAPI/.build/
 .gsd/auto.lock
 .gsd/gsd.db
 .gsd/completed-units.json
+.gsd/notifications.jsonl
 
 # Downloaded model weights (see scripts/download-chat-model.sh)
 configs/models/weights/
