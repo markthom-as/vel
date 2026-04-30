@@ -2126,7 +2126,7 @@ private struct FloatingComposerDock: View {
 
     @FocusState private var composerFocused: Bool
     @Namespace private var glassNamespace
-    private let dockWidth: CGFloat = 374
+    private let dockWidth: CGFloat = 386
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2145,14 +2145,14 @@ private struct FloatingComposerDock: View {
         .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
         .padding(.horizontal, 10)
         .padding(.top, 2)
-        .padding(.bottom, -8)
-        .offset(y: 10)
+        .padding(.bottom, -12)
+        .offset(y: 14)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
     }
 
     @ViewBuilder
     private func dockContent(useGlass: Bool) -> some View {
-        ZStack(alignment: .trailing) {
+        ZStack(alignment: .bottomTrailing) {
             HStack(alignment: .center, spacing: 6) {
                 ComposerActionButton(
                     systemImage: "plus",
@@ -2212,9 +2212,17 @@ private struct FloatingComposerDock: View {
                         composerFocused = false
                     }
 
-                Color.clear
-                    .frame(width: 52, height: 1)
-                    .accessibilityHidden(true)
+                ComposerActionButton(
+                    systemImage: "mic.fill",
+                    accessibilityLabel: "Start voice capture",
+                    foreground: .white,
+                    tint: Color.orange.opacity(0.32),
+                    size: 34,
+                    useGlass: useGlass,
+                    namespace: glassNamespace,
+                    id: "voice",
+                    action: onOpenVoice
+                )
             }
             .padding(.horizontal, 5)
             .padding(.vertical, 4)
@@ -2227,39 +2235,34 @@ private struct FloatingComposerDock: View {
                     .stroke(Color.primary.opacity(0.08), lineWidth: 1)
             }
 
-            ComposerBeadRail(
+            ComposerSurfaceStack(
                 selectedSurface: $selectedSurface,
                 isSyncing: isSyncing,
-                onOpenVoice: onOpenVoice,
                 useGlass: useGlass,
                 namespace: glassNamespace
             )
-            .frame(width: 58, height: 160)
-            .offset(x: 7, y: -38)
+            .frame(width: 46, height: 118)
+            .offset(x: -1, y: -58)
         }
-        .frame(width: dockWidth + 18, height: 168, alignment: .bottom)
+        .frame(width: dockWidth + 18, height: 166, alignment: .bottom)
     }
 }
 
-private struct ComposerBeadRail: View {
+private struct ComposerSurfaceStack: View {
     @Binding var selectedSurface: AppleSurface
     let isSyncing: Bool
-    let onOpenVoice: () -> Void
     let useGlass: Bool
     let namespace: Namespace.ID
 
     var body: some View {
         ZStack(alignment: .trailing) {
             surfaceStack
-                .offset(y: -76)
-
-            voiceBead
 
             if isSyncing {
                 ProgressView()
                     .scaleEffect(0.68)
                     .tint(.orange)
-                    .offset(x: -6, y: -102)
+                    .offset(x: -6, y: -56)
                     .accessibilityHidden(true)
             }
         }
@@ -2285,25 +2288,6 @@ private struct ComposerBeadRail: View {
                     .zIndex(surface == selectedSurface ? 10 : 1)
             }
         }
-    }
-
-    @ViewBuilder
-    private var voiceBead: some View {
-        Button(action: onOpenVoice) {
-            Image(systemName: "mic.fill")
-                .font(.system(size: 14, weight: .semibold))
-                .frame(width: 32, height: 32)
-                .foregroundStyle(Color.white)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Start voice capture")
-        .modifier(ComposerActionGlassModifier(
-            id: "voice-bead",
-            namespace: namespace,
-            tint: Color.orange.opacity(0.32),
-            useGlass: useGlass
-        ))
     }
 
     @ViewBuilder
