@@ -1164,15 +1164,7 @@ private struct TodayTab: View {
 
             VStack(alignment: .trailing, spacing: 6) {
                 if let dueLabel = laneItemDueLabel(item) {
-                    Text(dueLabel)
-                        .font(.caption2.weight(.semibold))
-                        .lineLimit(1)
-                        .foregroundStyle(laneItemDueColor(item))
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(laneItemDueColor(item).opacity(0.10), in: Capsule())
-                        .overlay(Capsule().stroke(laneItemDueColor(item).opacity(0.18), lineWidth: 1))
-                        .accessibilityLabel("Due \(dueLabel)")
+                    laneItemDueBadge(item, label: dueLabel)
                 }
 
                 if item.primary_thread_id?.isEmpty == false {
@@ -1219,6 +1211,30 @@ private struct TodayTab: View {
                     }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func laneItemDueBadge(_ item: NowTaskLaneItemData, label: String) -> some View {
+        if item.is_overdue == true {
+            Image(systemName: "clock")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.red)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(Color.red.opacity(0.10), in: Capsule())
+                .overlay(Capsule().stroke(Color.red.opacity(0.18), lineWidth: 1))
+                .accessibilityLabel("Overdue")
+        } else {
+            Text(label)
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(laneItemDueColor(item))
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .background(laneItemDueColor(item).opacity(0.10), in: Capsule())
+                .overlay(Capsule().stroke(laneItemDueColor(item).opacity(0.18), lineWidth: 1))
+                .accessibilityLabel("Due \(label)")
         }
     }
 
@@ -1293,7 +1309,7 @@ private struct TodayTab: View {
     }
 
     private func laneItemDueLabel(_ item: NowTaskLaneItemData) -> String? {
-        if item.is_overdue == true || item.deadline_passed == true {
+        if item.is_overdue == true {
             return "Overdue"
         }
         let dueLabel = item.due_label?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

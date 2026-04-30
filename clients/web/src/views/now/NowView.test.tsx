@@ -844,7 +844,7 @@ describe('NowView', () => {
     expect(screen.getByRole('button', { name: 'NEXT UP (3)' })).toBeInTheDocument()
     expect(screen.getAllByText('Reply to overdue thread').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Finish delayed local task').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Overdue').length).toBeGreaterThan(0)
+    expect(screen.getAllByLabelText('Overdue').length).toBeGreaterThan(0)
   })
 
   it('keeps uncommitted lane items in next up without committed labeling', async () => {

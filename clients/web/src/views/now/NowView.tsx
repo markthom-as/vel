@@ -446,7 +446,11 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
             tone="muted"
             className={task.isOverdue ? 'border-red-700/35 bg-red-950/18 text-red-200' : undefined}
           >
-            {task.dueLabel}
+            {task.isOverdue ? (
+              <span aria-label="Overdue" title="Overdue">
+                <ClockIcon />
+              </span>
+            ) : task.dueLabel}
           </FilterDenseTag>
         ) : null}
         {task.deadlineLabel ? (

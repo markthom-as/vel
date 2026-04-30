@@ -295,6 +295,14 @@ pub(crate) async fn sync_todoist(storage: &Storage) -> Result<Option<u32>, AppEr
         )
         .await?;
         if !persisted.commitment_id.is_empty() {
+            cancel_duplicate_todoist_commitments(
+                storage,
+                &existing_commitments,
+                &persisted.commitment_id,
+                &source_id,
+                &item.id,
+            )
+            .await?;
             signals_count += 1;
         }
     }
@@ -335,6 +343,58 @@ fn todoist_id_from_metadata(metadata_json: &JsonValue) -> Option<String> {
             JsonValue::Number(value) => Some(value.to_string()),
             _ => None,
         })
+}
+
+async fn cancel_duplicate_todoist_commitments(
+    storage: &Storage,
+    commitments: &[Commitment],
+    canonical_commitment_id: &str,
+    source_id: &str,
+    todoist_id: &str,
+) -> Result<(), AppError> {
+    for commitment in commitments {
+        if commitment.id.as_ref() == canonical_commitment_id
+            || commitment.source_type != TODOIST_PROVIDER_KEY
+            || !todoist_commitment_matches_remote(commitment, source_id, todoist_id)
+        {
+            continue;
+        }
+
+        let mut metadata = commitment.metadata_json.clone();
+        if let Some(object) = metadata.as_object_mut() {
+            object.insert(
+                "duplicate_of_commitment_id".to_string(),
+                JsonValue::String(canonical_commitment_id.to_string()),
+            );
+            object.insert(
+                "duplicate_resolution".to_string(),
+                JsonValue::String("todoist_sync_reconciled".to_string()),
+            );
+        }
+
+        storage
+            .update_commitment(
+                commitment.id.as_ref(),
+                None,
+                Some(CommitmentStatus::Cancelled),
+                Some(None),
+                None,
+                None,
+                Some(&metadata),
+            )
+            .await?;
+    }
+
+    Ok(())
+}
+
+fn todoist_commitment_matches_remote(
+    commitment: &Commitment,
+    source_id: &str,
+    todoist_id: &str,
+) -> bool {
+    commitment.source_id.as_deref() == Some(source_id)
+        || todoist_id_from_metadata(&commitment.metadata_json).as_deref() == Some(todoist_id)
 }
 
 pub(crate) async fn list_completed_todoist_tasks_for_window(
@@ -2065,6 +2125,102 @@ mod tests {
         assert_eq!(updated.text, "Old overdue task");
         assert_eq!(updated.due_at, None);
         assert_eq!(updated.status, CommitmentStatus::Open);
+    }
+
+    #[tokio::test]
+    async fn todoist_sync_cancels_duplicate_stale_overdue_commitments() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let connection_id = ensure_todoist_connection(&storage).await.unwrap();
+        let overdue = OffsetDateTime::now_utc() - time::Duration::days(3);
+        let stale_id = storage
+            .insert_commitment(CommitmentInsert {
+                text: "Stale duplicate".to_string(),
+                source_type: TODOIST_PROVIDER_KEY.to_string(),
+                source_id: "legacy_source_id".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: Some(overdue),
+                project: Some("old".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(json!({ "todoist_id": "task_duplicate" })),
+            })
+            .await
+            .unwrap();
+        let canonical_id = storage
+            .insert_commitment(CommitmentInsert {
+                text: "Current task".to_string(),
+                source_type: TODOIST_PROVIDER_KEY.to_string(),
+                source_id: "todoist_task_duplicate".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: Some(overdue),
+                project: Some("current".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(json!({ "todoist_id": "task_duplicate" })),
+            })
+            .await
+            .unwrap();
+        let existing_commitments = storage
+            .list_commitments(None, None, None, 100)
+            .await
+            .unwrap();
+        let task = TodoistTask {
+            id: "task_duplicate".to_string(),
+            content: "Current task".to_string(),
+            labels: vec![],
+            project_id: Some("todo-proj-1".to_string()),
+            priority: Some(1),
+            checked: Some(false),
+            due: None,
+            deadline: None,
+            updated_at: Some("2026-03-20T10:00:00Z".to_string()),
+        };
+        let source_id = format!("todoist_{}", task.id);
+        let existing =
+            find_existing_todoist_commitment(&existing_commitments, &source_id, &task.id)
+                .expect("canonical source_id should be preferred");
+
+        let persisted = persist_todoist_task(
+            &storage,
+            Some(existing),
+            &task,
+            &connection_id,
+            Some("Project"),
+            None,
+            DEFAULT_ORDERING_NODE_ID,
+            true,
+        )
+        .await
+        .unwrap();
+        cancel_duplicate_todoist_commitments(
+            &storage,
+            &existing_commitments,
+            &persisted.commitment_id,
+            &source_id,
+            &task.id,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(persisted.commitment_id, canonical_id.as_ref());
+        let canonical = storage
+            .get_commitment_by_id(canonical_id.as_ref())
+            .await
+            .unwrap()
+            .expect("canonical commitment should exist");
+        assert_eq!(canonical.status, CommitmentStatus::Open);
+        assert_eq!(canonical.due_at, None);
+
+        let stale = storage
+            .get_commitment_by_id(stale_id.as_ref())
+            .await
+            .unwrap()
+            .expect("stale commitment should exist");
+        assert_eq!(stale.status, CommitmentStatus::Cancelled);
+        assert_eq!(stale.due_at, None);
+        assert_eq!(
+            stale.metadata_json["duplicate_of_commitment_id"].as_str(),
+            Some(canonical_id.as_ref())
+        );
     }
 
     #[tokio::test]
