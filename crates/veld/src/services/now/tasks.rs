@@ -795,6 +795,27 @@ fn commitment_due_session_date(
     })
 }
 
+fn priority_tag(commitment: &Commitment) -> Option<String> {
+    let priority = commitment
+        .metadata_json
+        .get("priority")
+        .and_then(|value| value.as_i64())?;
+    match priority {
+        4 => Some("P1".to_string()),
+        3 => Some("P2".to_string()),
+        2 => Some("P3".to_string()),
+        1 => Some("P4".to_string()),
+        _ => None,
+    }
+}
+
+fn looks_like_priority_tag(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_uppercase().as_str(),
+        "P1" | "P2" | "P3" | "P4"
+    )
+}
+
 pub(in crate::services::now) fn todoist_updated_at(commitment: &Commitment) -> i64 {
     commitment
         .metadata_json
@@ -818,20 +839,35 @@ pub(in crate::services::now) fn now_task(commitment: &Commitment) -> NowTaskOutp
         .map(str::trim)
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned);
-    let tags = commitment
-        .metadata_json
-        .get("labels")
-        .and_then(|value| value.as_array())
-        .map(|values| {
-            values
+    let mut tags = priority_tag(commitment).into_iter().collect::<Vec<_>>();
+    tags.extend(
+        commitment
+            .metadata_json
+            .get("labels")
+            .and_then(|value| value.as_array())
+            .map(|values| {
+                values
+                    .iter()
+                    .filter_map(|value| value.as_str())
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .filter(|value| !looks_like_priority_tag(value))
+                    .map(ToOwned::to_owned)
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default(),
+    );
+    let tags = tags
+        .into_iter()
+        .fold(Vec::<String>::new(), |mut unique, tag| {
+            if !unique
                 .iter()
-                .filter_map(|value| value.as_str())
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(ToOwned::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_default();
+                .any(|existing| existing.eq_ignore_ascii_case(&tag))
+            {
+                unique.push(tag);
+            }
+            unique
+        });
     let deadline = commitment
         .metadata_json
         .get("deadline_at")

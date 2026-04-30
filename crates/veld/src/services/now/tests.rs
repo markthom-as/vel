@@ -484,6 +484,21 @@ fn high_priority_beats_plain_backlog_task() {
 }
 
 #[test]
+fn now_task_renders_todoist_priority_as_p_tag_before_labels() {
+    let task = now_task(&commitment_fixture(
+        "Urgent follow-up",
+        None,
+        Some("todo"),
+        json!({
+            "priority": 4,
+            "labels": ["deep_work", "P4"]
+        }),
+    ));
+
+    assert_eq!(task.tags, vec!["P1", "deep_work"]);
+}
+
+#[test]
 fn late_night_current_day_bucket_keeps_commitments_in_play() {
     let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver").unwrap();
     let now = time::Date::from_calendar_date(2026, Month::March, 17)
