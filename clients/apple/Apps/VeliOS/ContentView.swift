@@ -2771,7 +2771,7 @@ private struct FloatingComposerDock: View {
                 composerVoiceStatus
             }
 
-            VStack(spacing: 6) {
+            ZStack(alignment: .bottom) {
                 HStack(alignment: .center, spacing: 7) {
                     attachmentMenuButton(useGlass: useGlass)
 
@@ -2823,17 +2823,19 @@ private struct FloatingComposerDock: View {
                         doubleTapAction: openDuplexVoice
                     )
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 7)
+                .background {
+                    FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
+                }
+                .padding(.bottom, 20)
 
                 ComposerSurfaceStack(
                     selectedSurface: $selectedSurface,
                     useGlass: useGlass,
                     namespace: glassNamespace
                 )
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 7)
-            .background {
-                FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
             }
 
             if let attachmentError, !attachmentError.isEmpty {
@@ -3235,12 +3237,21 @@ private struct ComposerSurfaceStack: View {
     let namespace: Namespace.ID
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             ForEach(AppleSurface.allCases) { surface in
                 surfaceButton(surface, isActive: surface == selectedSurface, useGlass: useGlass)
             }
         }
-        .frame(maxWidth: .infinity)
+        .padding(3)
+        .background {
+            Capsule()
+                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.78))
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                }
+        }
+        .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3)
         .accessibilityLabel("Surface")
         .accessibilityElement(children: .contain)
     }
@@ -3252,7 +3263,7 @@ private struct ComposerSurfaceStack: View {
         } label: {
             Image(systemName: surface.systemImage)
                 .font(.system(size: 12, weight: .semibold))
-                .frame(width: 32, height: 26)
+                .frame(width: 38, height: 28)
                 .foregroundStyle(isActive ? Color.orange : Color.secondary)
                 .contentShape(Capsule())
         }
