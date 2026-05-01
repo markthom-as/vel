@@ -36,18 +36,7 @@ final class EndpointResolverLoopbackTests: XCTestCase {
             [
                 "http://192.168.1.44:4130",
                 "http://192.168.1.45:4130",
-            ] + expectedLoopbackFallbacks()
+            ]
         )
-    }
-
-    private func expectedLoopbackFallbacks() -> [String] {
-        #if targetEnvironment(simulator)
-        return [
-            "http://127.0.0.1:4130",
-            "http://localhost:4130",
-        ]
-        #else
-        return []
-        #endif
     }
 }

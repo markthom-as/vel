@@ -193,6 +193,10 @@ final class VelClientStore: ObservableObject {
         using candidates: [URL],
         attemptedCandidates: inout [URL]
     ) async -> Error? {
+        guard !candidates.isEmpty else {
+            return VelClientError.apiError("No Vel route is configured yet.")
+        }
+
         var lastError: Error?
 
         for candidate in candidates {

@@ -27,7 +27,7 @@ final class EndpointResolverTests: XCTestCase {
                 "http://192.168.1.55:4130",
                 "http://192.168.1.56:4130",
                 "https://tail.example.ts.net:4130",
-            ] + expectedLoopbackFallbacks()
+            ]
         )
     }
 
@@ -71,7 +71,21 @@ final class EndpointResolverTests: XCTestCase {
                 "http://192.168.1.2:4130",
                 "http://192.168.1.3:4130",
                 "http://192.168.1.4:4130",
-            ] + expectedLoopbackFallbacks()
+            ]
+        )
+    }
+
+    func testCandidateBaseURLsOnlyIncludesSimulatorLoopbackWhenOptedIn() {
+        let suiteName = "VelEndpointResolverTests.loopbackOptIn.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set(true, forKey: "vel_enable_simulator_loopback")
+
+        let candidates = VelEndpointResolver.candidateBaseURLs(userDefaults: defaults)
+
+        XCTAssertEqual(
+            candidates.map(\.absoluteString),
+            expectedLoopbackFallbacks()
         )
     }
 

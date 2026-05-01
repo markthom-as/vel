@@ -643,6 +643,7 @@ public enum VelEndpointResolver {
     private static let discoveryResponseTimeoutSeconds = 0.25
     private static let maxCachedDiscoveredBaseURLs = 6
     private static let maxCandidateDiscoveredBaseURLs = 4
+    private static let simulatorLoopbackFallbackKey = "vel_enable_simulator_loopback"
     #if canImport(OSLog)
     private static let logger = Logger(subsystem: "vel.apple", category: "endpoint-resolver")
     #endif
@@ -677,7 +678,7 @@ public enum VelEndpointResolver {
         }
         append(userDefaults.string(forKey: "vel_tailscale_url"))
         append(userDefaults.string(forKey: "tailscale_base_url"))
-        if shouldIncludeLoopbackFallbacks() {
+        if shouldIncludeLoopbackFallbacks(userDefaults: userDefaults) {
             append("http://127.0.0.1:4130")
             append("http://localhost:4130")
         }
@@ -1242,9 +1243,9 @@ public enum VelEndpointResolver {
         }
     }
 
-    private static func shouldIncludeLoopbackFallbacks() -> Bool {
+    private static func shouldIncludeLoopbackFallbacks(userDefaults: UserDefaults) -> Bool {
         #if targetEnvironment(simulator)
-        return true
+        return userDefaults.bool(forKey: simulatorLoopbackFallbackKey)
         #else
         return false
         #endif
