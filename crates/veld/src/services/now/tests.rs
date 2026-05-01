@@ -811,9 +811,10 @@ fn completed_today_merges_provider_results_and_pending_local_completions() {
     let merged = merge_completed_today_commitments(
         &[open_commitment.clone(), optimistic_open.clone()],
         &[local_done.clone()],
+        &[],
         &provider_completed,
         &pending_writebacks,
-        &timezone,
+        current_day.start_ts,
         &current_day,
         now,
     );
@@ -831,6 +832,128 @@ fn completed_today_merges_provider_results_and_pending_local_completions() {
         Some("todoist_task_provider")
     );
     assert_eq!(merged[2].metadata_json["labels"], json!(["Urgent"]));
+}
+
+#[test]
+fn completed_today_matches_provider_results_against_cancelled_todoist_base() {
+    let timezone = crate::services::timezone::ResolvedTimeZone::utc();
+    let now = fixed_now();
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+    let mut cancelled = commitment_fixture(
+        "Old local title",
+        Some(now - Duration::hours(2)),
+        Some("todo"),
+        json!({
+            "todoist_id": "task_completed",
+            "missing_resolution": "todoist_sync_missing_from_active_tasks"
+        }),
+    );
+    cancelled.status = CommitmentStatus::Cancelled;
+    cancelled.source_type = "todoist".to_string();
+    cancelled.source_id = Some("todoist_task_completed".to_string());
+
+    let provider_completed = vec![
+        crate::services::integrations_todoist::TodoistCompletedTaskSnapshot {
+            id: "task_completed".to_string(),
+            content: "Completed upstream".to_string(),
+            labels: vec!["Deep".to_string()],
+            project_id: Some("proj_ops".to_string()),
+            due: None,
+            deadline: None,
+            updated_at: Some("2026-03-16T07:00:00Z".to_string()),
+            completed_at: Some("2026-03-16T07:00:00Z".to_string()),
+        },
+    ];
+
+    let merged = merge_completed_today_commitments(
+        &[],
+        &[],
+        &[cancelled],
+        &provider_completed,
+        &[],
+        current_day.start_ts,
+        &current_day,
+        now,
+    );
+
+    assert_eq!(merged.len(), 1);
+    assert_eq!(merged[0].text, "Completed upstream");
+    assert_eq!(merged[0].status, CommitmentStatus::Done);
+    assert_eq!(
+        merged[0].source_id.as_deref(),
+        Some("todoist_task_completed")
+    );
+}
+
+#[test]
+fn completed_today_keeps_recent_previous_session_completions() {
+    let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver").unwrap();
+    let now = OffsetDateTime::parse(
+        "2026-04-30T23:30:00Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+    let completed_start_ts = current_day.start_ts - (24 * 60 * 60);
+    let mut base = commitment_fixture(
+        "Old local title",
+        None,
+        Some("todo"),
+        json!({ "todoist_id": "task_late_evening" }),
+    );
+    base.status = CommitmentStatus::Cancelled;
+    base.source_type = "todoist".to_string();
+    base.source_id = Some("todoist_task_late_evening".to_string());
+    let provider_completed = vec![
+        crate::services::integrations_todoist::TodoistCompletedTaskSnapshot {
+            id: "task_late_evening".to_string(),
+            content: "Late evening completion".to_string(),
+            labels: vec![],
+            project_id: None,
+            due: None,
+            deadline: None,
+            updated_at: Some("2026-04-30T03:01:00Z".to_string()),
+            completed_at: Some("2026-04-30T03:01:00Z".to_string()),
+        },
+    ];
+
+    let merged = merge_completed_today_commitments(
+        &[],
+        &[],
+        &[base],
+        &provider_completed,
+        &[],
+        completed_start_ts,
+        &current_day,
+        now,
+    );
+
+    assert_eq!(
+        merged
+            .iter()
+            .map(|item| item.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Late evening completion"]
+    );
+}
+
+#[test]
+fn completed_lane_due_label_is_done_even_when_due_date_is_past() {
+    let timezone = crate::services::timezone::ResolvedTimeZone::utc();
+    let now = fixed_now();
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+
+    let (label, is_overdue) = due_label_for_lane_item(
+        Some(now - Duration::days(2)),
+        None,
+        "completed",
+        &timezone,
+        now,
+        &current_day,
+    );
+
+    assert_eq!(label.as_deref(), Some("Done"));
+    assert!(!is_overdue);
 }
 
 #[test]

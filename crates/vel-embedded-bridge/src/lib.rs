@@ -1,4 +1,6 @@
+#[cfg(feature = "browser-wasm")]
 mod browser_wasm;
+#[cfg_attr(not(feature = "browser-wasm"), allow(dead_code))]
 mod portable_core;
 
 use serde::{Deserialize, Serialize};

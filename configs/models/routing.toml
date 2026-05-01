@@ -1,4 +1,5 @@
 [default]
+chat = "openai-api-env"
 classify = "local-qwen25-fast"
 codegen = "local-qwen3-coder"
 commit_message = "local-qwen25-fast"

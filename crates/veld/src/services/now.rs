@@ -146,6 +146,9 @@ async fn get_now_internal(
     let completed_commitments = storage
         .list_commitments(Some(CommitmentStatus::Done), None, None, 64)
         .await?;
+    let cancelled_commitments = storage
+        .list_commitments(Some(CommitmentStatus::Cancelled), None, None, 200)
+        .await?;
     let completed_today = build_completed_today_tasks(
         storage,
         &timezone,
@@ -153,6 +156,7 @@ async fn get_now_internal(
         now,
         &commitments,
         &completed_commitments,
+        &cancelled_commitments,
         &action_queue.pending_writebacks,
     )
     .await?;

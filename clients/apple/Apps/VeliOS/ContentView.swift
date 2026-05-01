@@ -293,6 +293,8 @@ struct ContentView: View {
                 FloatingComposerDock(
                     selectedSurface: $selectedTab,
                     text: $dockComposerText,
+                    store: store,
+                    voiceModel: voiceModel,
                     onOpenCapture: { quickEntrySurface = .capture },
                     onOpenVoice: { quickEntrySurface = .voice },
                     onSubmitText: submitDockComposerText
@@ -461,7 +463,7 @@ struct ContentView: View {
                     captureSeed = CaptureDraftSeed(transcript: trimmed)
                     quickEntrySurface = .capture
                 }
-                .navigationTitle("Voice")
+                .navigationTitle("Duplex Voice")
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -8328,12 +8330,16 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
 }
 
 extension VoiceCaptureModel: AVSpeechSynthesizerDelegate {
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        isAssistantPlaybackActive = false
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            self?.isAssistantPlaybackActive = false
+        }
     }
 
-    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        isAssistantPlaybackActive = false
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in
+            self?.isAssistantPlaybackActive = false
+        }
     }
 }
 

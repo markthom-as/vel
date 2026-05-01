@@ -260,17 +260,19 @@ pub(in crate::services::now) fn is_server_inbox_task(task: &NowTaskOutput) -> bo
 
 pub(in crate::services::now) async fn build_completed_today_tasks(
     storage: &Storage,
-    timezone: &crate::services::timezone::ResolvedTimeZone,
+    _timezone: &crate::services::timezone::ResolvedTimeZone,
     current_day: &crate::services::timezone::CurrentDayWindow,
     now: OffsetDateTime,
     open_commitments: &[Commitment],
     done_commitments: &[Commitment],
+    cancelled_commitments: &[Commitment],
     pending_writebacks: &[WritebackOperationRecord],
 ) -> Result<Vec<Commitment>, AppError> {
+    let completed_start_ts = current_day.start_ts - (24 * 60 * 60);
     let provider_completed =
         crate::services::integrations_todoist::list_completed_todoist_tasks_for_window(
             storage,
-            current_day.start_ts,
+            completed_start_ts,
             current_day.end_ts,
         )
         .await?;
@@ -278,9 +280,10 @@ pub(in crate::services::now) async fn build_completed_today_tasks(
     Ok(merge_completed_today_commitments(
         open_commitments,
         done_commitments,
+        cancelled_commitments,
         &provider_completed,
         pending_writebacks,
-        timezone,
+        completed_start_ts,
         current_day,
         now,
     ))
@@ -289,16 +292,21 @@ pub(in crate::services::now) async fn build_completed_today_tasks(
 pub(in crate::services::now) fn merge_completed_today_commitments(
     open_commitments: &[Commitment],
     done_commitments: &[Commitment],
+    cancelled_commitments: &[Commitment],
     provider_completed: &[crate::services::integrations_todoist::TodoistCompletedTaskSnapshot],
     pending_writebacks: &[WritebackOperationRecord],
-    timezone: &crate::services::timezone::ResolvedTimeZone,
+    completed_start_ts: i64,
     current_day: &crate::services::timezone::CurrentDayWindow,
     now: OffsetDateTime,
 ) -> Vec<Commitment> {
     let mut by_local_id = HashMap::new();
     let mut by_source_id = HashMap::new();
 
-    for commitment in open_commitments.iter().chain(done_commitments.iter()) {
+    for commitment in open_commitments
+        .iter()
+        .chain(done_commitments.iter())
+        .chain(cancelled_commitments.iter())
+    {
         by_local_id.insert(commitment.id.as_ref().to_string(), commitment.clone());
         if let Some(source_id) = commitment.source_id.as_ref() {
             by_source_id.insert(source_id.clone(), commitment.clone());
@@ -309,7 +317,7 @@ pub(in crate::services::now) fn merge_completed_today_commitments(
     let mut seen = HashSet::new();
 
     for commitment in done_commitments.iter().cloned() {
-        if resolved_within_current_day(&commitment, current_day)
+        if resolved_within_completed_window(&commitment, completed_start_ts, current_day.end_ts)
             && seen.insert(commitment.id.as_ref().to_string())
         {
             merged.push(commitment);
@@ -327,8 +335,9 @@ pub(in crate::services::now) fn merge_completed_today_commitments(
             .and_then(parse_rfc3339_timestamp)
             .or_else(|| item.updated_at.as_deref().and_then(parse_rfc3339_timestamp))
             .unwrap_or(now);
-        let local_date = crate::services::timezone::local_date_string(timezone, resolved_at);
-        if local_date != current_day.session_date {
+        if resolved_at.unix_timestamp() < completed_start_ts
+            || resolved_at.unix_timestamp() >= current_day.end_ts
+        {
             continue;
         }
         let mut synthetic = base.clone();
@@ -396,7 +405,7 @@ pub(in crate::services::now) fn merge_completed_today_commitments(
         let mut synthetic = base.clone();
         synthetic.status = CommitmentStatus::Done;
         synthetic.resolved_at = Some(writeback.requested_at);
-        if resolved_within_current_day(&synthetic, current_day)
+        if resolved_within_completed_window(&synthetic, completed_start_ts, current_day.end_ts)
             && seen.insert(synthetic.id.as_ref().to_string())
         {
             merged.push(synthetic);
@@ -413,15 +422,12 @@ pub(in crate::services::now) fn merge_completed_today_commitments(
     merged
 }
 
-pub(in crate::services::now) fn resolved_within_current_day(
-    commitment: &Commitment,
-    current_day: &crate::services::timezone::CurrentDayWindow,
-) -> bool {
+fn resolved_within_completed_window(commitment: &Commitment, start_ts: i64, end_ts: i64) -> bool {
     commitment
         .resolved_at
         .map(|value| {
             let ts = value.unix_timestamp();
-            ts >= current_day.start_ts && ts < current_day.end_ts
+            ts >= start_ts && ts < end_ts
         })
         .unwrap_or(false)
 }
@@ -531,6 +537,10 @@ pub(in crate::services::now) fn due_label_for_lane_item(
             false,
         );
     };
+
+    if lane == "completed" {
+        return (Some("Done".to_string()), false);
+    }
 
     let due_session_date = due_date
         .map(str::trim)
