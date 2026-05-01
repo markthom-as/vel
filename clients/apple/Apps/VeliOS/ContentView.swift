@@ -2771,61 +2771,63 @@ private struct FloatingComposerDock: View {
                 composerVoiceStatus
             }
 
-            HStack(alignment: .center, spacing: 7) {
-                attachmentMenuButton(useGlass: useGlass)
+            VStack(spacing: 6) {
+                HStack(alignment: .center, spacing: 7) {
+                    attachmentMenuButton(useGlass: useGlass)
 
-                TextField("Ask, capture, or talk to Vel", text: $text, axis: .vertical)
-                    .focused($composerFocused)
-                    .textInputAutocapitalization(.sentences)
-                    .submitLabel(.send)
-                    .lineLimit(1...2)
-                    .font(.callout)
-                    .padding(.leading, 11)
-                    .padding(.trailing, canSubmit ? 32 : 11)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 38)
-                    .foregroundStyle(Color.primary)
-                    .background {
-                        ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
-                    }
-                    .overlay(alignment: .trailing) {
-                        if canSubmit {
-                            Button {
-                                submitComposerPayload()
-                            } label: {
-                                Image(systemName: "arrow.up.circle.fill")
-                                    .font(.title3)
-                                    .symbolRenderingMode(.hierarchical)
-                            }
-                            .buttonStyle(.plain)
-                            .foregroundStyle(.orange)
-                            .padding(.trailing, 7)
-                            .accessibilityLabel("Send capture")
+                    TextField("Ask, capture, or talk to Vel", text: $text, axis: .vertical)
+                        .focused($composerFocused)
+                        .textInputAutocapitalization(.sentences)
+                        .submitLabel(.send)
+                        .lineLimit(1...2)
+                        .font(.callout)
+                        .padding(.leading, 11)
+                        .padding(.trailing, canSubmit ? 32 : 11)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 38)
+                        .foregroundStyle(Color.primary)
+                        .background {
+                            ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
                         }
-                    }
-                    .accessibilityLabel("Ask, capture, or talk to Vel")
-                    .onSubmit {
-                        submitComposerPayload()
-                    }
-                    .layoutPriority(1)
+                        .overlay(alignment: .trailing) {
+                            if canSubmit {
+                                Button {
+                                    submitComposerPayload()
+                                } label: {
+                                    Image(systemName: "arrow.up.circle.fill")
+                                        .font(.title3)
+                                        .symbolRenderingMode(.hierarchical)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(.orange)
+                                .padding(.trailing, 7)
+                                .accessibilityLabel("Send capture")
+                            }
+                        }
+                        .accessibilityLabel("Ask, capture, or talk to Vel")
+                        .onSubmit {
+                            submitComposerPayload()
+                        }
+                        .layoutPriority(1)
+
+                    ComposerVoiceButton(
+                        isRecording: voiceModel.isRecording,
+                        accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
+                        foreground: voiceModel.isRecording ? .orange : .secondary,
+                        tint: voiceModel.isRecording ? Color.orange.opacity(0.34) : Color(uiColor: .systemFill).opacity(0.48),
+                        size: 34,
+                        useGlass: useGlass,
+                        namespace: glassNamespace,
+                        id: "voice",
+                        action: toggleInlineVoiceCapture,
+                        doubleTapAction: openDuplexVoice
+                    )
+                }
 
                 ComposerSurfaceStack(
                     selectedSurface: $selectedSurface,
                     useGlass: useGlass,
                     namespace: glassNamespace
-                )
-
-                ComposerVoiceButton(
-                    isRecording: voiceModel.isRecording,
-                    accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
-                    foreground: voiceModel.isRecording ? .orange : .secondary,
-                    tint: voiceModel.isRecording ? Color.orange.opacity(0.34) : Color(uiColor: .systemFill).opacity(0.48),
-                    size: 34,
-                    useGlass: useGlass,
-                    namespace: glassNamespace,
-                    id: "voice",
-                    action: toggleInlineVoiceCapture,
-                    doubleTapAction: openDuplexVoice
                 )
             }
             .padding(.horizontal, 8)
@@ -3233,34 +3235,37 @@ private struct ComposerSurfaceStack: View {
     let namespace: Namespace.ID
 
     var body: some View {
-        Menu {
+        HStack(spacing: 10) {
             ForEach(AppleSurface.allCases) { surface in
-                Button {
-                    selectSurface(surface)
-                } label: {
-                    Label(surface.title, systemImage: surface.systemImage)
-                }
+                surfaceButton(surface, isActive: surface == selectedSurface, useGlass: useGlass)
             }
-        } label: {
-            HStack(spacing: 3) {
-                Image(systemName: selectedSurface.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                Image(systemName: "chevron.up")
-                    .font(.system(size: 9, weight: .bold))
-            }
-            .frame(width: 40, height: 34)
-            .foregroundStyle(.orange)
-            .contentShape(Capsule())
         }
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel("Surface")
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder
+    private func surfaceButton(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
+        Button {
+            selectSurface(surface)
+        } label: {
+            Image(systemName: surface.systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 32, height: 26)
+                .foregroundStyle(isActive ? Color.orange : Color.secondary)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(surface.title)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
         .modifier(SurfaceOrbGlassModifier(
-            id: "surface-menu",
+            id: surface.id,
             namespace: namespace,
-            isActive: false,
+            isActive: isActive,
             showsLabel: false,
             useGlass: useGlass
         ))
-        .accessibilityLabel("Surface")
-        .accessibilityValue(selectedSurface.title)
     }
 
     private func selectSurface(_ surface: AppleSurface) {
