@@ -780,9 +780,8 @@ private struct TodayTab: View {
             reconcileLocalCompletionState(with: store.now?.task_lane)
         }
         .onPreferenceChange(NowHeaderFadePreferenceKey.self) { value in
-            withAnimation(.easeInOut(duration: 0.16)) {
-                showsHeaderFade = value
-            }
+            guard showsHeaderFade != value else { return }
+            showsHeaderFade = value
         }
         .preference(key: SurfaceHeaderFadePreferenceKey.self, value: showsHeaderFade)
     }
@@ -3659,9 +3658,8 @@ private struct SurfaceNavigationScaffold<QuickActions: View, Content: View>: Vie
                 }
             }
             .onPreferenceChange(SurfaceHeaderFadePreferenceKey.self) { value in
-                withAnimation(.easeInOut(duration: 0.16)) {
-                    showsHeaderFade = value
-                }
+                guard showsHeaderFade != value else { return }
+                showsHeaderFade = value
             }
             .onChange(of: surface) { _ in
                 showsHeaderFade = false
