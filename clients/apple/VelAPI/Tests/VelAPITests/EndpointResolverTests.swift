@@ -75,11 +75,10 @@ final class EndpointResolverTests: XCTestCase {
         )
     }
 
-    func testCandidateBaseURLsOnlyIncludesSimulatorLoopbackWhenOptedIn() {
-        let suiteName = "VelEndpointResolverTests.loopbackOptIn.\(UUID().uuidString)"
+    func testCandidateBaseURLsIncludesSimulatorLoopbackByDefault() {
+        let suiteName = "VelEndpointResolverTests.loopbackDefault.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suiteName)!
         defaults.removePersistentDomain(forName: suiteName)
-        defaults.set(true, forKey: "vel_enable_simulator_loopback")
 
         let candidates = VelEndpointResolver.candidateBaseURLs(userDefaults: defaults)
 
@@ -87,6 +86,17 @@ final class EndpointResolverTests: XCTestCase {
             candidates.map(\.absoluteString),
             expectedLoopbackFallbacks()
         )
+    }
+
+    func testCandidateBaseURLsCanDisableSimulatorLoopback() {
+        let suiteName = "VelEndpointResolverTests.loopbackDisabled.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set(false, forKey: "vel_enable_simulator_loopback")
+
+        let candidates = VelEndpointResolver.candidateBaseURLs(userDefaults: defaults)
+
+        XCTAssertEqual(candidates.map(\.absoluteString), [])
     }
 
     func testRemoveDiscoveredBaseURLsPrunesFailedCachedRoutes() {

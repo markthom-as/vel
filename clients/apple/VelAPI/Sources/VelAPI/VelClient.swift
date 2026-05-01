@@ -1245,7 +1245,7 @@ public enum VelEndpointResolver {
 
     private static func shouldIncludeLoopbackFallbacks(userDefaults: UserDefaults) -> Bool {
         #if targetEnvironment(simulator)
-        return userDefaults.bool(forKey: simulatorLoopbackFallbackKey)
+        return (userDefaults.object(forKey: simulatorLoopbackFallbackKey) as? Bool) ?? true
         #else
         return false
         #endif
