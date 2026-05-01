@@ -618,6 +618,109 @@ public protocol EmbeddedBridgeSurface: Sendable {
     var appShellFeedbackBridge: any EmbeddedAppShellFeedbackBridge { get }
 }
 
+public final class LazyEmbeddedBridgeSurface: EmbeddedBridgeSurface, @unchecked Sendable {
+    public let configuration: EmbeddedBridgeConfiguration
+
+    private let lock = NSLock()
+    private let factory: @Sendable () -> any EmbeddedBridgeSurface
+    private var cachedSurface: (any EmbeddedBridgeSurface)?
+
+    public init(
+        configuration: EmbeddedBridgeConfiguration,
+        factory: @escaping @Sendable () -> any EmbeddedBridgeSurface
+    ) {
+        self.configuration = configuration
+        self.factory = factory
+    }
+
+    private var resolvedSurface: any EmbeddedBridgeSurface {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedSurface {
+            return cachedSurface
+        }
+        let surface = factory()
+        cachedSurface = surface
+        return surface
+    }
+
+    public var runtimeStatus: EmbeddedBridgeRuntimeStatus {
+        resolvedSurface.runtimeStatus
+    }
+
+    public var nowBridge: any EmbeddedNowBridge {
+        resolvedSurface.nowBridge
+    }
+
+    public var quickActionBridge: any EmbeddedQuickActionBridge {
+        resolvedSurface.quickActionBridge
+    }
+
+    public var offlineRequestBridge: any EmbeddedOfflineRequestBridge {
+        resolvedSurface.offlineRequestBridge
+    }
+
+    public var domainHelpersBridge: any EmbeddedDomainHelpersBridge {
+        resolvedSurface.domainHelpersBridge
+    }
+
+    public var threadDraftBridge: any EmbeddedThreadDraftBridge {
+        resolvedSurface.threadDraftBridge
+    }
+
+    public var voiceCaptureBridge: any EmbeddedVoiceCaptureBridge {
+        resolvedSurface.voiceCaptureBridge
+    }
+
+    public var voiceQuickActionBridge: any EmbeddedVoiceQuickActionBridge {
+        resolvedSurface.voiceQuickActionBridge
+    }
+
+    public var voiceContinuityBridge: any EmbeddedVoiceContinuityBridge {
+        resolvedSurface.voiceContinuityBridge
+    }
+
+    public var queuedActionBridge: any EmbeddedQueuedActionBridge {
+        resolvedSurface.queuedActionBridge
+    }
+
+    public var linkingSettingsBridge: any EmbeddedLinkingSettingsBridge {
+        resolvedSurface.linkingSettingsBridge
+    }
+
+    public var assistantEntryFallbackBridge: any EmbeddedAssistantEntryFallbackBridge {
+        resolvedSurface.assistantEntryFallbackBridge
+    }
+
+    public var linkingRequestBridge: any EmbeddedLinkingRequestBridge {
+        resolvedSurface.linkingRequestBridge
+    }
+
+    public var captureMetadataBridge: any EmbeddedCaptureMetadataBridge {
+        resolvedSurface.captureMetadataBridge
+    }
+
+    public var voiceContinuitySummaryBridge: any EmbeddedVoiceContinuitySummaryBridge {
+        resolvedSurface.voiceContinuitySummaryBridge
+    }
+
+    public var voiceOfflineResponseBridge: any EmbeddedVoiceOfflineResponseBridge {
+        resolvedSurface.voiceOfflineResponseBridge
+    }
+
+    public var voiceCachedQueryBridge: any EmbeddedVoiceCachedQueryBridge {
+        resolvedSurface.voiceCachedQueryBridge
+    }
+
+    public var linkingFeedbackBridge: any EmbeddedLinkingFeedbackBridge {
+        resolvedSurface.linkingFeedbackBridge
+    }
+
+    public var appShellFeedbackBridge: any EmbeddedAppShellFeedbackBridge {
+        resolvedSurface.appShellFeedbackBridge
+    }
+}
+
 public struct NoopEmbeddedNowBridge: EmbeddedNowBridge {
     public init() {}
 

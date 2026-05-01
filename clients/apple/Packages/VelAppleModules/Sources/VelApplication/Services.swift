@@ -216,8 +216,16 @@ public struct VelAppEnvironment {
                 : []
         )
 
-        let embeddedBridge: any EmbeddedBridgeSurface = VelEmbeddedRustBridgeSurface(configuration: embeddedConfiguration)
-            ?? NoopEmbeddedBridgeSurface(configuration: embeddedConfiguration)
+        let embeddedBridgeFactory: @Sendable () -> any EmbeddedBridgeSurface = {
+            if let rustBridge = VelEmbeddedRustBridgeSurface(configuration: embeddedConfiguration) {
+                return rustBridge
+            }
+            return NoopEmbeddedBridgeSurface(configuration: embeddedConfiguration)
+        }
+        let embeddedBridge: any EmbeddedBridgeSurface = LazyEmbeddedBridgeSurface(
+            configuration: embeddedConfiguration,
+            factory: embeddedBridgeFactory
+        )
 
         return VelAppEnvironment(
             sessionStore: SessionState(),
