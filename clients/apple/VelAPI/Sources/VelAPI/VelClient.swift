@@ -641,6 +641,8 @@ public enum VelEndpointResolver {
     private static let discoveryProtocolVersion = "vel_lan_discovery_v1"
     private static let discoveryBroadcastPort = 4131
     private static let discoveryResponseTimeoutSeconds = 0.25
+    private static let maxCachedDiscoveredBaseURLs = 6
+    private static let maxCandidateDiscoveredBaseURLs = 4
     #if canImport(OSLog)
     private static let logger = Logger(subsystem: "vel.apple", category: "endpoint-resolver")
     #endif
@@ -666,7 +668,9 @@ public enum VelEndpointResolver {
         append(userDefaults.string(forKey: "lan_base_url"))
         append(userDefaults.string(forKey: "vel_base_url"))
         append(userDefaults.string(forKey: "base_url"))
-        for url in phonePairingBaseURLs(discoveredBaseURLs(userDefaults: userDefaults)) {
+        for url in phonePairingBaseURLs(discoveredBaseURLs(userDefaults: userDefaults))
+            .prefix(maxCandidateDiscoveredBaseURLs)
+        {
             if !candidates.contains(url) {
                 candidates.append(url)
             }
@@ -705,7 +709,7 @@ public enum VelEndpointResolver {
             partial.append(url)
         }
         userDefaults.set(
-            merged.prefix(12).map(\.absoluteString),
+            merged.prefix(maxCachedDiscoveredBaseURLs).map(\.absoluteString),
             forKey: discoveredBaseURLsKey
         )
     }
@@ -719,7 +723,21 @@ public enum VelEndpointResolver {
             partial.append(url)
         }
         userDefaults.set(
-            replaced.prefix(12).map(\.absoluteString),
+            replaced.prefix(maxCachedDiscoveredBaseURLs).map(\.absoluteString),
+            forKey: discoveredBaseURLsKey
+        )
+    }
+
+    public static func removeDiscoveredBaseURLs(
+        _ urls: [URL],
+        userDefaults: UserDefaults = .standard
+    ) {
+        let removals = Set(urls.map(\.absoluteString))
+        guard !removals.isEmpty else { return }
+        let remaining = discoveredBaseURLs(userDefaults: userDefaults)
+            .filter { !removals.contains($0.absoluteString) }
+        userDefaults.set(
+            remaining.prefix(maxCachedDiscoveredBaseURLs).map(\.absoluteString),
             forKey: discoveredBaseURLsKey
         )
     }
@@ -794,8 +812,8 @@ public enum VelEndpointResolver {
         }
 
         if discovered.isEmpty {
-            let candidates = localDiscoveryProbeBaseURLs(userDefaults: userDefaults)
-            log("HTTP discovery probe candidates: \(candidates.prefix(16).map(\.absoluteString).joined(separator: ", "))\(candidates.count > 16 ? " ..." : "")")
+            let candidates = httpDiscoveryProbeBaseURLs(userDefaults: userDefaults)
+            log("HTTP discovery probe candidates: \(candidates.map(\.absoluteString).joined(separator: ", "))")
             await withTaskGroup(of: [URL].self) { group in
                 for candidate in candidates {
                     group.addTask {
@@ -811,7 +829,7 @@ public enum VelEndpointResolver {
             }
         }
 
-        saveDiscoveredBaseURLs(discovered, userDefaults: userDefaults)
+        replaceDiscoveredBaseURLs(discovered, userDefaults: userDefaults)
         log("final discovered routes: \(discovered.map(\.absoluteString).joined(separator: ", "))")
         return discovered
     }
@@ -877,7 +895,40 @@ public enum VelEndpointResolver {
         return host == "localhost" || host == "127.0.0.1" || host == "::1"
     }
 
-    private static func localDiscoveryProbeBaseURLs(
+    static func httpDiscoveryProbeBaseURLs(
+        userDefaults: UserDefaults
+    ) -> [URL] {
+        let targeted = targetedHTTPDiscoveryProbeBaseURLs(userDefaults: userDefaults)
+        guard shouldEnableSubnetHTTPDiscovery(userDefaults: userDefaults) else {
+            return targeted
+        }
+
+        var unique = targeted
+        for url in subnetHTTPDiscoveryProbeBaseURLs(userDefaults: userDefaults) where !unique.contains(url) {
+            unique.append(url)
+        }
+        return unique
+    }
+
+    private static func targetedHTTPDiscoveryProbeBaseURLs(
+        userDefaults: UserDefaults
+    ) -> [URL] {
+        let ports = discoveryProbePorts(userDefaults: userDefaults)
+        let hosts = targetedDiscoveryProbeHosts(userDefaults: userDefaults)
+        let hostURLs = hosts.flatMap { host in
+            ports.compactMap { port in
+                URL(string: "http://\(host):\(port)")
+            }
+        }
+
+        var unique: [URL] = []
+        for url in hostURLs where !unique.contains(url) {
+            unique.append(url)
+        }
+        return unique
+    }
+
+    private static func subnetHTTPDiscoveryProbeBaseURLs(
         userDefaults: UserDefaults
     ) -> [URL] {
         let ports = discoveryProbePorts(userDefaults: userDefaults)
@@ -894,6 +945,23 @@ public enum VelEndpointResolver {
         return unique
     }
 
+    private static func targetedDiscoveryProbeHosts(userDefaults: UserDefaults) -> [String] {
+        let seedURLs = candidateBaseURLs(userDefaults: userDefaults)
+        var hosts: [String] = []
+        for url in seedURLs {
+            guard let host = url.host?.lowercased(),
+                  !isLoopbackURL(url),
+                  !hosts.contains(host)
+            else { continue }
+            hosts.append(host)
+        }
+        return Array(hosts.prefix(8))
+    }
+
+    private static func shouldEnableSubnetHTTPDiscovery(userDefaults: UserDefaults) -> Bool {
+        userDefaults.bool(forKey: "vel_enable_lan_subnet_probe")
+    }
+
     private static func discoveryProbePorts(
         userDefaults: UserDefaults
     ) -> [Int] {
@@ -903,6 +971,9 @@ public enum VelEndpointResolver {
             guard let port, (1...65535).contains(port), !ports.contains(port) else { return }
             ports.append(port)
         }
+
+        append(port: 4130)
+        append(port: 8443)
 
         let urlKeys = [
             "vel_tailscale_url",
@@ -922,8 +993,6 @@ public enum VelEndpointResolver {
             }
         }
 
-        append(port: 4130)
-        append(port: 8443)
         log("HTTP discovery ports: \(ports.map(String.init).joined(separator: ", "))")
         return ports
     }
@@ -1167,9 +1236,6 @@ public enum VelEndpointResolver {
         case (172, 16...31, _, _):
             return true
         case (192, 168, _, _):
-            return true
-        case (100, 64...127, _, _):
-            // Include carrier-grade / Tailnet-style addresses, but avoid scanning arbitrary public subnets.
             return true
         default:
             return false

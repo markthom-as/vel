@@ -155,6 +155,7 @@ final class VelClientStore: ObservableObject {
         }
 
         if let lastError = await refresh(using: initialCandidates, attemptedCandidates: &attemptedCandidates) {
+            VelEndpointResolver.removeDiscoveredBaseURLs(attemptedCandidates)
             let discoveredCandidates = await VelEndpointResolver.discoverLANBaseURLs()
                 .filter { candidate in
                     !attemptedCandidates.contains(candidate)
@@ -376,7 +377,7 @@ final class VelClientStore: ObservableObject {
             append(node.public_base_url)
         }
 
-        VelEndpointResolver.saveDiscoveredBaseURLs(discoveredURLs)
+        VelEndpointResolver.replaceDiscoveredBaseURLs(discoveredURLs)
     }
 
     private func applyOfflineFallback(lastError: Error?) {

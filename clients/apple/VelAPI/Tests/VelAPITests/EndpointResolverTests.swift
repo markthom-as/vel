@@ -52,14 +52,84 @@ final class EndpointResolverTests: XCTestCase {
                 "http://192.168.1.2:4130",
                 "http://192.168.1.4:4130",
                 "http://192.168.1.5:4130",
-                "http://192.168.1.6:4130",
-                "http://192.168.1.7:4130",
-                "http://192.168.1.8:4130",
-                "http://192.168.1.9:4130",
-                "http://192.168.1.10:4130",
-                "http://192.168.1.11:4130",
             ]
         )
+    }
+
+    func testCandidateBaseURLsOnlyUsesRecentDiscoveredValues() {
+        let suiteName = "VelEndpointResolverTests.candidateCap.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set((1...6).map { "http://192.168.1.\($0):4130" }, forKey: "vel_discovered_base_urls")
+
+        let candidates = VelEndpointResolver.candidateBaseURLs(userDefaults: defaults)
+
+        XCTAssertEqual(
+            candidates.map(\.absoluteString),
+            [
+                "http://192.168.1.1:4130",
+                "http://192.168.1.2:4130",
+                "http://192.168.1.3:4130",
+                "http://192.168.1.4:4130",
+            ] + expectedLoopbackFallbacks()
+        )
+    }
+
+    func testRemoveDiscoveredBaseURLsPrunesFailedCachedRoutes() {
+        let suiteName = "VelEndpointResolverTests.prune.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        VelEndpointResolver.saveDiscoveredBaseURLs([
+            URL(string: "http://192.168.1.55:4130")!,
+            URL(string: "http://192.168.1.56:4130")!,
+            URL(string: "http://192.168.1.57:4130")!,
+        ], userDefaults: defaults)
+
+        VelEndpointResolver.removeDiscoveredBaseURLs([
+            URL(string: "http://192.168.1.56:4130")!,
+            URL(string: "http://192.168.1.99:4130")!,
+        ], userDefaults: defaults)
+
+        XCTAssertEqual(
+            VelEndpointResolver.discoveredBaseURLs(userDefaults: defaults).map(\.absoluteString),
+            [
+                "http://192.168.1.55:4130",
+                "http://192.168.1.57:4130",
+            ]
+        )
+    }
+
+    func testHTTPDiscoveryProbeBaseURLsUsesTargetedSeedsByDefault() {
+        let suiteName = "VelEndpointResolverTests.targetedHTTP.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        defaults.set("http://192.168.1.66:4130", forKey: "vel_lan_base_url")
+        defaults.set("http://desktop.example.ts.net:8443", forKey: "vel_tailscale_url")
+        defaults.set([
+            "http://192.168.1.70:4130",
+        ], forKey: "vel_discovered_base_urls")
+
+        let probes = VelEndpointResolver.httpDiscoveryProbeBaseURLs(userDefaults: defaults)
+
+        XCTAssertEqual(
+            probes.map(\.absoluteString),
+            [
+                "http://192.168.1.66:4130",
+                "http://192.168.1.66:8443",
+                "http://192.168.1.70:4130",
+                "http://192.168.1.70:8443",
+                "http://desktop.example.ts.net:4130",
+                "http://desktop.example.ts.net:8443",
+            ]
+        )
+    }
+
+    func testHTTPDiscoveryProbeBaseURLsDoesNotSweepSubnetWithoutDebugFlag() {
+        let suiteName = "VelEndpointResolverTests.noSweep.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+
+        XCTAssertEqual(VelEndpointResolver.httpDiscoveryProbeBaseURLs(userDefaults: defaults), [])
     }
 
     func testReplaceDiscoveredBaseURLsClearsStaleValues() {

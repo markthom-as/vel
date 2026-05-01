@@ -167,9 +167,9 @@ The Apple clients resolve endpoint candidates in this order:
 5. `http://127.0.0.1:4130`
 6. `http://localhost:4130`
 
-If those explicit routes fail, the iOS client now does one bounded LAN discovery pass against nearby `veld` instances and caches any reachable base URLs for later launches.
+If those explicit routes fail, the iOS client now does one bounded discovery pass against nearby `veld` instances and caches only the current reachable base URLs for later launches.
 When a daemon responds, Apple follows the daemon-advertised order: `sync_base_url` first, then any additional advertised routes such as Tailscale, LAN, and configured fallback. That keeps transport preference aligned with `veld` instead of having Swift invent a separate precedence rule.
-That discovery path is not Bonjour/mDNS today; it first uses Vel's UDP broadcast query protocol on port `4131`, then falls back to bounded HTTP discovery probes on candidate LAN ports inferred from configured routes plus the common defaults `4130` and `8443`.
+That discovery path is not Bonjour/mDNS today; it first uses Vel's UDP broadcast query protocol on port `4131`, then falls back to targeted HTTP discovery probes against configured or recently successful hosts only. Full subnet HTTP sweeps are disabled by default and require the debug `vel_enable_lan_subnet_probe` defaults flag.
 Tailnet routes remain first-class: the Apple settings override stores `.ts.net` hosts as `vel_tailscale_url`, and the iOS app allows insecure HTTP loads for `*.ts.net` so local-first `veld` instances remain reachable over Tailscale without requiring TLS termination first.
 
 Use `vel_tailscale_url` for day-to-day multi-device use. Keep `vel_base_url` as a fallback target.
