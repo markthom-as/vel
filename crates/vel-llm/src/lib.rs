@@ -15,7 +15,7 @@ pub use errors::{LlmError, ProviderError};
 pub use provider::LlmProvider;
 pub use providers::{
     LlamaCppConfig, LlamaCppProvider, OpenAiApiConfig, OpenAiApiProvider, OpenAiOauthConfig,
-    OpenAiOauthProvider,
+    OpenAiOauthProvider, TokenBudgetParameter,
 };
 pub use registry::{ProviderRegistry, Router};
 pub use types::{

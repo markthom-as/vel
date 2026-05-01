@@ -12,6 +12,12 @@ use crate::types::{
 };
 use crate::{LlmError, ProviderError};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenBudgetParameter {
+    MaxTokens,
+    MaxCompletionTokens,
+}
+
 /// Config for a single llama-server instance (one model or one port).
 #[derive(Debug, Clone)]
 pub struct LlamaCppConfig {
@@ -25,6 +31,8 @@ pub struct LlamaCppConfig {
     pub supports_tools: bool,
     /// Whether the server supports JSON mode.
     pub supports_json: bool,
+    /// Request field used to cap generation length.
+    pub token_budget_parameter: TokenBudgetParameter,
 }
 
 impl Default for LlamaCppConfig {
@@ -35,6 +43,7 @@ impl Default for LlamaCppConfig {
             context_window: None,
             supports_tools: false,
             supports_json: true,
+            token_budget_parameter: TokenBudgetParameter::MaxTokens,
         }
     }
 }
@@ -93,6 +102,8 @@ struct OpenAIRequest {
     temperature: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_tokens: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_completion_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tools: Option<Vec<OpenAITool>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -226,11 +237,17 @@ impl LlmProvider for LlamaCppProvider {
             }
         };
 
+        let (max_tokens, max_completion_tokens) = match self.config.token_budget_parameter {
+            TokenBudgetParameter::MaxTokens => (Some(req.max_output_tokens), None),
+            TokenBudgetParameter::MaxCompletionTokens => (None, Some(req.max_output_tokens)),
+        };
+
         let body = OpenAIRequest {
             model: self.config.model_id.clone(),
             messages,
             temperature: Some(req.temperature),
-            max_tokens: Some(req.max_output_tokens),
+            max_tokens,
+            max_completion_tokens,
             tools,
             response_format,
         };
@@ -412,6 +429,7 @@ mod tests {
             supports_tools: true,
             supports_json: true,
             context_window: None,
+            token_budget_parameter: TokenBudgetParameter::MaxTokens,
         })
     }
 
@@ -478,6 +496,34 @@ mod tests {
         assert_eq!(resp.tool_calls.len(), 1);
         assert_eq!(resp.tool_calls[0].name, "vel_get_now");
         assert_eq!(resp.tool_calls[0].arguments["tz"], "UTC");
+    }
+
+    #[tokio::test]
+    async fn generate_keeps_legacy_max_tokens_for_llama_cpp() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "ok"
+                    },
+                    "finish_reason": "stop"
+                }],
+                "usage": { "prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4 }
+            })))
+            .mount(&server)
+            .await;
+
+        let provider = make_provider(&format!("{}/v1", server.uri())).await;
+
+        provider.generate(&minimal_request()).await.unwrap();
+
+        let requests = server.received_requests().await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+        assert_eq!(body["max_tokens"], 64);
+        assert!(body.get("max_completion_tokens").is_none());
     }
 
     #[tokio::test]

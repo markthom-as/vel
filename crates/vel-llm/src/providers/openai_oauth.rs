@@ -5,8 +5,8 @@
 
 use async_trait::async_trait;
 
-use super::llama_cpp::LlamaCppConfig;
 use super::llama_cpp::LlamaCppProvider;
+use super::llama_cpp::{LlamaCppConfig, TokenBudgetParameter};
 use crate::provider::LlmProvider;
 use crate::types::{LlmRequest, LlmResponse, ModelInfo, ProviderHealth};
 use crate::{LlmError, ProviderError};
@@ -43,6 +43,7 @@ impl OpenAiOauthProvider {
             context_window: config.context_window,
             supports_tools: config.supports_tools,
             supports_json: config.supports_json,
+            token_budget_parameter: TokenBudgetParameter::MaxCompletionTokens,
         };
         Self {
             provider: LlamaCppProvider::new(legacy_config),
@@ -85,8 +86,11 @@ impl LlmProvider for OpenAiOauthProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::types::{LlmRequest, Message, ResponseFormat};
     use crate::LlmError;
     use crate::ProviderError;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
 
     #[test]
     fn openai_oauth_rejects_non_localhost() {
@@ -104,5 +108,52 @@ mod tests {
             }
             _ => panic!("expected auth error, got {err:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn openai_oauth_uses_max_completion_tokens() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "choices": [{
+                    "message": {
+                        "role": "assistant",
+                        "content": "ok"
+                    },
+                    "finish_reason": "stop"
+                }],
+                "usage": { "prompt_tokens": 3, "completion_tokens": 1, "total_tokens": 4 }
+            })))
+            .mount(&server)
+            .await;
+
+        let provider = OpenAiOauthProvider::new(OpenAiOauthConfig {
+            base_url: format!("{}/v1", server.uri()),
+            model_id: "gpt-5.4".to_string(),
+            context_window: Some(1024),
+            supports_tools: true,
+            supports_json: true,
+        });
+        let request = LlmRequest {
+            system: String::new(),
+            messages: vec![Message {
+                role: "user".to_string(),
+                content: "hello".to_string(),
+            }],
+            tools: Vec::new(),
+            response_format: ResponseFormat::Text,
+            model_profile: "oauth-openai".to_string(),
+            temperature: 0.0,
+            max_output_tokens: 64,
+            metadata: serde_json::Value::Null,
+        };
+
+        provider.generate(&request).await.unwrap();
+
+        let requests = server.received_requests().await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&requests[0].body).unwrap();
+        assert_eq!(body["max_completion_tokens"], 64);
+        assert!(body.get("max_tokens").is_none());
     }
 }

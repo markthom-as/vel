@@ -41,6 +41,9 @@ This directory defines the v0.1 harness ticket pack for single-operator local-fi
 ### Wave 7: LLM Operator Follow-Ups
 
 1. `041-llm-env-token-autodetect.md` `[complete]`
+2. `042-openai-chat-completions-token-budget.md` `[complete]`
+3. `043-host-openai-key-explicit-default.md` `[complete]`
+4. `044-openai-oauth-chat-completions-token-budget.md` `[complete]`
 
 ## Release Gate (v0.1)
 

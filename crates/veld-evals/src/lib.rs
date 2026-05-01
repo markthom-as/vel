@@ -9,7 +9,7 @@ use time::OffsetDateTime;
 use vel_config::{load_model_profiles, load_routing, ModelProfile};
 use vel_llm::{
     LlamaCppConfig, LlamaCppProvider, LlmRequest, Message, OpenAiOauthConfig, OpenAiOauthProvider,
-    ProviderRegistry, ResponseFormat, Router,
+    ProviderRegistry, ResponseFormat, Router, TokenBudgetParameter,
 };
 use vel_sim::{replay_day_scenario, DayScenarioFixture, ReplayReport, ScenarioKind};
 
@@ -543,6 +543,7 @@ fn build_registry(profiles: &[ModelProfile]) -> ProviderRegistry {
                     context_window: profile.context_window,
                     supports_tools: profile.supports_tools,
                     supports_json: profile.supports_json,
+                    token_budget_parameter: TokenBudgetParameter::MaxTokens,
                 });
                 registry.register(profile.id.clone(), Arc::new(provider));
             }

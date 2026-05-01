@@ -8,7 +8,7 @@ use vel_api_types::{LlmOpenAiOauthLaunchRequestData, LlmProfileHandshakeRequestD
 use vel_config::{load_model_profiles, load_routing, ModelProfile};
 use vel_llm::{
     LlamaCppConfig, LlamaCppProvider, LlmError, LlmProvider, OpenAiApiConfig, OpenAiApiProvider,
-    OpenAiOauthConfig, OpenAiOauthProvider, ProviderRegistry, Router,
+    OpenAiOauthConfig, OpenAiOauthProvider, ProviderRegistry, Router, TokenBudgetParameter,
 };
 use vel_storage::Storage;
 
@@ -155,6 +155,7 @@ fn provider_from_profile(
             context_window: profile.context_window,
             supports_tools: profile.supports_tools,
             supports_json: profile.supports_json,
+            token_budget_parameter: TokenBudgetParameter::MaxTokens,
         };
         return Ok(Some(Arc::new(LlamaCppProvider::new(config))));
     }
@@ -322,6 +323,7 @@ pub async fn handshake_profile(
             context_window: request.context_window,
             supports_tools: true,
             supports_json: true,
+            token_budget_parameter: TokenBudgetParameter::MaxTokens,
         })),
         "openai_oauth" => {
             if !is_local_host(&request.base_url) {
