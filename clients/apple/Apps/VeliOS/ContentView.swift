@@ -763,13 +763,29 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private var nowOverviewSection: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 6) {
+            nowContextSummaryLabel
             calendarSummaryLabel
             taskCompletionProgress
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 2)
         .padding(.top, 1)
+    }
+
+    private var nowContextSummaryLabel: some View {
+        HStack(spacing: 6) {
+            Text(nowDateLabel)
+                .lineLimit(1)
+            separatorDot
+            Text(nowLocationLabel)
+                .lineLimit(1)
+            separatorDot
+            Text(nowDeviceLabel)
+                .lineLimit(1)
+        }
+        .font(.caption2.weight(.medium))
+        .foregroundStyle(.secondary)
     }
 
     private var calendarSummaryLabel: some View {
@@ -787,6 +803,41 @@ private struct TodayTab: View {
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
+    }
+
+    private var separatorDot: some View {
+        Text("•")
+            .foregroundStyle(.tertiary)
+    }
+
+    private var nowDateLabel: String {
+        let date = Date(timeIntervalSince1970: TimeInterval(cachedNow?.computed_at ?? Int(Date().timeIntervalSince1970)))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEEE, MMM d"
+        if let timezone = cachedNow?.timezone,
+           let displayZone = TimeZone(identifier: timezone) {
+            formatter.timeZone = displayZone
+        }
+        return formatter.string(from: date)
+    }
+
+    private var nowLocationLabel: String {
+        if let location = calendarItems.first?.location?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !location.isEmpty {
+            return location
+        }
+        if let timezone = cachedNow?.timezone,
+           let city = timezone.split(separator: "/").last {
+            return String(city).replacingOccurrences(of: "_", with: " ")
+        }
+        return "Local"
+    }
+
+    private var nowDeviceLabel: String {
+        store.effectiveAuthorityLabel
+            ?? cachedNow?.mesh_summary?.authority_label
+            ?? "iPhone"
     }
 
     private func formatCalendarTime(_ timestamp: Int) -> String {
@@ -2481,7 +2532,7 @@ private struct FloatingComposerDock: View {
     @ViewBuilder
     private func dockContent(useGlass: Bool) -> some View {
         ZStack(alignment: .bottomTrailing) {
-            HStack(alignment: .center, spacing: 6) {
+            HStack(alignment: .center, spacing: 9) {
                 attachmentMenuButton(useGlass: useGlass)
 
                 VStack(alignment: .leading, spacing: 4) {
@@ -2507,10 +2558,8 @@ private struct FloatingComposerDock: View {
                         .padding(.vertical, 8)
                         .frame(minHeight: 38)
                         .foregroundStyle(Color.primary)
-                        .background(Color.black.opacity(0.94), in: Capsule())
-                        .overlay {
-                            Capsule()
-                                .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                        .background {
+                            ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
                         }
                         .overlay(alignment: .trailing) {
                             if canSubmit {
@@ -2531,7 +2580,7 @@ private struct FloatingComposerDock: View {
                             if trimmedText.isEmpty {
                                 Text("Ask, capture, or talk to Vel")
                                     .font(.callout)
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(Color.white.opacity(0.74))
                                     .padding(.leading, 10)
                                     .allowsHitTesting(false)
                             }
@@ -2552,7 +2601,7 @@ private struct FloatingComposerDock: View {
                 ComposerActionButton(
                     systemImage: "mic.fill",
                     accessibilityLabel: "Start voice capture",
-                    foreground: .white,
+                    foreground: .orange,
                     tint: Color.orange.opacity(0.32),
                     size: 38,
                     useGlass: useGlass,
@@ -2561,16 +2610,9 @@ private struct FloatingComposerDock: View {
                     action: onOpenVoice
                 )
             }
-            .padding(.horizontal, 5)
+            .padding(.horizontal, 2)
             .padding(.vertical, 7)
             .frame(width: dockWidth)
-            .background {
-                FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
-            }
-            .overlay {
-                Capsule()
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            }
 
             ComposerSurfaceStack(
                 selectedSurface: $selectedSurface,
@@ -2950,12 +2992,12 @@ private struct ComposerSurfaceStack: View {
                 Image(systemName: surface.systemImage)
                     .font(.system(size: isActive ? 14 : 12, weight: .semibold))
                     .frame(width: isActive ? 34 : 30, height: isActive ? 34 : 30)
-                    .foregroundStyle(isActive ? Color.white : Color.secondary.opacity(0.7))
+                    .foregroundStyle(Color.orange)
 
                 if showsLabel {
                     Text(surface.title)
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(isActive ? Color.white : Color.secondary)
+                        .foregroundStyle(isActive ? Color.orange : Color.secondary)
                         .lineLimit(1)
                         .transition(.opacity)
                 }
@@ -3022,6 +3064,30 @@ private struct FloatingComposerDockBackground: View {
         } else {
             Capsule()
                 .fill(.ultraThinMaterial)
+        }
+    }
+}
+
+private struct ComposerTextFieldBackground: View {
+    let namespace: Namespace.ID
+    let useGlass: Bool
+
+    var body: some View {
+        if useGlass, #available(iOS 26.0, *) {
+            Capsule()
+                .fill(Color.black.opacity(0.90))
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                }
+                .glassEffectID("composer-text-field", in: namespace)
+        } else {
+            Capsule()
+                .fill(Color.black.opacity(0.94))
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                }
         }
     }
 }
