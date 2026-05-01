@@ -15,9 +15,6 @@ struct ContentView: View {
     @EnvironmentObject var store: VelWatchStore
     @StateObject private var voiceModel = WatchVoiceCaptureModel()
     @State private var threadText = ""
-    @State private var captureText = ""
-    @State private var signalNote = ""
-    @State private var showsMoreActions = false
     @State private var showsThreadPeek = true
 
     var body: some View {
@@ -26,7 +23,6 @@ struct ContentView: View {
             sectionActiveTask
             sectionNudges
             sectionThreadPeek
-            sectionMoreActions
         }
         .navigationTitle("Vel")
         .listStyle(.plain)
@@ -177,148 +173,6 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private var sectionMoreActions: some View {
-        Section("More") {
-            Button {
-                showsMoreActions.toggle()
-            } label: {
-                HStack {
-                    Text("Quick capture, signals, overdue")
-                    Spacer()
-                    Image(systemName: showsMoreActions ? "chevron.up" : "chevron.down")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .buttonStyle(.plain)
-
-            if showsMoreActions {
-                sectionCaptureRows
-                sectionSignalRows
-                sectionOverdueRows
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var sectionOverdue: some View {
-        Section("Overdue") {
-            sectionOverdueRows
-        }
-    }
-
-    @ViewBuilder
-    private var sectionOverdueRows: some View {
-            if store.overdueItems.isEmpty {
-                Text(store.overdueStatus ?? "No overdue tasks loaded.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            } else {
-                ForEach(store.overdueItems.prefix(3)) { item in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(item.title)
-                            .font(.caption)
-                            .lineLimit(2)
-
-                        if let dueAt = item.due_at {
-                            Text("Due \(dueAt)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        HStack {
-                            overdueButton("Close", item: item, action: .close)
-                            overdueButton("Tomorrow", item: item, action: .reschedule)
-                        }
-                        HStack {
-                            overdueButton("Inbox", item: item, action: .backToInbox)
-                            overdueButton("Delete", item: item, action: .tombstone)
-                        }
-                    }
-                }
-            }
-
-            Button("Refresh overdue") {
-                playHaptic(.click)
-                Task { await store.refreshOverdueMenu() }
-            }
-            .buttonStyle(.bordered)
-
-            statusFootnote(store.overdueStatus)
-    }
-
-    private func overdueButton(
-        _ title: String,
-        item: DailyLoopOverdueMenuItemData,
-        action: DailyLoopOverdueActionData
-    ) -> some View {
-        Button(title) {
-            playHaptic(action == .tombstone ? .notification : .click)
-            Task { await store.applyOverdueShortcut(item: item, action: action) }
-        }
-        .buttonStyle(.bordered)
-        .disabled(!item.actions.contains(action))
-    }
-
-    @ViewBuilder
-    private var sectionSignals: some View {
-        Section("Signals") {
-            sectionSignalRows
-        }
-    }
-
-    @ViewBuilder
-    private var sectionSignalRows: some View {
-            Text("Send a quick event upstream without opening a longer flow.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
-            ForEach(WatchSignalKind.allCases) { kind in
-                Button(kind.title) {
-                    playHaptic(.click)
-                    Task { await store.emitSignal(kind, note: signalNote) }
-                }
-                .buttonStyle(.bordered)
-            }
-
-            TextField("Optional note", text: $signalNote)
-                .textInputAutocapitalization(.sentences)
-
-            statusFootnote(store.lastActionStatus)
-    }
-
-    @ViewBuilder
-    private var sectionCapture: some View {
-        Section("Quick capture") {
-            sectionCaptureRows
-        }
-    }
-
-    @ViewBuilder
-    private var sectionCaptureRows: some View {
-            TextField("Note, task, feeling", text: $captureText)
-                .textInputAutocapitalization(.sentences)
-
-            Button("Save note") {
-                submitCapture(asTask: false)
-            }
-            .buttonStyle(.borderedProminent)
-            .disabled(captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-            Button("Add task") {
-                submitCapture(asTask: true)
-            }
-            .buttonStyle(.bordered)
-            .disabled(captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-            Text("For anything longer, hand off to iPhone or Mac.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-
-            statusFootnote(store.lastActionStatus)
-    }
-
-    @ViewBuilder
     private var sectionThreadAppend: some View {
         Section("Follow through") {
             if let threadID = store.activeThreadID {
@@ -445,15 +299,6 @@ struct ContentView: View {
                     submitVoiceCapture()
                 }
                 .buttonStyle(.bordered)
-
-                Button("Use overdue shortcut") {
-                    playHaptic(.click)
-                    Task {
-                        await store.applyVoiceOverdueShortcut(voiceModel.transcript)
-                        voiceModel.clearTranscript()
-                    }
-                }
-                .buttonStyle(.bordered)
             }
 
             if let error = voiceModel.errorMessage {
@@ -486,20 +331,6 @@ struct ContentView: View {
 
         Task {
             await store.submitThreadText(trimmed)
-        }
-    }
-
-    private func submitCapture(asTask: Bool) {
-        let trimmed = captureText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        playHaptic(asTask ? .success : .click)
-        Task {
-            if asTask {
-                await store.createCommitment(text: trimmed)
-            } else {
-                await store.createCapture(text: trimmed)
-            }
-            await MainActor.run { captureText = "" }
         }
     }
 
