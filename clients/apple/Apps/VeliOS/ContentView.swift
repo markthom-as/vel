@@ -2714,7 +2714,8 @@ private struct FloatingComposerDock: View {
         .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 8)
         .padding(.horizontal, 12)
         .padding(.top, 2)
-        .padding(.bottom, -3)
+        .padding(.bottom, -12)
+        .offset(y: 7)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
         .onChange(of: selectedPhotoItem) { item in
             attachmentMenuPresented = false
