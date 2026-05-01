@@ -20,7 +20,7 @@ fn request(uri: &str, body: serde_json::Value) -> Request<Body> {
 }
 
 #[tokio::test]
-async fn todoist_lane_completion_fails_closed_when_writeback_is_unavailable() {
+async fn todoist_lane_completion_persists_local_state_when_writeback_is_unavailable() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let commitment_id = storage
@@ -71,29 +71,29 @@ async fn todoist_lane_completion_fails_closed_when_writeback_is_unavailable() {
         .await
         .unwrap();
 
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(response.status(), StatusCode::OK);
     let payload: serde_json::Value =
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
-    assert!(payload["error"]["message"]
-        .as_str()
-        .unwrap_or_default()
-        .contains("writeback is disabled by default"));
+    assert_eq!(
+        payload["data"]["task_lane"]["completed"][0]["id"],
+        commitment_id.as_ref()
+    );
 
     let stored = storage
         .get_commitment_by_id(commitment_id.as_ref())
         .await
         .unwrap()
         .expect("commitment should still exist");
-    assert_eq!(stored.status, CommitmentStatus::Open);
+    assert_eq!(stored.status, CommitmentStatus::Done);
 
     let (_, context) = storage
         .get_current_context()
         .await
         .unwrap()
         .expect("context should still exist");
+    assert!(context.task_lanes.active_commitment_ids.is_empty());
     assert_eq!(
-        context.task_lanes.active_commitment_ids,
+        context.task_lanes.completed_commitment_ids,
         vec![commitment_id.as_ref().to_string()]
     );
-    assert!(context.task_lanes.completed_commitment_ids.is_empty());
 }

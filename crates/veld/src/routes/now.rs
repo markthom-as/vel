@@ -72,53 +72,37 @@ pub async fn update_now_task_lane(
 
     remove_commitment_from_all_lanes(&mut context, commitment_id);
 
-    if lane == "completed" {
-        if commitment.status != CommitmentStatus::Done {
-            if commitment.source_type == "todoist" {
-                services::writeback::todoist_complete_task(
-                    &state.storage,
-                    &state.config,
-                    "vel-local",
-                    commitment_id,
-                )
-                .await?;
-            } else {
-                state
-                    .storage
-                    .update_commitment(
-                        commitment_id,
-                        None,
-                        Some(CommitmentStatus::Done),
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                    .await?;
-            }
-        }
-    } else if commitment.status == CommitmentStatus::Done {
-        if commitment.source_type == "todoist" {
-            services::writeback::todoist_reopen_task(
-                &state.storage,
-                &state.config,
-                "vel-local",
+    if lane == "completed" && commitment.status != CommitmentStatus::Done {
+        state
+            .storage
+            .update_commitment(
                 commitment_id,
+                None,
+                Some(CommitmentStatus::Done),
+                None,
+                None,
+                None,
+                None,
             )
             .await?;
-        } else {
-            state
-                .storage
-                .update_commitment(
-                    commitment_id,
-                    None,
-                    Some(CommitmentStatus::Open),
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-                .await?;
+        if commitment.source_type == "todoist" {
+            try_todoist_lane_writeback(&state, commitment_id, TodoistLaneWriteback::Complete).await;
+        }
+    } else if lane != "completed" && commitment.status == CommitmentStatus::Done {
+        state
+            .storage
+            .update_commitment(
+                commitment_id,
+                None,
+                Some(CommitmentStatus::Open),
+                None,
+                None,
+                None,
+                None,
+            )
+            .await?;
+        if commitment.source_type == "todoist" {
+            try_todoist_lane_writeback(&state, commitment_id, TodoistLaneWriteback::Reopen).await;
         }
     }
 
@@ -214,6 +198,46 @@ fn remove_commitment_from_all_lanes(context: &mut vel_core::CurrentContextV1, co
         .task_lanes
         .completed_commitment_ids
         .retain(|id| id != commitment_id);
+}
+
+enum TodoistLaneWriteback {
+    Complete,
+    Reopen,
+}
+
+async fn try_todoist_lane_writeback(
+    state: &AppState,
+    commitment_id: &str,
+    action: TodoistLaneWriteback,
+) {
+    let result = match action {
+        TodoistLaneWriteback::Complete => {
+            services::writeback::todoist_complete_task(
+                &state.storage,
+                &state.config,
+                "vel-local",
+                commitment_id,
+            )
+            .await
+        }
+        TodoistLaneWriteback::Reopen => {
+            services::writeback::todoist_reopen_task(
+                &state.storage,
+                &state.config,
+                "vel-local",
+                commitment_id,
+            )
+            .await
+        }
+    };
+
+    if let Err(error) = result {
+        warn!(
+            commitment_id,
+            error = %error,
+            "todoist now task lane writeback failed; local lane state was preserved"
+        );
+    }
 }
 
 async fn assign_commitment_to_current_day(
