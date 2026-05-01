@@ -618,8 +618,16 @@ struct ContentView: View {
             return
         }
 
+        let targetSurface = selectedTab
         Task {
-            await store.createCapture(text: text)
+            switch targetSurface {
+            case .now:
+                await store.createCapture(text: text, type: "dock_capture", source: "apple_ios_composer")
+            case .threads:
+                _ = await store.submitAssistantEntry(text: text)
+            case .system:
+                await store.createCapture(text: text, type: "system_note", source: "apple_ios_system_composer")
+            }
             dockComposerText = ""
         }
     }
@@ -2675,6 +2683,7 @@ private struct FloatingComposerDock: View {
     @State private var cameraPresented = false
     @State private var attachmentDrafts: [ComposerAttachmentDraft] = []
     @State private var attachmentError: String?
+    @State private var composerToast: ComposerToast?
     @State private var voiceComposerBaseText = ""
     @State private var voiceComposerSyncActive = false
     @State private var isApplyingVoiceTranscript = false
@@ -2695,10 +2704,11 @@ private struct FloatingComposerDock: View {
                 ? "Listening"
                 : "Transcribing"
         }
-        if let message = voiceModel.errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
-            return message
-        }
-        return ""
+        return composerToast?.message ?? ""
+    }
+
+    private var voiceStatusKind: ComposerToastKind {
+        voiceModel.isRecording ? .active : (composerToast?.kind ?? .status)
     }
 
     private var inlineVoiceCaptureAvailable: Bool {
@@ -2743,6 +2753,12 @@ private struct FloatingComposerDock: View {
                 voiceComposerSyncActive = false
             }
         }
+        .onChange(of: voiceModel.errorMessage) { message in
+            showComposerToast(message, kind: .error)
+        }
+        .onChange(of: store.errorMessage) { message in
+            showComposerToast(message, kind: .error)
+        }
         .fileImporter(
             isPresented: $fileImporterPresented,
             allowedContentTypes: [.item],
@@ -2775,7 +2791,7 @@ private struct FloatingComposerDock: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
 
-            if voiceModel.isRecording || !voiceStatusLabel.isEmpty {
+            if voiceModel.isRecording || composerToast != nil {
                 composerVoiceStatus
             }
 
@@ -2790,27 +2806,12 @@ private struct FloatingComposerDock: View {
                         .lineLimit(1...2)
                         .font(.callout)
                         .padding(.leading, 11)
-                        .padding(.trailing, canSubmit ? 32 : 11)
+                        .padding(.trailing, 11)
                         .padding(.vertical, 8)
                         .frame(minHeight: 38)
                         .foregroundStyle(Color.primary)
                         .background {
                             ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
-                        }
-                        .overlay(alignment: .trailing) {
-                            if canSubmit {
-                                Button {
-                                    submitComposerPayload()
-                                } label: {
-                                    Image(systemName: "arrow.up.circle.fill")
-                                        .font(.title3)
-                                        .symbolRenderingMode(.hierarchical)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.orange)
-                                .padding(.trailing, 7)
-                                .accessibilityLabel("Send capture")
-                            }
                         }
                         .accessibilityLabel("Ask, capture, or talk to Vel")
                         .onSubmit {
@@ -2818,7 +2819,15 @@ private struct FloatingComposerDock: View {
                         }
                         .layoutPriority(1)
 
-                    if inlineVoiceCaptureAvailable {
+                    if canSubmit {
+                        ComposerSubmitButton(
+                            size: 34,
+                            useGlass: useGlass,
+                            namespace: glassNamespace,
+                            id: "send",
+                            action: submitComposerPayload
+                        )
+                    } else if inlineVoiceCaptureAvailable {
                         ComposerVoiceButton(
                             isRecording: voiceModel.isRecording,
                             accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
@@ -2870,7 +2879,7 @@ private struct FloatingComposerDock: View {
 
             Text(voiceStatusLabel)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(voiceModel.isRecording ? Color.orange : Color.secondary)
+                .foregroundStyle(voiceStatusForeground)
                 .lineLimit(1)
 
             if voiceModel.isRecording {
@@ -2883,9 +2892,33 @@ private struct FloatingComposerDock: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(
-            (voiceModel.isRecording ? Color.orange.opacity(0.10) : Color(uiColor: .systemFill).opacity(0.42)),
+            voiceStatusBackground,
             in: Capsule()
         )
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .animation(.easeOut(duration: 0.18), value: voiceStatusLabel)
+    }
+
+    private var voiceStatusForeground: Color {
+        switch voiceStatusKind {
+        case .active:
+            return .orange
+        case .error:
+            return .red
+        case .status:
+            return .secondary
+        }
+    }
+
+    private var voiceStatusBackground: Color {
+        switch voiceStatusKind {
+        case .active:
+            return Color.orange.opacity(0.10)
+        case .error:
+            return Color.red.opacity(0.12)
+        case .status:
+            return Color(uiColor: .systemFill).opacity(0.42)
+        }
     }
 
     @ViewBuilder
@@ -2964,10 +2997,25 @@ private struct FloatingComposerDock: View {
             onOpenCapture()
             return
         }
-        onSubmitText(composerPayload())
+        let payload = composerPayload()
+        let status = submitStatusMessage(for: selectedSurface)
         attachmentDrafts = []
         attachmentError = nil
+        text = ""
         composerFocused = false
+        showComposerToast(status, kind: .status)
+        onSubmitText(payload)
+    }
+
+    private func submitStatusMessage(for surface: AppleSurface) -> String {
+        switch surface {
+        case .now:
+            return store.isReachable ? "Capture sent." : "Capture queued for sync."
+        case .threads:
+            return store.isReachable ? "Sent to Threads." : "Thread note queued for sync."
+        case .system:
+            return store.isReachable ? "System note sent." : "System note queued for sync."
+        }
     }
 
     private func composerPayload() -> String {
@@ -2993,7 +3041,7 @@ private struct FloatingComposerDock: View {
 
     private func toggleInlineVoiceCapture() {
         guard inlineVoiceCaptureAvailable else {
-            voiceModel.errorMessage = "Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription."
+            showComposerToast("Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription.", kind: .error)
             return
         }
 
@@ -3020,7 +3068,7 @@ private struct FloatingComposerDock: View {
 
     private func openDuplexVoice() {
         guard inlineVoiceCaptureAvailable else {
-            voiceModel.errorMessage = "Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription."
+            showComposerToast("Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription.", kind: .error)
             return
         }
 
@@ -3057,20 +3105,37 @@ private struct FloatingComposerDock: View {
         return "\(cleanBase) \(cleanTranscript)"
     }
 
+    private func showComposerToast(_ message: String?, kind: ComposerToastKind, duration: TimeInterval = 3.2) {
+        let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !trimmed.isEmpty else { return }
+
+        let toast = ComposerToast(message: trimmed, kind: kind)
+        withAnimation(.easeOut(duration: 0.18)) {
+            composerToast = toast
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) {
+            guard composerToast?.id == toast.id else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                composerToast = nil
+            }
+        }
+    }
+
     @MainActor
     private func enqueuePhotoAttachment(from item: PhotosPickerItem?) async {
         guard let item else { return }
         defer { selectedPhotoItem = nil }
         do {
             guard let data = try await item.loadTransferable(type: Data.self) else {
-                attachmentError = "Could not load selected image."
+                setAttachmentError("Could not load selected image.")
                 return
             }
             let name = item.itemIdentifier.map { "photo-\($0.suffix(8)).jpg" } ?? "photo.jpg"
             attachmentDrafts.append(ComposerAttachmentDraft(kind: .image, name: name, mimeType: "image/jpeg", sizeBytes: data.count))
             attachmentError = nil
         } catch {
-            attachmentError = "Image import failed: \(error.localizedDescription)"
+            setAttachmentError("Image import failed: \(error.localizedDescription)")
         }
     }
 
@@ -3089,14 +3154,14 @@ private struct FloatingComposerDock: View {
             }
             attachmentError = nil
         } catch {
-            attachmentError = "File import failed: \(error.localizedDescription)"
+            setAttachmentError("File import failed: \(error.localizedDescription)")
         }
     }
 
 #if canImport(UIKit)
     private func enqueueCameraAttachment(_ image: UIImage) {
         guard let data = image.jpegData(compressionQuality: 0.82) else {
-            attachmentError = "Camera image could not be encoded."
+            setAttachmentError("Camera image could not be encoded.")
             return
         }
         let timestamp = DateFormatter.composerAttachmentTimestamp.string(from: Date())
@@ -3104,6 +3169,29 @@ private struct FloatingComposerDock: View {
         attachmentError = nil
     }
 #endif
+
+    private func setAttachmentError(_ message: String) {
+        attachmentError = message
+        showComposerToast(message, kind: .error)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.2) {
+            guard attachmentError == message else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                attachmentError = nil
+            }
+        }
+    }
+}
+
+private enum ComposerToastKind: Equatable {
+    case active
+    case error
+    case status
+}
+
+private struct ComposerToast: Identifiable, Equatable {
+    let id = UUID()
+    let message: String
+    let kind: ComposerToastKind
 }
 
 private enum ComposerAttachmentKind: String {
@@ -3469,6 +3557,32 @@ private struct ComposerVoiceButton: View {
         .onChange(of: isRecording) { recording in
             pulseExpanded = recording
         }
+    }
+}
+
+private struct ComposerSubmitButton: View {
+    let size: CGFloat
+    let useGlass: Bool
+    let namespace: Namespace.ID
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.up")
+                .font(.system(size: 15, weight: .bold))
+                .frame(width: size, height: size)
+                .foregroundStyle(.white)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Send")
+        .modifier(ComposerActionGlassModifier(
+            id: id,
+            namespace: namespace,
+            tint: Color.orange.opacity(0.82),
+            useGlass: useGlass
+        ))
     }
 }
 
