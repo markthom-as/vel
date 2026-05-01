@@ -2679,7 +2679,7 @@ private struct FloatingComposerDock: View {
     @State private var voiceComposerSyncActive = false
     @State private var isApplyingVoiceTranscript = false
     @State private var lastVoiceSyncedText = ""
-    private let dockWidth: CGFloat = 386
+    private let dockMaxWidth: CGFloat = 440
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2711,11 +2711,10 @@ private struct FloatingComposerDock: View {
                 dockContent(useGlass: false)
             }
         }
-        .shadow(color: Color.black.opacity(0.18), radius: 10, x: 0, y: 4)
-        .padding(.horizontal, 10)
+        .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 8)
+        .padding(.horizontal, 12)
         .padding(.top, 2)
-        .padding(.bottom, -6)
-        .offset(y: 7)
+        .padding(.bottom, 6)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
         .onChange(of: selectedPhotoItem) { item in
             attachmentMenuPresented = false
@@ -2755,83 +2754,73 @@ private struct FloatingComposerDock: View {
 
     @ViewBuilder
     private func dockContent(useGlass: Bool) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            HStack(alignment: .center, spacing: 9) {
+        VStack(alignment: .leading, spacing: 6) {
+            if !attachmentDrafts.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(attachmentDrafts) { attachment in
+                            composerAttachmentChip(attachment)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            if voiceModel.isRecording || !voiceStatusLabel.isEmpty {
+                composerVoiceStatus
+            }
+
+            HStack(alignment: .center, spacing: 7) {
                 attachmentMenuButton(useGlass: useGlass)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    if !attachmentDrafts.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 5) {
-                                ForEach(attachmentDrafts) { attachment in
-                                    composerAttachmentChip(attachment)
-                                }
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                TextField("Ask, capture, or talk to Vel", text: $text, axis: .vertical)
+                    .focused($composerFocused)
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .lineLimit(1...2)
+                    .font(.callout)
+                    .padding(.leading, 11)
+                    .padding(.trailing, canSubmit ? 32 : 11)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 38)
+                    .foregroundStyle(Color.primary)
+                    .background {
+                        ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
                     }
-
-                    if voiceModel.isRecording || !voiceStatusLabel.isEmpty {
-                        composerVoiceStatus
-                    }
-
-                    TextField("", text: $text, axis: .vertical)
-                        .focused($composerFocused)
-                        .textInputAutocapitalization(.sentences)
-                        .submitLabel(.send)
-                        .lineLimit(1...2)
-                        .font(.callout)
-                        .padding(.leading, 10)
-                        .padding(.trailing, canSubmit ? 32 : 10)
-                        .padding(.vertical, 8)
-                        .frame(minHeight: 38)
-                        .foregroundStyle(Color.primary)
-                        .background {
-                            ComposerTextFieldBackground(namespace: glassNamespace, useGlass: useGlass)
-                        }
-                        .overlay(alignment: .trailing) {
-                            if canSubmit {
-                                Button {
-                                    submitComposerPayload()
-                                } label: {
-                                    Image(systemName: "arrow.up.circle.fill")
-                                        .font(.title3)
-                                        .symbolRenderingMode(.hierarchical)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(.orange)
-                                .padding(.trailing, 7)
-                                .accessibilityLabel("Send capture")
+                    .overlay(alignment: .trailing) {
+                        if canSubmit {
+                            Button {
+                                submitComposerPayload()
+                            } label: {
+                                Image(systemName: "arrow.up.circle.fill")
+                                    .font(.title3)
+                                    .symbolRenderingMode(.hierarchical)
                             }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.orange)
+                            .padding(.trailing, 7)
+                            .accessibilityLabel("Send capture")
                         }
-                        .overlay(alignment: .leading) {
-                            if trimmedText.isEmpty {
-                                Text("Ask, capture, or talk to Vel")
-                                    .font(.callout)
-                                    .foregroundStyle(Color.white.opacity(0.74))
-                                    .padding(.leading, 10)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        .accessibilityLabel("Ask, capture, or talk to Vel")
-                        .onSubmit {
-                            submitComposerPayload()
-                        }
-
-                    if let attachmentError, !attachmentError.isEmpty {
-                        Text(attachmentError)
-                            .font(.caption2)
-                            .foregroundStyle(.red)
-                            .lineLimit(1)
                     }
-                }
+                    .accessibilityLabel("Ask, capture, or talk to Vel")
+                    .onSubmit {
+                        submitComposerPayload()
+                    }
+                    .layoutPriority(1)
+
+                ComposerSurfaceStack(
+                    selectedSurface: $selectedSurface,
+                    useGlass: useGlass,
+                    namespace: glassNamespace
+                )
 
                 ComposerVoiceButton(
                     isRecording: voiceModel.isRecording,
                     accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
-                    foreground: .orange,
-                    tint: voiceModel.isRecording ? Color.orange.opacity(0.44) : Color.orange.opacity(0.32),
-                    size: 38,
+                    foreground: voiceModel.isRecording ? .orange : .secondary,
+                    tint: voiceModel.isRecording ? Color.orange.opacity(0.38) : Color(uiColor: .systemFill).opacity(0.68),
+                    size: 36,
                     useGlass: useGlass,
                     namespace: glassNamespace,
                     id: "voice",
@@ -2839,19 +2828,21 @@ private struct FloatingComposerDock: View {
                     doubleTapAction: openDuplexVoice
                 )
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 8)
             .padding(.vertical, 7)
-            .frame(width: dockWidth)
+            .background {
+                FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
+            }
 
-            ComposerSurfaceStack(
-                selectedSurface: $selectedSurface,
-                useGlass: useGlass,
-                namespace: glassNamespace
-            )
-            .frame(width: 128, height: 118, alignment: .trailing)
-            .offset(x: -1, y: -68)
+            if let attachmentError, !attachmentError.isEmpty {
+                Text(attachmentError)
+                    .font(.caption2)
+                    .foregroundStyle(.red)
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+            }
         }
-        .frame(width: dockWidth + 96, height: 174, alignment: .bottom)
+        .frame(maxWidth: dockMaxWidth, alignment: .bottom)
     }
 
     private var composerVoiceStatus: some View {
@@ -2883,7 +2874,7 @@ private struct FloatingComposerDock: View {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.secondary)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -2891,7 +2882,7 @@ private struct FloatingComposerDock: View {
         .modifier(ComposerActionGlassModifier(
             id: "capture",
             namespace: glassNamespace,
-            tint: Color.orange.opacity(0.16),
+            tint: Color(uiColor: .systemFill).opacity(0.68),
             useGlass: useGlass
         ))
         .popover(isPresented: $attachmentMenuPresented, attachmentAnchor: .point(.top), arrowEdge: .bottom) {
@@ -3241,71 +3232,30 @@ private struct ComposerSurfaceStack: View {
     let useGlass: Bool
     let namespace: Namespace.ID
 
-    @State private var labelsVisible = false
-    @State private var dragAnchorSurface: AppleSurface?
-
     var body: some View {
-        surfaceStack
-            .contentShape(Rectangle())
-            .onLongPressGesture(
-                minimumDuration: 0.28,
-                maximumDistance: 18,
-                pressing: { pressing in
-                    if !pressing {
-                        endSurfaceDrag()
-                    }
-                },
-                perform: {
-                    dragAnchorSurface = selectedSurface
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        labelsVisible = true
-                    }
-                }
-            )
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        guard labelsVisible else { return }
-                        updateSurfaceSelection(for: value.translation.height)
-                    }
-                    .onEnded { _ in
-                        endSurfaceDrag()
-                    }
-            )
+        HStack(spacing: 4) {
+            ForEach(AppleSurface.allCases) { surface in
+                surfaceButton(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+            }
+        }
+        .padding(3)
+        .background {
+            Capsule()
+                .fill(Color(uiColor: .systemFill).opacity(0.34))
+        }
+        .accessibilityLabel("Surface")
             .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder
-    private var surfaceStack: some View {
-        VStack(alignment: .trailing, spacing: 7) {
-            ForEach(AppleSurface.allCases) { surface in
-                surfaceBead(surface, isActive: surface == selectedSurface, useGlass: useGlass, showsLabel: labelsVisible)
-                    .zIndex(surface == selectedSurface ? 10 : 1)
-            }
-        }
-        .animation(.easeInOut(duration: 0.18), value: labelsVisible)
-    }
-
-    @ViewBuilder
-    private func surfaceBead(_ surface: AppleSurface, isActive: Bool, useGlass: Bool, showsLabel: Bool) -> some View {
+    private func surfaceButton(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
         Button {
             selectSurface(surface)
         } label: {
-            HStack(spacing: 7) {
-                Image(systemName: surface.systemImage)
-                    .font(.system(size: isActive ? 14 : 12, weight: .semibold))
-                    .frame(width: isActive ? 34 : 30, height: isActive ? 34 : 30)
-                    .foregroundStyle(Color.orange)
-
-                if showsLabel {
-                    Text(surface.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(isActive ? Color.orange : Color.secondary)
-                        .lineLimit(1)
-                        .transition(.opacity)
-                }
-            }
-            .frame(width: showsLabel ? 118 : (isActive ? 34 : 30), height: isActive ? 34 : 30, alignment: .leading)
+            Image(systemName: surface.systemImage)
+                .font(.system(size: 12, weight: .semibold))
+                .frame(width: 28, height: 28)
+                .foregroundStyle(isActive ? Color.orange : Color.secondary)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -3315,7 +3265,7 @@ private struct ComposerSurfaceStack: View {
             id: surface.id,
             namespace: namespace,
             isActive: isActive,
-            showsLabel: showsLabel,
+            showsLabel: false,
             useGlass: useGlass
         ))
     }
@@ -3324,29 +3274,6 @@ private struct ComposerSurfaceStack: View {
         guard selectedSurface != surface else { return }
         withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
             selectedSurface = surface
-        }
-    }
-
-    private func cycleSurface(by offset: Int) {
-        let surfaces = AppleSurface.allCases
-        guard let index = surfaces.firstIndex(of: selectedSurface) else { return }
-        let nextIndex = (index + offset + surfaces.count) % surfaces.count
-        selectSurface(surfaces[nextIndex])
-    }
-
-    private func updateSurfaceSelection(for verticalTranslation: CGFloat) {
-        let surfaces = AppleSurface.allCases
-        let anchor = dragAnchorSurface ?? selectedSurface
-        guard let anchorIndex = surfaces.firstIndex(of: anchor) else { return }
-        let step = Int((verticalTranslation / 38).rounded())
-        let nextIndex = min(max(anchorIndex + step, 0), surfaces.count - 1)
-        selectSurface(surfaces[nextIndex])
-    }
-
-    private func endSurfaceDrag() {
-        dragAnchorSurface = nil
-        withAnimation(.easeInOut(duration: 0.16)) {
-            labelsVisible = false
         }
     }
 }
@@ -3358,15 +3285,23 @@ private struct FloatingComposerDockBackground: View {
     var body: some View {
         if useGlass, #available(iOS 26.0, *) {
             Capsule()
-                .fill(Color.black.opacity(0.78))
+                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
                 .overlay {
                     Capsule()
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                        .stroke(Color.orange.opacity(0.14), lineWidth: 1)
                 }
                 .glassEffectID("composer-base", in: namespace)
         } else {
             Capsule()
                 .fill(.ultraThinMaterial)
+                .overlay {
+                    Capsule()
+                        .fill(Color(uiColor: .secondarySystemBackground).opacity(0.58))
+                }
+                .overlay {
+                    Capsule()
+                        .stroke(Color.orange.opacity(0.12), lineWidth: 1)
+                }
         }
     }
 }
@@ -3378,18 +3313,18 @@ private struct ComposerTextFieldBackground: View {
     var body: some View {
         if useGlass, #available(iOS 26.0, *) {
             Capsule()
-                .fill(Color.black.opacity(0.90))
+                .fill(Color(uiColor: .tertiarySystemBackground).opacity(0.74))
                 .overlay {
                     Capsule()
-                        .stroke(Color.white.opacity(0.09), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
                 }
                 .glassEffectID("composer-text-field", in: namespace)
         } else {
             Capsule()
-                .fill(Color.black.opacity(0.94))
+                .fill(Color(uiColor: .tertiarySystemBackground).opacity(0.82))
                 .overlay {
                     Capsule()
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
                 }
         }
     }
@@ -3540,7 +3475,11 @@ private struct ComposerActionGlassModifier: ViewModifier {
             content
                 .background(
                     Circle()
-                        .fill(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.72))
+                        .fill(tint)
+                )
+                .overlay(
+                    Circle()
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 )
         }
     }
@@ -3569,7 +3508,7 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
                 content
                     .glassEffect(
                         .regular
-                            .tint(isActive ? Color.orange.opacity(0.34) : Color(uiColor: .systemBackground).opacity(0.08))
+                            .tint(isActive ? Color.orange.opacity(0.28) : Color(uiColor: .systemFill).opacity(0.14))
                             .interactive(),
                         in: .circle
                     )
@@ -3579,11 +3518,11 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
             content
                 .background(
                     Capsule()
-                        .fill(isActive ? Color.orange.opacity(0.92) : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.58))
+                        .fill(isActive ? Color.orange.opacity(0.22) : Color.clear)
                 )
                 .overlay {
                     Capsule()
-                        .stroke(Color.primary.opacity(isActive ? 0.08 : 0.06), lineWidth: 1)
+                        .stroke(isActive ? Color.orange.opacity(0.28) : Color.clear, lineWidth: 1)
                 }
         }
     }
