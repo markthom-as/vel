@@ -639,6 +639,7 @@ private struct TodayTab: View {
     @State private var completedExpanded = false
     @State private var calendarExpanded = false
     @State private var showsHeaderFade = false
+    @State private var pendingTaskCompletionIDs: Set<String> = []
 
     private var cachedNow: NowData? {
         store.now
@@ -1173,24 +1174,7 @@ private struct TodayTab: View {
     @ViewBuilder
     private func laneItemRow(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
         HStack(alignment: .center, spacing: 8) {
-            if item.task_kind == .commitment {
-                Button {
-                    Task { await toggleLaneItemCompletion(item) }
-                } label: {
-                    Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
-                        .font(.title3)
-                        .foregroundStyle(laneItemColor(emphasis))
-                        .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel((laneItemIsCompleted(item) ? "Reopen " : "Complete ") + laneItemTitle(item))
-            } else {
-                Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
-                    .font(.title3)
-                    .foregroundStyle(laneItemColor(emphasis))
-                    .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
-            }
+            laneItemLeadingControl(item, emphasis: emphasis)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 8) {
@@ -1481,14 +1465,49 @@ private struct TodayTab: View {
         item.state == "completed" || item.state == "done"
     }
 
-    private func laneItemIcon(for item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> String {
-        switch (item.task_kind, emphasis) {
-        case (_, .completed):
-            return "checkmark.circle.fill"
-        case (.event, _):
-            return "calendar"
-        default:
-            return laneItemIsCompleted(item) ? "checkmark.circle.fill" : "circle"
+    @ViewBuilder
+    private func laneItemLeadingControl(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
+        if laneItemCanToggleCompletion(item) {
+            let isCompleted = laneItemIsCompleted(item) || emphasis == .completed
+            let isPending = pendingTaskCompletionIDs.contains(item.id)
+
+            Button {
+                Task { await toggleLaneItemCompletion(item) }
+            } label: {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isCompleted ? laneItemCheckboxTint(emphasis).opacity(0.22) : Color.clear)
+                        .frame(width: 32, height: 32)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(
+                                    isCompleted ? laneItemCheckboxTint(emphasis).opacity(0.82) : Color.secondary.opacity(0.55),
+                                    lineWidth: 2
+                                )
+                        }
+
+                    if isPending {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.orange)
+                    } else if isCompleted {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(laneItemCheckboxTint(emphasis))
+                    }
+                }
+                .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .disabled(isPending)
+            .accessibilityLabel((isCompleted ? "Reopen " : "Complete ") + laneItemTitle(item))
+            .accessibilityValue(isPending ? "Updating" : (isCompleted ? "Completed" : "Incomplete"))
+        } else {
+            Image(systemName: "calendar")
+                .font(.title3)
+                .foregroundStyle(laneItemColor(emphasis))
+                .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
         }
     }
 
@@ -1496,8 +1515,26 @@ private struct TodayTab: View {
         emphasis == .active ? .orange : .secondary
     }
 
+    private func laneItemCheckboxTint(_ emphasis: LaneItemEmphasis) -> Color {
+        switch emphasis {
+        case .active:
+            return .orange
+        case .completed:
+            return .green
+        case .pending, .inbox, .later:
+            return .secondary
+        }
+    }
+
+    private func laneItemCanToggleCompletion(_ item: NowTaskLaneItemData) -> Bool {
+        item.task_kind == .commitment || item.task_kind == .task
+    }
+
     private func toggleLaneItemCompletion(_ item: NowTaskLaneItemData) async {
-        guard item.task_kind == .commitment else { return }
+        guard laneItemCanToggleCompletion(item) else { return }
+        guard !pendingTaskCompletionIDs.contains(item.id) else { return }
+        pendingTaskCompletionIDs.insert(item.id)
+        defer { pendingTaskCompletionIDs.remove(item.id) }
         await store.updateNowTaskLane(
             commitmentID: item.id,
             lane: laneItemIsCompleted(item) ? "next_up" : "completed"
