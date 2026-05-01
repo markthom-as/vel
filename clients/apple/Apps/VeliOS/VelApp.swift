@@ -781,7 +781,12 @@ final class VelClientStore: ObservableObject {
     }
 
     func syncIntegrationSource(_ source: String) async throws -> SyncResultData {
-        try await authorizedPost("/v1/sync/\(source)", body: EmptyJSONBody(), as: SyncResultData.self)
+        try await authorizedPost(
+            "/v1/sync/\(source)",
+            body: EmptyJSONBody(),
+            as: SyncResultData.self,
+            timeoutInterval: 60.0
+        )
     }
 
     func loadLlmProfileHealth(profileID: String) async throws -> AppleLlmProfileHealthData {
@@ -1260,9 +1265,16 @@ final class VelClientStore: ObservableObject {
     private func authorizedPost<T: Decodable, B: Encodable>(
         _ path: String,
         body: B,
-        as type: T.Type = T.self
+        as type: T.Type = T.self,
+        timeoutInterval: TimeInterval? = nil
     ) async throws -> T {
-        try await authorizedRequest(path, method: "POST", body: body, as: type)
+        try await authorizedRequest(
+            path,
+            method: "POST",
+            body: body,
+            as: type,
+            timeoutInterval: timeoutInterval
+        )
     }
 
     private func authorizedPatch<T: Decodable, B: Encodable>(
@@ -1278,14 +1290,15 @@ final class VelClientStore: ObservableObject {
         method: String,
         body: B?,
         as type: T.Type,
-        additionalHeaders: [String: String] = [:]
+        additionalHeaders: [String: String] = [:],
+        timeoutInterval: TimeInterval? = nil
     ) async throws -> T {
         guard let url = URL(string: path, relativeTo: client.baseURL) else {
             throw VelClientError.apiError("Invalid URL path: \(path)")
         }
 
         var request = URLRequest(url: url)
-        request.timeoutInterval = 5.0
+        request.timeoutInterval = timeoutInterval ?? 5.0
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil {
