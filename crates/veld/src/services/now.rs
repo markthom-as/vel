@@ -192,11 +192,7 @@ async fn get_now_internal(
     }
     sort_now_events(&mut events);
     let next_event = events.iter().find(|event| event.start_ts > now_ts).cloned();
-    let upcoming_events: Vec<NowEventOutput> = events
-        .into_iter()
-        .filter(|event| event.end_ts.unwrap_or(event.start_ts) >= now_ts)
-        .take(5)
-        .collect();
+    let upcoming_events: Vec<NowEventOutput> = events.into_iter().take(8).collect();
     let next_day = crate::services::timezone::current_day_window(
         &timezone,
         OffsetDateTime::from_unix_timestamp(current_day.end_ts)

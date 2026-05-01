@@ -640,6 +640,8 @@ private struct TodayTab: View {
     @State private var calendarExpanded = false
     @State private var showsHeaderFade = false
     @State private var pendingTaskCompletionIDs: Set<String> = []
+    @State private var optimisticCompletedTaskIDs: Set<String> = []
+    @State private var fadingCompletedTaskIDs: Set<String> = []
 
     private var cachedNow: NowData? {
         store.now
@@ -718,10 +720,10 @@ private struct TodayTab: View {
             }
         }
 
+        schedule.upcoming_events.forEach { append($0) }
         append(schedule.next_event)
-        schedule.upcoming_events.prefix(4).forEach { append($0) }
 
-        return Array(items.prefix(4))
+        return Array(items.prefix(6))
     }
 
     var body: some View {
@@ -864,47 +866,44 @@ private struct TodayTab: View {
             }
             Text(event.title)
                 .lineLimit(1)
-            Text("· \(formatCalendarTime(event.start_ts))")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
         }
     }
 
     @ViewBuilder
     private var calendarSection: some View {
-        CompactPanel {
-            VStack(alignment: .leading, spacing: 10) {
-                collapsiblePanelHeader(
-                    "Calendar",
-                    count: calendarItems.count,
-                    icon: "calendar",
-                    tint: .secondary,
-                    isExpanded: calendarExpanded
-                ) {
-                    withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
-                        calendarExpanded.toggle()
-                    }
+        VStack(alignment: .leading, spacing: 10) {
+            collapsiblePanelHeader(
+                "CALENDAR",
+                count: calendarItems.count,
+                icon: "calendar",
+                tint: .secondary,
+                isExpanded: calendarExpanded
+            ) {
+                withAnimation(.spring(response: 0.24, dampingFraction: 0.86)) {
+                    calendarExpanded.toggle()
                 }
+            }
 
-                if calendarExpanded {
-                    if let emptyMessage = cachedNow?.schedule.empty_message,
-                       calendarItems.isEmpty {
-                        Text(emptyMessage)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else if calendarItems.isEmpty {
-                        Text("No calendar events are currently staged.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
+            if calendarExpanded {
+                if let emptyMessage = cachedNow?.schedule.empty_message,
+                   calendarItems.isEmpty {
+                    Text(emptyMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else if calendarItems.isEmpty {
+                    Text("No calendar events are currently staged.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
                         ForEach(Array(calendarItems.enumerated()), id: \.offset) { index, event in
-                            calendarRow(event, emphasis: index == 0 ? "Next" : nil)
+                            calendarRow(event, emphasis: index == 0 && !calendarEventIsCompleted(event) ? "Next" : nil)
                         }
                     }
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -1098,6 +1097,9 @@ private struct TodayTab: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(items) { item in
                 laneItemRow(item, emphasis: emphasis)
+                    .opacity(fadingCompletedTaskIDs.contains(item.id) ? 0 : 1)
+                    .scaleEffect(fadingCompletedTaskIDs.contains(item.id) ? 0.985 : 1)
+                    .animation(.easeInOut(duration: 0.42), value: fadingCompletedTaskIDs)
             }
         }
     }
@@ -1180,7 +1182,7 @@ private struct TodayTab: View {
                 HStack(alignment: .top, spacing: 8) {
                     Text(laneItemTitle(item))
                         .font(.body)
-                        .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
+                        .strikethrough(laneItemVisuallyCompleted(item, emphasis: emphasis), color: .secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -1468,8 +1470,9 @@ private struct TodayTab: View {
     @ViewBuilder
     private func laneItemLeadingControl(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
         if laneItemCanToggleCompletion(item) {
-            let isCompleted = laneItemIsCompleted(item) || emphasis == .completed
+            let isCompleted = laneItemVisuallyCompleted(item, emphasis: emphasis)
             let isPending = pendingTaskCompletionIDs.contains(item.id)
+            let isOptimistic = optimisticCompletedTaskIDs.contains(item.id)
 
             Button {
                 Task { await toggleLaneItemCompletion(item) }
@@ -1486,7 +1489,7 @@ private struct TodayTab: View {
                                 )
                         }
 
-                    if isPending {
+                    if isPending && !isOptimistic {
                         ProgressView()
                             .controlSize(.mini)
                             .tint(.orange)
@@ -1500,7 +1503,7 @@ private struct TodayTab: View {
                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
             .buttonStyle(.plain)
-            .disabled(isPending)
+            .disabled(isPending || isOptimistic)
             .accessibilityLabel((isCompleted ? "Reopen " : "Complete ") + laneItemTitle(item))
             .accessibilityValue(isPending ? "Updating" : (isCompleted ? "Completed" : "Incomplete"))
         } else {
@@ -1530,15 +1533,33 @@ private struct TodayTab: View {
         item.task_kind == .commitment || item.task_kind == .task
     }
 
+    private func laneItemVisuallyCompleted(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> Bool {
+        laneItemIsCompleted(item)
+            || emphasis == .completed
+            || optimisticCompletedTaskIDs.contains(item.id)
+    }
+
     private func toggleLaneItemCompletion(_ item: NowTaskLaneItemData) async {
         guard laneItemCanToggleCompletion(item) else { return }
         guard !pendingTaskCompletionIDs.contains(item.id) else { return }
         pendingTaskCompletionIDs.insert(item.id)
-        defer { pendingTaskCompletionIDs.remove(item.id) }
-        await store.updateNowTaskLane(
-            commitmentID: item.id,
-            lane: laneItemIsCompleted(item) ? "next_up" : "completed"
-        )
+
+        if laneItemIsCompleted(item) {
+            defer { pendingTaskCompletionIDs.remove(item.id) }
+            await store.updateNowTaskLane(commitmentID: item.id, lane: "next_up")
+            return
+        }
+
+        optimisticCompletedTaskIDs.insert(item.id)
+        try? await Task.sleep(nanoseconds: 1_450_000_000)
+        let _: Void = withAnimation(.easeInOut(duration: 0.42)) {
+            fadingCompletedTaskIDs.insert(item.id)
+        }
+        try? await Task.sleep(nanoseconds: 520_000_000)
+        await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
+        pendingTaskCompletionIDs.remove(item.id)
+        optimisticCompletedTaskIDs.remove(item.id)
+        fadingCompletedTaskIDs.remove(item.id)
     }
 
     @ViewBuilder
@@ -1606,37 +1627,83 @@ private struct TodayTab: View {
 
     @ViewBuilder
     private func calendarRow(_ event: NowEventData, emphasis: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                calendarTitleWithTime(event, emphasis: emphasis)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-
-            if let location = event.location, !location.isEmpty {
-                Text(location)
-                    .font(.caption)
+        let isCompleted = calendarEventIsCompleted(event)
+        HStack(alignment: .center, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.secondary.opacity(0.55), lineWidth: 2)
+                    .frame(width: 32, height: 32)
+                Image(systemName: "calendar")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
+            .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
 
-            HStack(spacing: 10) {
-                if let leaveBy = event.leave_by_ts {
-                    Text("Leave by \(formatUnix(leaveBy))")
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .top, spacing: 8) {
+                    calendarTitleWithTime(event, emphasis: emphasis)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(isCompleted ? .secondary : .primary)
+                        .strikethrough(isCompleted, color: .secondary)
+                        .lineLimit(2)
+
+                    Spacer(minLength: 8)
+
+                    Text(calendarEventTimeRange(event))
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.secondary.opacity(0.10), in: Capsule())
+                        .overlay(Capsule().stroke(Color.secondary.opacity(0.18), lineWidth: 1))
                 }
-                if let prep = event.prep_minutes {
-                    Text("Prep \(prep)m")
+
+                if let location = event.location, !location.isEmpty {
+                    Text(location)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .strikethrough(isCompleted, color: .secondary)
                 }
-                if let travel = event.travel_minutes {
-                    Text("Travel \(travel)m")
+
+                HStack(spacing: 6) {
+                    if isCompleted {
+                        Text("Done")
+                    }
+                    if let leaveBy = event.leave_by_ts, !isCompleted {
+                        Text("Leave by \(formatUnix(leaveBy))")
+                    }
+                    if let prep = event.prep_minutes {
+                        Text("Prep \(prep)m")
+                    }
+                    if let travel = event.travel_minutes {
+                        Text("Travel \(travel)m")
+                    }
                 }
+                .font(.caption2.weight(.medium))
+                .foregroundStyle(.tertiary)
             }
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.primary.opacity(0.045), lineWidth: 1)
+        }
+    }
+
+    private func calendarEventIsCompleted(_ event: NowEventData) -> Bool {
+        let timestamp = event.end_ts ?? event.start_ts
+        return timestamp < Int(Date().timeIntervalSince1970)
+    }
+
+    private func calendarEventTimeRange(_ event: NowEventData) -> String {
+        if let end = event.end_ts {
+            return "\(formatCalendarTime(event.start_ts)) - \(formatCalendarTime(end))"
+        }
+        return formatCalendarTime(event.start_ts)
     }
 
     @ViewBuilder

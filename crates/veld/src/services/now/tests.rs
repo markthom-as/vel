@@ -254,6 +254,85 @@ async fn get_now_fallback_keeps_today_events_when_future_events_exceed_limit() {
 }
 
 #[tokio::test]
+async fn get_now_keeps_completed_current_day_calendar_events() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    storage
+        .set_setting("timezone", &serde_json::json!("America/Denver"))
+        .await
+        .unwrap();
+    storage
+        .set_setting(
+            "integration_google_calendar",
+            &json!({
+                "all_calendars_selected": true,
+                "calendars": []
+            }),
+        )
+        .await
+        .unwrap();
+
+    let timezone = crate::services::timezone::ResolvedTimeZone::parse("America/Denver").unwrap();
+    let now = time::macros::datetime!(2026-03-24 18:30:00 UTC);
+    let current_day = crate::services::timezone::current_day_window(&timezone, now).unwrap();
+    storage
+        .set_current_context(
+            now.unix_timestamp(),
+            &serde_json::to_string(&CurrentContextV1 {
+                computed_at: now.unix_timestamp(),
+                ..CurrentContextV1::default()
+            })
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    let past_start = current_day.start_ts + (9 * 60 * 60);
+    let future_start = current_day.start_ts + (20 * 60 * 60);
+    for (source_ref, title, start, end) in [
+        ("past-event", "Already met", past_start, past_start + 1800),
+        (
+            "future-event",
+            "Next meeting",
+            future_start,
+            future_start + 1800,
+        ),
+    ] {
+        storage
+            .insert_signal(vel_storage::SignalInsert {
+                signal_type: "calendar_event".to_string(),
+                source: "google_calendar".to_string(),
+                source_ref: Some(source_ref.to_string()),
+                timestamp: start,
+                payload_json: Some(json!({
+                    "event_id": source_ref,
+                    "calendar_id": "primary",
+                    "calendar_name": "Primary",
+                    "title": title,
+                    "start": start,
+                    "end": end,
+                    "status": "confirmed"
+                })),
+            })
+            .await
+            .unwrap();
+    }
+
+    let now_output = get_now(&storage, &vel_config::AppConfig::default())
+        .await
+        .unwrap();
+    let titles = now_output
+        .schedule
+        .upcoming_events
+        .iter()
+        .map(|event| event.title.as_str())
+        .collect::<Vec<_>>();
+
+    assert!(titles.contains(&"Already met"));
+    assert!(titles.contains(&"Next meeting"));
+}
+
+#[tokio::test]
 async fn get_now_filters_out_hidden_display_google_calendar_events() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
