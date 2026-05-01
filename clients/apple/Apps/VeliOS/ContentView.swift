@@ -1911,12 +1911,13 @@ private struct ThreadsTab: View {
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 12) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                threadStatusStrip
                 threadWindowSection
                 threadContinuitySection
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.top, 8)
             .padding(.bottom, 180)
         }
@@ -1933,12 +1934,53 @@ private struct ThreadsTab: View {
     }
 
     @ViewBuilder
+    private var threadStatusStrip: some View {
+        HStack(spacing: 6) {
+            threadMetricPill(
+                icon: store.isReachable ? "checkmark.circle.fill" : "wifi.exclamationmark",
+                text: store.isReachable ? "Live" : "Cached",
+                tint: store.isReachable ? .green : .secondary
+            )
+            threadMetricPill(
+                icon: "bubble.left.and.bubble.right",
+                text: "\(conversations.count)",
+                tint: .secondary
+            )
+            threadMetricPill(
+                icon: "text.bubble",
+                text: "\(conversationMessages.count)",
+                tint: .secondary
+            )
+            if store.pendingActionCount > 0 {
+                threadMetricPill(
+                    icon: "tray.full",
+                    text: "\(store.pendingActionCount)",
+                    tint: .secondary
+                )
+            }
+            Spacer(minLength: 0)
+            if threadsLoading || messagesLoading {
+                ProgressView()
+                    .controlSize(.mini)
+            }
+        }
+        .padding(.horizontal, 2)
+    }
+
+    @ViewBuilder
     private var threadWindowSection: some View {
-        SurfaceSectionCard("Threads") {
-            VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                threadSectionLabel("Conversations", icon: "bubble.left.and.bubble.right")
+                Spacer()
                 if let routeTarget {
-                    statusCaption("Route: \(routeTarget)")
+                    Text(routeTarget.uppercased())
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
                 if let lastStatus, !lastStatus.isEmpty {
                     statusCaption(lastStatus)
                 }
@@ -1951,26 +1993,37 @@ private struct ThreadsTab: View {
                     emptyThreadHint
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(conversations.prefix(5))) { conversation in
+                        ForEach(Array(conversations.prefix(6))) { conversation in
                             conversationRow(conversation)
                         }
                     }
                 }
+            }
 
-                Divider()
+            Divider()
+                .opacity(0.45)
 
+            VStack(alignment: .leading, spacing: 8) {
+                threadSectionLabel("Active thread", icon: "text.bubble")
                 if let selectedConversation {
                     activeThreadSummary(selectedConversation)
                 } else {
-                    Text("Select a thread or start typing below.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    statusCaption("No active conversation")
                 }
 
                 messagePreview
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.86))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.primary.opacity(0.055), lineWidth: 1)
+        )
     }
 
     @ViewBuilder
@@ -1979,20 +2032,24 @@ private struct ThreadsTab: View {
             conversationID = conversation.id
             Task { await loadMessages(for: conversation.id) }
         } label: {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: conversation.id == conversationID ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
-                    .foregroundStyle(conversation.id == conversationID ? Color.orange : .secondary)
-                    .padding(.top, 2)
+            HStack(alignment: .center, spacing: 9) {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(conversation.id == conversationID ? Color.orange : Color.primary.opacity(0.10))
+                    .frame(width: 3, height: 34)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(alignment: .firstTextBaseline) {
                         Text(threadTitle(conversation))
-                            .font(.subheadline.weight(.semibold))
+                            .font(.subheadline.weight(conversation.id == conversationID ? .semibold : .medium))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                         Spacer(minLength: 8)
-                        Text("\(conversation.message_count)")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        HStack(spacing: 4) {
+                            Text(relativeConversationTimestamp(conversation))
+                            Text("\(conversation.message_count)")
+                                .monospacedDigit()
+                        }
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                     }
                     if let summary = conversationPreview(conversation) {
                         Text(summary)
@@ -2007,10 +2064,11 @@ private struct ThreadsTab: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
             .background(
-                conversation.id == conversationID ? Color.orange.opacity(0.10) : Color(uiColor: .tertiarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                conversation.id == conversationID ? Color.orange.opacity(0.095) : Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.74),
+                in: RoundedRectangle(cornerRadius: 11, style: .continuous)
             )
         }
         .buttonStyle(.plain)
@@ -2020,14 +2078,9 @@ private struct ThreadsTab: View {
     private var emptyThreadHint: some View {
         let hints = threadHints
         if hints.isEmpty {
-            Text("No conversations are available yet.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+            statusCaption("No conversations")
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Thread hints")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 ForEach(hints.prefix(4), id: \.id) { hint in
                     Button {
                         useThreadHint(hint)
@@ -2049,18 +2102,25 @@ private struct ThreadsTab: View {
 
     @ViewBuilder
     private func activeThreadSummary(_ conversation: AppleConversationData) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(threadTitle(conversation))
-                .font(.headline)
+        VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text(conversation.kind.replacingOccurrences(of: "_", with: " ").capitalized)
+                Text(threadTitle(conversation))
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Spacer(minLength: 8)
                 if let project = conversation.project_label, !project.isEmpty {
                     Text(project)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Color.primary.opacity(0.07), in: Capsule())
                 }
-                Text(relativeConversationTimestamp(conversation))
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+
+            Text("\(conversation.kind.replacingOccurrences(of: "_", with: " ").capitalized) · \(relativeConversationTimestamp(conversation))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             if let continuation = conversation.continuation {
                 Text(continuation.continuation.escalation_reason)
@@ -2073,13 +2133,13 @@ private struct ThreadsTab: View {
 
     @ViewBuilder
     private var messagePreview: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if messagesLoading {
                 ProgressView()
             } else if let threadsError, !threadsError.isEmpty, conversationMessages.isEmpty {
                 statusCaption(threadsError)
             } else if conversationMessages.isEmpty {
-                statusCaption(conversationID == nil ? "Messages appear here after selecting a thread." : "No messages in this conversation yet.")
+                statusCaption(conversationID == nil ? "No thread selected" : "No messages")
             } else {
                 ForEach(Array(conversationMessages.suffix(5))) { message in
                     VStack(alignment: .leading, spacing: 4) {
@@ -2091,14 +2151,15 @@ private struct ThreadsTab: View {
                                 .font(.caption2)
                                 .foregroundStyle(.tertiary)
                         }
-                        Text(message.content.compactText)
+                        Text(messageDisplayText(message.content))
                             .font(.subheadline)
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(10)
-                    .background(Color(uiColor: .tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.72), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 }
             }
         }
@@ -2156,11 +2217,11 @@ private struct ThreadsTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         } label: {
-            Text("Continuity")
-                .font(.headline)
+            threadSectionLabel("Continuity", icon: "waveform.path.ecg")
         }
-        .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .tint(.secondary)
+        .padding(12)
+        .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.70), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     @ViewBuilder
@@ -2168,6 +2229,29 @@ private struct ThreadsTab: View {
         Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
+    }
+
+    private func threadSectionLabel(_ text: String, icon: String) -> some View {
+        Label(text, systemImage: icon)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
+    private func threadMetricPill(icon: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: icon)
+                .font(.caption2.weight(.semibold))
+            Text(text)
+                .font(.caption2.weight(.semibold).monospacedDigit())
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Color(uiColor: .secondarySystemGroupedBackground).opacity(0.78), in: Capsule())
+        .overlay(
+            Capsule()
+                .stroke(tint.opacity(0.20), lineWidth: 1)
+        )
     }
 
     private var cachedNow: NowData? {
@@ -2352,6 +2436,27 @@ private struct ThreadsTab: View {
             return .green
         default:
             return .orange
+        }
+    }
+
+    private func messageDisplayText(_ content: JSONValue) -> String {
+        switch content {
+        case .object(let value):
+            if let text = value["text"]?.compactText,
+               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return text
+            }
+            if let content = value["content"]?.compactText,
+               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return content
+            }
+            if let summary = value["summary"]?.compactText,
+               !summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                return summary
+            }
+            return content.compactText
+        default:
+            return content.compactText
         }
     }
 
@@ -4796,12 +4901,14 @@ private struct SettingsTab: View {
     var body: some View {
         GeometryReader { geometry in
             if usesWideSystemLayout(in: geometry.size.width) {
-                HStack(spacing: 0) {
+                HStack(spacing: 8) {
                     systemSidebar
                         .frame(width: min(max(250, geometry.size.width * 0.28), 320))
-                    Divider()
                     systemDetailList(compact: false)
                 }
+                .padding(.horizontal, 10)
+                .padding(.top, 8)
+                .background(Color(uiColor: .systemGroupedBackground))
             } else {
                 systemDetailList(compact: true)
             }
@@ -4843,23 +4950,21 @@ private struct SettingsTab: View {
     }
 
     private var systemHeader: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(selectedSystemSection.title, systemImage: selectedSystemSection.systemImage)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                Label(selectedSystemSubsection.title, systemImage: selectedSystemSection.systemImage)
+                    .font(.headline)
                 Spacer()
-                Text(systemConnectionLabel)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(store.isReachable ? .green : .orange)
+                systemStatusPill
             }
-            Text(selectedSystemSubsection.title)
-                .font(.headline)
-            Text(selectedSystemSubsection.description)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+
+            HStack(spacing: 6) {
+                systemMetricPill("Route", value: store.activeTransport ?? "cache")
+                systemMetricPill("Queue", value: "\(store.pendingActionCount)")
+                systemMetricPill("Links", value: "\(store.linkedNodes.count)")
+            }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
     }
 
     private var systemConnectionLabel: String {
@@ -4870,15 +4975,44 @@ private struct SettingsTab: View {
         return "\(state) · \(authority)"
     }
 
+    private var systemStatusPill: some View {
+        Label(systemConnectionLabel, systemImage: store.isReachable ? "checkmark.circle.fill" : "wifi.exclamationmark")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(store.isReachable ? .green : .secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(Color.primary.opacity(0.07), in: Capsule())
+    }
+
+    private var systemStatusDot: some View {
+        Circle()
+            .fill(store.isReachable ? Color.green : Color.secondary)
+            .frame(width: 9, height: 9)
+            .accessibilityLabel(store.isReachable ? "Connected" : "Cached")
+    }
+
+    private func systemMetricPill(_ label: String, value: String) -> some View {
+        HStack(spacing: 4) {
+            Text(label)
+                .foregroundStyle(.secondary)
+            Text(value)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.76)
+        }
+        .font(.caption2.weight(.semibold))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(Color.primary.opacity(0.055), in: Capsule())
+    }
+
     private func systemDetailList(compact: Bool) -> some View {
         List {
             Section {
                 systemHeader
             }
 
-            if compact {
-                systemCompactNavigationSection
-            }
+            systemCompactNavigationSection
 
             systemDetailContent
         }
@@ -4887,17 +5021,16 @@ private struct SettingsTab: View {
 
     private var systemSidebar: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
                     Text("System")
                         .font(.title3.weight(.bold))
-                    Text("Apple now follows the web `System` surface structure with subsection-first navigation.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Spacer()
+                    systemStatusDot
                 }
 
                 ForEach(AppleSystemSection.allCases) { section in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Button {
                             withAnimation(.easeInOut(duration: 0.2)) {
                                 selectedSystemSection = section
@@ -4906,16 +5039,12 @@ private struct SettingsTab: View {
                         } label: {
                             HStack(spacing: 8) {
                                 Image(systemName: section.systemImage)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(section.title)
-                                        .font(.subheadline.weight(.semibold))
-                                    Text(section.description)
-                                        .font(.caption2)
-                                        .foregroundStyle(.secondary)
-                                }
+                                Text(section.title)
+                                    .font(.subheadline.weight(.semibold))
                                 Spacer()
                             }
-                            .padding(10)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 9)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(
                                 selectedSystemSection == section
@@ -4937,6 +5066,7 @@ private struct SettingsTab: View {
                                     HStack {
                                         Text(subsection.title)
                                             .font(.caption.weight(selectedSystemSubsection == subsection ? .semibold : .regular))
+                                            .lineLimit(1)
                                         Spacer()
                                         if selectedSystemSubsection == subsection {
                                             Image(systemName: "checkmark")
@@ -4966,22 +5096,59 @@ private struct SettingsTab: View {
     }
 
     private var systemCompactNavigationSection: some View {
-        Section("Browse") {
-            Picker("Group", selection: $selectedSystemSection) {
-                ForEach(AppleSystemSection.allCases) { section in
-                    Label(section.title, systemImage: section.systemImage)
-                        .tag(section)
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(AppleSystemSection.allCases) { section in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                selectedSystemSection = section
+                                selectedSystemSubsection = section.subsections.first ?? selectedSystemSubsection
+                            }
+                        } label: {
+                            Label(section.title, systemImage: section.systemImage)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(selectedSystemSection == section ? Color.orange : .secondary)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 7)
+                                .background(
+                                    selectedSystemSection == section
+                                        ? Color.orange.opacity(0.10)
+                                        : Color.primary.opacity(0.055),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.vertical, 2)
             }
-            .pickerStyle(.menu)
 
-            Picker("Page", selection: $selectedSystemSubsection) {
-                ForEach(selectedSystemSection.subsections) { subsection in
-                    Text(subsection.title)
-                        .tag(subsection)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    ForEach(selectedSystemSection.subsections) { subsection in
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                selectedSystemSubsection = subsection
+                            }
+                        } label: {
+                            Text(subsection.title)
+                                .font(.caption2.weight(selectedSystemSubsection == subsection ? .semibold : .medium))
+                                .foregroundStyle(selectedSystemSubsection == subsection ? Color.orange : .secondary)
+                                .padding(.horizontal, 9)
+                                .padding(.vertical, 6)
+                                .background(
+                                    selectedSystemSubsection == subsection
+                                        ? Color.orange.opacity(0.10)
+                                        : Color.primary.opacity(0.045),
+                                    in: Capsule()
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
+                .padding(.vertical, 2)
             }
-            .pickerStyle(.menu)
         }
     }
 
