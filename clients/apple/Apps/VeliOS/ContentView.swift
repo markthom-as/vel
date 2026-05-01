@@ -1122,12 +1122,7 @@ private struct TodayTab: View {
         HStack(alignment: .center, spacing: 8) {
             if item.task_kind == .commitment {
                 Button {
-                    Task {
-                        await store.updateNowTaskLane(
-                            commitmentID: item.id,
-                            lane: laneItemIsCompleted(item) ? "active" : "completed"
-                        )
-                    }
+                    Task { await toggleLaneItemCompletion(item) }
                 } label: {
                     Image(systemName: laneItemIcon(for: item, emphasis: emphasis))
                         .font(.title3)
@@ -1145,11 +1140,17 @@ private struct TodayTab: View {
             }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text(laneItemTitle(item))
-                    .font(.body)
-                    .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(laneItemTitle(item))
+                        .font(.body)
+                        .strikethrough(laneItemIsCompleted(item) || emphasis == .completed, color: .secondary)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Spacer(minLength: 8)
+
+                    laneItemTopBadges(item)
+                }
 
                 if let description = item.description, !description.isEmpty {
                     Text(description)
@@ -1160,26 +1161,21 @@ private struct TodayTab: View {
 
                 laneItemMetadataRow(item)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             Spacer(minLength: 8)
 
-            VStack(alignment: .trailing, spacing: 6) {
-                if let dueLabel = laneItemDueLabel(item) {
-                    laneItemDueBadge(item, label: dueLabel)
+            if item.primary_thread_id?.isEmpty == false {
+                Button {
+                    onOpenThreads()
+                } label: {
+                    Image(systemName: "bubble.left")
+                        .font(.title3)
+                        .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
                 }
-
-                if item.primary_thread_id?.isEmpty == false {
-                    Button {
-                        onOpenThreads()
-                    } label: {
-                        Image(systemName: "bubble.left")
-                            .font(.title3)
-                            .frame(width: AppleUILayout.minimumTouchTarget, height: AppleUILayout.minimumTouchTarget)
-                    }
-                    .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Open thread for \(laneItemTitle(item))")
-                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Open thread for \(laneItemTitle(item))")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1204,14 +1200,26 @@ private struct TodayTab: View {
                     Task { await store.updateNowTaskLane(commitmentID: item.id, lane: "if_time_allows") }
                 }
                 Button(laneItemIsCompleted(item) ? "Reopen" : "Complete") {
-                    Task {
-                        await store.updateNowTaskLane(
-                            commitmentID: item.id,
-                            lane: laneItemIsCompleted(item) ? "active" : "completed"
-                        )
-                    }
+                    Task { await toggleLaneItemCompletion(item) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func laneItemTopBadges(_ item: NowTaskLaneItemData) -> some View {
+        let priority = laneItemPriorityLabel(item)
+        let due = laneItemDueLabel(item)
+        if priority != nil || due != nil {
+            HStack(spacing: 5) {
+                if let priority {
+                    laneItemPriorityBadge(priority)
+                }
+                if let due {
+                    laneItemDueBadge(item, label: due)
+                }
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -1293,6 +1301,7 @@ private struct TodayTab: View {
         func append(_ value: String?) {
             let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !trimmed.isEmpty, !laneItemLooksLikeTimestamp(trimmed) else { return }
+            guard !laneItemLooksLikePriorityTag(trimmed) else { return }
             if let project, project.caseInsensitiveCompare(trimmed) == .orderedSame {
                 return
             }
@@ -1305,6 +1314,38 @@ private struct TodayTab: View {
             append(tag)
         }
         return values
+    }
+
+    private func laneItemPriorityLabel(_ item: NowTaskLaneItemData) -> String? {
+        (item.tags ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).uppercased() }
+            .first(where: laneItemLooksLikePriorityTag)
+    }
+
+    private func laneItemPriorityBadge(_ priority: String) -> some View {
+        let tint = laneItemPriorityColor(priority)
+        return Text(priority)
+            .font(.caption2.weight(.bold))
+            .lineLimit(1)
+            .foregroundStyle(tint)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.12), in: Capsule())
+            .overlay(Capsule().stroke(tint.opacity(0.24), lineWidth: 1))
+            .accessibilityLabel("Priority \(priority)")
+    }
+
+    private func laneItemPriorityColor(_ priority: String) -> Color {
+        switch priority.uppercased() {
+        case "P1":
+            return .red
+        case "P2":
+            return .orange
+        case "P3":
+            return .blue
+        default:
+            return .secondary
+        }
     }
 
     private func laneItemDueLabel(_ item: NowTaskLaneItemData) -> String? {
@@ -1366,6 +1407,14 @@ private struct TodayTab: View {
         value.contains("T") && value.contains(":") && (value.hasSuffix("Z") || value.contains("+"))
     }
 
+    private func laneItemLooksLikePriorityTag(_ value: String) -> Bool {
+        matchesPriorityTag(value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased())
+    }
+
+    private func matchesPriorityTag(_ value: String) -> Bool {
+        value == "P1" || value == "P2" || value == "P3" || value == "P4"
+    }
+
     private func laneItemDateLabel(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
         let formatter = ISO8601DateFormatter()
@@ -1392,6 +1441,14 @@ private struct TodayTab: View {
 
     private func laneItemColor(_ emphasis: LaneItemEmphasis) -> Color {
         emphasis == .active ? .orange : .secondary
+    }
+
+    private func toggleLaneItemCompletion(_ item: NowTaskLaneItemData) async {
+        guard item.task_kind == .commitment else { return }
+        await store.updateNowTaskLane(
+            commitmentID: item.id,
+            lane: laneItemIsCompleted(item) ? "next_up" : "completed"
+        )
     }
 
     @ViewBuilder
