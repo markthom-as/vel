@@ -17,16 +17,16 @@ struct ContentView: View {
     @State private var threadText = ""
     @State private var captureText = ""
     @State private var signalNote = ""
+    @State private var showsMoreActions = false
+    @State private var showsThreadPeek = true
 
     var body: some View {
         List {
-            sectionSnapshot
+            sectionActiveTask
             sectionNudges
-            sectionOverdue
-            sectionSignals
-            sectionCapture
-            sectionThreadAppend
             sectionVoice
+            sectionThreadPeek
+            sectionMoreActions
         }
         .navigationTitle("Vel")
         .listStyle(.plain)
@@ -40,15 +40,17 @@ struct ContentView: View {
     }
 
     @ViewBuilder
-    private var sectionSnapshot: some View {
-        Section("Right now") {
+    private var sectionActiveTask: some View {
+        Section("Active task") {
             VStack(alignment: .leading, spacing: 6) {
-                Text(store.compactStatusLine)
+                Text(store.activeTaskTitle)
                     .font(.headline)
+                    .lineLimit(3)
 
-                if let scheduleSummary = store.scheduleSummary {
-                    Label(scheduleSummary, systemImage: "calendar")
+                if let detail = store.activeTaskDetail {
+                    Label(detail, systemImage: "target")
                         .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 if let scheduleDetail = store.scheduleDetail {
@@ -91,13 +93,6 @@ struct ContentView: View {
     @ViewBuilder
     private var sectionNudges: some View {
         Section("Nudges") {
-            HStack {
-                Text("Active")
-                Spacer()
-                Text("\(store.nudgeCount)")
-                    .foregroundStyle(.secondary)
-            }
-
             if store.nudgeCount == 0 {
                 Text("No active nudges")
                     .font(.caption)
@@ -106,6 +101,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(store.message)
                         .font(.caption)
+                        .lineLimit(3)
                     HStack {
                         Button("Done") {
                             playHaptic(.success)
@@ -123,8 +119,96 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var sectionThreadPeek: some View {
+        Section("Thread") {
+            Button {
+                showsThreadPeek.toggle()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(store.threadPreviewTitle)
+                            .font(.caption)
+                            .lineLimit(1)
+                        if let threadID = store.activeThreadID {
+                            Text(threadID)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: showsThreadPeek ? "chevron.up" : "chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if showsThreadPeek {
+                Text(store.threadPreviewSummary)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(4)
+
+                TextField("Append", text: $threadText)
+                    .textInputAutocapitalization(.sentences)
+                    .submitLabel(.send)
+                    .onSubmit {
+                        submitThreadText()
+                    }
+
+                HStack {
+                    Button("Append") {
+                        submitThreadText()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(threadText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                    Button("Handoff") {
+                        submitEscalation()
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(threadText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+
+                statusFootnote(store.lastActionStatus)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sectionMoreActions: some View {
+        Section("More") {
+            Button {
+                showsMoreActions.toggle()
+            } label: {
+                HStack {
+                    Text("Quick capture, signals, overdue")
+                    Spacer()
+                    Image(systemName: showsMoreActions ? "chevron.up" : "chevron.down")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .buttonStyle(.plain)
+
+            if showsMoreActions {
+                sectionCaptureRows
+                sectionSignalRows
+                sectionOverdueRows
+            }
+        }
+    }
+
+    @ViewBuilder
     private var sectionOverdue: some View {
         Section("Overdue") {
+            sectionOverdueRows
+        }
+    }
+
+    @ViewBuilder
+    private var sectionOverdueRows: some View {
             if store.overdueItems.isEmpty {
                 Text(store.overdueStatus ?? "No overdue tasks loaded.")
                     .font(.caption2)
@@ -161,7 +245,6 @@ struct ContentView: View {
             .buttonStyle(.bordered)
 
             statusFootnote(store.overdueStatus)
-        }
     }
 
     private func overdueButton(
@@ -180,6 +263,12 @@ struct ContentView: View {
     @ViewBuilder
     private var sectionSignals: some View {
         Section("Signals") {
+            sectionSignalRows
+        }
+    }
+
+    @ViewBuilder
+    private var sectionSignalRows: some View {
             Text("Send a quick event upstream without opening a longer flow.")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -196,12 +285,17 @@ struct ContentView: View {
                 .textInputAutocapitalization(.sentences)
 
             statusFootnote(store.lastActionStatus)
-        }
     }
 
     @ViewBuilder
     private var sectionCapture: some View {
         Section("Quick capture") {
+            sectionCaptureRows
+        }
+    }
+
+    @ViewBuilder
+    private var sectionCaptureRows: some View {
             TextField("Note, task, feeling", text: $captureText)
                 .textInputAutocapitalization(.sentences)
 
@@ -222,7 +316,6 @@ struct ContentView: View {
                 .foregroundStyle(.secondary)
 
             statusFootnote(store.lastActionStatus)
-        }
     }
 
     @ViewBuilder

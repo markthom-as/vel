@@ -96,6 +96,8 @@ final class VelWatchStore: ObservableObject {
     @Published var scheduleProposalStatus: String?
     @Published var topActionTitle: String?
     @Published var activeThreadID: String?
+    @Published var activeThreadTitle: String?
+    @Published var activeThreadSummary: String?
     @Published var behaviorHeadline: String?
     @Published var behaviorReason: String?
     @Published var activeStandupSessionID: String?
@@ -111,6 +113,46 @@ final class VelWatchStore: ObservableObject {
             return nextCommitmentText
         }
         return message
+    }
+
+    var activeTaskTitle: String {
+        if let topActionTitle, !topActionTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return topActionTitle
+        }
+        if let nextCommitmentText, !nextCommitmentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return nextCommitmentText
+        }
+        return "No active task"
+    }
+
+    var activeTaskDetail: String? {
+        if let scheduleSummary, !scheduleSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return scheduleSummary
+        }
+        if let mode, !mode.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return "Mode: \(mode)"
+        }
+        return nil
+    }
+
+    var threadPreviewTitle: String {
+        if let activeThreadTitle, !activeThreadTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return activeThreadTitle
+        }
+        if activeThreadID != nil {
+            return "Active thread"
+        }
+        return "No active thread"
+    }
+
+    var threadPreviewSummary: String {
+        if let activeThreadSummary, !activeThreadSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return activeThreadSummary
+        }
+        if activeThreadID != nil {
+            return "Append quick context here; use iPhone or Mac for full review."
+        }
+        return "Voice or typed input will be saved as watch capture until Vel exposes a current thread."
     }
 
     var driftSummary: String? {
@@ -194,6 +236,8 @@ final class VelWatchStore: ObservableObject {
                 scheduleDetail = nil
                 scheduleProposalStatus = nil
                 activeThreadID = nil
+                activeThreadTitle = nil
+                activeThreadSummary = nil
                 topActionTitle = nil
                 behaviorHeadline = nil
                 behaviorReason = nil
@@ -504,6 +548,8 @@ final class VelWatchStore: ObservableObject {
         scheduleDetail = scheduleDetailValue
         scheduleProposalStatus = scheduleProposalStatusValue
         activeThreadID = resolveActiveThreadID(from: now)
+        activeThreadTitle = resolveActiveThreadTitle(from: now)
+        activeThreadSummary = resolveActiveThreadSummary(from: now)
         topActionTitle = now?.action_items.first?.title
         behaviorHeadline = behavior?.headline
         behaviorReason = behavior?.reasons.first
@@ -526,8 +572,44 @@ final class VelWatchStore: ObservableObject {
         return nil
     }
 
+    private func resolveActiveThreadTitle(from now: NowData?) -> String? {
+        guard let now else { return nil }
+        if let nudge = now.nudge_bars?.first(where: { normalizeThreadID($0.primary_thread_id) != nil }) {
+            return clean(nudge.title)
+        }
+        if let task = now.task_lane?.active {
+            return clean(task.title) ?? clean(task.text)
+        }
+        if normalizeThreadID(now.context_line?.thread_id) != nil {
+            return "Context thread"
+        }
+        if normalizeThreadID(now.docked_input?.raw_capture_thread_id) != nil {
+            return "Capture thread"
+        }
+        return nil
+    }
+
+    private func resolveActiveThreadSummary(from now: NowData?) -> String? {
+        guard let now else { return nil }
+        if let nudge = now.nudge_bars?.first(where: { normalizeThreadID($0.primary_thread_id) != nil }) {
+            return clean(nudge.summary)
+        }
+        if let task = now.task_lane?.active {
+            return clean(task.description) ?? clean(task.project)
+        }
+        if normalizeThreadID(now.context_line?.thread_id) != nil {
+            return clean(now.context_line?.text)
+        }
+        return nil
+    }
+
     private func normalizeThreadID(_ threadID: String?) -> String? {
         let trimmed = threadID?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed == nil || trimmed!.isEmpty ? nil : trimmed
+    }
+
+    private func clean(_ value: String?) -> String? {
+        let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed == nil || trimmed!.isEmpty ? nil : trimmed
     }
 
