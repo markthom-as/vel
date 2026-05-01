@@ -642,6 +642,7 @@ private struct TodayTab: View {
     @State private var pendingTaskCompletionIDs: Set<String> = []
     @State private var optimisticCompletedTaskIDs: Set<String> = []
     @State private var fadingCompletedTaskIDs: Set<String> = []
+    @State private var locallyCompletedTaskIDs: Set<String> = []
 
     private var cachedNow: NowData? {
         store.now
@@ -657,28 +658,40 @@ private struct TodayTab: View {
 
     private var activeLaneItems: [NowTaskLaneItemData] {
         if let activeItems = taskLane?.active_items, !activeItems.isEmpty {
-            return activeItems
+            return openLaneItems(activeItems)
         }
         if let active = taskLane?.active {
-            return [active]
+            return openLaneItems([active])
         }
         return []
     }
 
     private var nextUpLaneItems: [NowTaskLaneItemData] {
-        taskLane?.next_up ?? taskLane?.pending ?? []
+        openLaneItems(taskLane?.next_up ?? taskLane?.pending ?? [])
     }
 
     private var inboxLaneItems: [NowTaskLaneItemData] {
-        taskLane?.inbox ?? []
+        openLaneItems(taskLane?.inbox ?? [])
     }
 
     private var laterLaneItems: [NowTaskLaneItemData] {
-        taskLane?.if_time_allows ?? []
+        openLaneItems(taskLane?.if_time_allows ?? [])
     }
 
     private var completedLaneItems: [NowTaskLaneItemData] {
         taskLane?.completed ?? taskLane?.recent_completed ?? []
+    }
+
+    private var locallyHiddenCompletedTaskIDs: Set<String> {
+        locallyCompletedTaskIDs
+            .union(optimisticCompletedTaskIDs)
+            .union(fadingCompletedTaskIDs)
+    }
+
+    private var taskLaneCompletionFingerprint: String {
+        let open = openLaneIDs(in: taskLane).sorted().joined(separator: ",")
+        let completed = completedLaneIDs(in: taskLane).sorted().joined(separator: ",")
+        return "\(open)|\(completed)"
     }
 
     private var laneBaseCount: Int {
@@ -758,6 +771,9 @@ private struct TodayTab: View {
         .refreshable { await store.refreshNowSurfaceSources() }
         .tint(.orange)
         .modifier(ScrollEdgeContentMask(topHeight: showsHeaderFade ? 18 : 0, bottomHeight: 96))
+        .onChange(of: taskLaneCompletionFingerprint) { _ in
+            reconcileLocalCompletionState(with: store.now?.task_lane)
+        }
         .onPreferenceChange(NowHeaderFadePreferenceKey.self) { value in
             withAnimation(.easeInOut(duration: 0.16)) {
                 showsHeaderFade = value
@@ -1467,6 +1483,39 @@ private struct TodayTab: View {
         item.state == "completed" || item.state == "done"
     }
 
+    private func openLaneItems(_ items: [NowTaskLaneItemData]) -> [NowTaskLaneItemData] {
+        items.filter { !locallyHiddenCompletedTaskIDs.contains($0.id) }
+    }
+
+    private func openLaneIDs(in taskLane: NowTaskLaneData?) -> Set<String> {
+        guard let taskLane else { return [] }
+        var ids = Set<String>()
+        if let activeItems = taskLane.active_items {
+            ids.formUnion(activeItems.map(\.id))
+        }
+        if let active = taskLane.active {
+            ids.insert(active.id)
+        }
+        ids.formUnion((taskLane.next_up ?? taskLane.pending).map(\.id))
+        ids.formUnion((taskLane.inbox ?? []).map(\.id))
+        ids.formUnion((taskLane.if_time_allows ?? []).map(\.id))
+        return ids
+    }
+
+    private func completedLaneIDs(in taskLane: NowTaskLaneData?) -> Set<String> {
+        guard let taskLane else { return [] }
+        return Set((taskLane.completed ?? taskLane.recent_completed).map(\.id))
+    }
+
+    private func reconcileLocalCompletionState(with taskLane: NowTaskLaneData?) {
+        guard !locallyCompletedTaskIDs.isEmpty else { return }
+        let openIDs = openLaneIDs(in: taskLane)
+        let completedIDs = completedLaneIDs(in: taskLane)
+        locallyCompletedTaskIDs = locallyCompletedTaskIDs.filter { id in
+            openIDs.contains(id) && !completedIDs.contains(id)
+        }
+    }
+
     @ViewBuilder
     private func laneItemLeadingControl(_ item: NowTaskLaneItemData, emphasis: LaneItemEmphasis) -> some View {
         if laneItemCanToggleCompletion(item) {
@@ -1556,10 +1605,12 @@ private struct TodayTab: View {
             fadingCompletedTaskIDs.insert(item.id)
         }
         try? await Task.sleep(nanoseconds: 520_000_000)
-        await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
+        locallyCompletedTaskIDs.insert(item.id)
+        _ = await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
         pendingTaskCompletionIDs.remove(item.id)
         optimisticCompletedTaskIDs.remove(item.id)
         fadingCompletedTaskIDs.remove(item.id)
+        reconcileLocalCompletionState(with: store.now?.task_lane)
     }
 
     @ViewBuilder

@@ -548,14 +548,15 @@ final class VelClientStore: ObservableObject {
         )
     }
 
+    @discardableResult
     func updateNowTaskLane(
         commitmentID: String,
         lane: String,
         position: Int? = nil
-    ) async {
+    ) async -> Bool {
         guard isReachable else {
             errorMessage = "Reconnect to Vel to update the Now task lane."
-            return
+            return false
         }
 
         do {
@@ -568,11 +569,13 @@ final class VelClientStore: ObservableObject {
             now = updatedNow
             pendingActionCount = offlineStore.pendingActionCount()
             errorMessage = nil
+            return true
         } catch {
             errorMessage = appShellFeedback(
                 scenario: "now_task_lane_update_failed",
                 detail: error.localizedDescription
             ) ?? "Could not update the Now task lane. \(error.localizedDescription)"
+            return false
         }
     }
 
