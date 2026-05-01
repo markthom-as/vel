@@ -2701,6 +2701,14 @@ private struct FloatingComposerDock: View {
         return ""
     }
 
+    private var inlineVoiceCaptureAvailable: Bool {
+#if targetEnvironment(simulator)
+        return false
+#else
+        return true
+#endif
+    }
+
     var body: some View {
         Group {
             if #available(iOS 26.0, *) {
@@ -2714,8 +2722,7 @@ private struct FloatingComposerDock: View {
         .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 8)
         .padding(.horizontal, 12)
         .padding(.top, 2)
-        .padding(.bottom, -12)
-        .offset(y: 7)
+        .padding(.bottom, -16)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
         .onChange(of: selectedPhotoItem) { item in
             attachmentMenuPresented = false
@@ -2811,18 +2818,27 @@ private struct FloatingComposerDock: View {
                         }
                         .layoutPriority(1)
 
-                    ComposerVoiceButton(
-                        isRecording: voiceModel.isRecording,
-                        accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
-                        foreground: voiceModel.isRecording ? .orange : .secondary,
-                        tint: voiceModel.isRecording ? Color.orange.opacity(0.34) : Color(uiColor: .systemFill).opacity(0.48),
-                        size: 34,
-                        useGlass: useGlass,
-                        namespace: glassNamespace,
-                        id: "voice",
-                        action: toggleInlineVoiceCapture,
-                        doubleTapAction: openDuplexVoice
-                    )
+                    if inlineVoiceCaptureAvailable {
+                        ComposerVoiceButton(
+                            isRecording: voiceModel.isRecording,
+                            accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
+                            foreground: voiceModel.isRecording ? .orange : .secondary,
+                            tint: voiceModel.isRecording ? Color.orange.opacity(0.34) : Color(uiColor: .systemFill).opacity(0.48),
+                            size: 34,
+                            useGlass: useGlass,
+                            namespace: glassNamespace,
+                            id: "voice",
+                            action: toggleInlineVoiceCapture,
+                            doubleTapAction: openDuplexVoice
+                        )
+                    } else {
+                        ComposerUnavailableVoiceButton(
+                            size: 34,
+                            useGlass: useGlass,
+                            namespace: glassNamespace,
+                            id: "voice"
+                        )
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, 8)
@@ -2976,6 +2992,11 @@ private struct FloatingComposerDock: View {
     }
 
     private func toggleInlineVoiceCapture() {
+        guard inlineVoiceCaptureAvailable else {
+            voiceModel.errorMessage = "Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription."
+            return
+        }
+
         if voiceModel.isRecording {
             Task {
                 await voiceModel.toggleRecording(using: store)
@@ -2991,10 +3012,18 @@ private struct FloatingComposerDock: View {
         composerFocused = false
         Task {
             await voiceModel.toggleRecording(using: store)
+            if !voiceModel.isRecording {
+                voiceComposerSyncActive = false
+            }
         }
     }
 
     private func openDuplexVoice() {
+        guard inlineVoiceCaptureAvailable else {
+            voiceModel.errorMessage = "Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription."
+            return
+        }
+
         if voiceModel.isRecording {
             Task {
                 await voiceModel.toggleRecording(using: store)
@@ -3440,6 +3469,29 @@ private struct ComposerVoiceButton: View {
         .onChange(of: isRecording) { recording in
             pulseExpanded = recording
         }
+    }
+}
+
+private struct ComposerUnavailableVoiceButton: View {
+    let size: CGFloat
+    let useGlass: Bool
+    let namespace: Namespace.ID
+    let id: String
+
+    var body: some View {
+        Image(systemName: "mic.slash.fill")
+            .font(.system(size: 15, weight: .semibold))
+            .frame(width: size, height: size)
+            .foregroundStyle(Color.secondary.opacity(0.68))
+            .accessibilityLabel("Voice capture unavailable in simulator")
+            .accessibilityHint("Use a physical iPhone for microphone transcription.")
+            .modifier(ComposerActionGlassModifier(
+                id: id,
+                namespace: namespace,
+                tint: Color(uiColor: .systemFill).opacity(0.36),
+                useGlass: useGlass
+            ))
+            .allowsHitTesting(false)
     }
 }
 
@@ -7401,6 +7453,12 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
             errorMessage = "Microphone permission is required for voice capture."
             return
         }
+#if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil {
+            errorMessage = "Voice capture is unavailable in this simulator. Try a physical iPhone for microphone transcription."
+            return
+        }
+#endif
         guard let speechRecognizer, speechRecognizer.isAvailable else {
             errorMessage = "Speech recognizer is currently unavailable."
             return
