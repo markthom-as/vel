@@ -2679,7 +2679,7 @@ private struct FloatingComposerDock: View {
     @State private var voiceComposerSyncActive = false
     @State private var isApplyingVoiceTranscript = false
     @State private var lastVoiceSyncedText = ""
-    private let dockMaxWidth: CGFloat = 440
+    private let dockMaxWidth: CGFloat = 432
 
     private var trimmedText: String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2819,8 +2819,8 @@ private struct FloatingComposerDock: View {
                     isRecording: voiceModel.isRecording,
                     accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
                     foreground: voiceModel.isRecording ? .orange : .secondary,
-                    tint: voiceModel.isRecording ? Color.orange.opacity(0.38) : Color(uiColor: .systemFill).opacity(0.68),
-                    size: 36,
+                    tint: voiceModel.isRecording ? Color.orange.opacity(0.34) : Color(uiColor: .systemFill).opacity(0.48),
+                    size: 34,
                     useGlass: useGlass,
                     namespace: glassNamespace,
                     id: "voice",
@@ -2873,7 +2873,7 @@ private struct FloatingComposerDock: View {
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 15, weight: .semibold))
-                .frame(width: 36, height: 36)
+                .frame(width: 34, height: 34)
                 .foregroundStyle(.secondary)
                 .contentShape(Circle())
         }
@@ -2882,7 +2882,7 @@ private struct FloatingComposerDock: View {
         .modifier(ComposerActionGlassModifier(
             id: "capture",
             namespace: glassNamespace,
-            tint: Color(uiColor: .systemFill).opacity(0.68),
+            tint: Color(uiColor: .systemFill).opacity(0.48),
             useGlass: useGlass
         ))
         .popover(isPresented: $attachmentMenuPresented, attachmentAnchor: .point(.top), arrowEdge: .bottom) {
@@ -3233,41 +3233,34 @@ private struct ComposerSurfaceStack: View {
     let namespace: Namespace.ID
 
     var body: some View {
-        HStack(spacing: 4) {
+        Menu {
             ForEach(AppleSurface.allCases) { surface in
-                surfaceButton(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+                Button {
+                    selectSurface(surface)
+                } label: {
+                    Label(surface.title, systemImage: surface.systemImage)
+                }
             }
-        }
-        .padding(3)
-        .background {
-            Capsule()
-                .fill(Color(uiColor: .systemFill).opacity(0.34))
-        }
-        .accessibilityLabel("Surface")
-            .accessibilityElement(children: .contain)
-    }
-
-    @ViewBuilder
-    private func surfaceButton(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
-        Button {
-            selectSurface(surface)
         } label: {
-            Image(systemName: surface.systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 28, height: 28)
-                .foregroundStyle(isActive ? Color.orange : Color.secondary)
+            HStack(spacing: 3) {
+                Image(systemName: selectedSurface.systemImage)
+                    .font(.system(size: 13, weight: .semibold))
+                Image(systemName: "chevron.up")
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .frame(width: 40, height: 34)
+            .foregroundStyle(.orange)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(surface.title)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
         .modifier(SurfaceOrbGlassModifier(
-            id: surface.id,
+            id: "surface-menu",
             namespace: namespace,
-            isActive: isActive,
+            isActive: false,
             showsLabel: false,
             useGlass: useGlass
         ))
+        .accessibilityLabel("Surface")
+        .accessibilityValue(selectedSurface.title)
     }
 
     private func selectSurface(_ surface: AppleSurface) {
@@ -3285,10 +3278,10 @@ private struct FloatingComposerDockBackground: View {
     var body: some View {
         if useGlass, #available(iOS 26.0, *) {
             Capsule()
-                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
+                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.66))
                 .overlay {
                     Capsule()
-                        .stroke(Color.orange.opacity(0.14), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 }
                 .glassEffectID("composer-base", in: namespace)
         } else {
@@ -3300,7 +3293,7 @@ private struct FloatingComposerDockBackground: View {
                 }
                 .overlay {
                     Capsule()
-                        .stroke(Color.orange.opacity(0.12), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
                 }
         }
     }
@@ -3321,7 +3314,7 @@ private struct ComposerTextFieldBackground: View {
                 .glassEffectID("composer-text-field", in: namespace)
         } else {
             Capsule()
-                .fill(Color(uiColor: .tertiarySystemBackground).opacity(0.82))
+                .fill(Color(uiColor: .tertiarySystemBackground).opacity(0.74))
                 .overlay {
                     Capsule()
                         .stroke(Color.white.opacity(0.10), lineWidth: 1)
@@ -3508,7 +3501,7 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
                 content
                     .glassEffect(
                         .regular
-                            .tint(isActive ? Color.orange.opacity(0.28) : Color(uiColor: .systemFill).opacity(0.14))
+                            .tint(isActive ? Color.orange.opacity(0.20) : Color(uiColor: .systemFill).opacity(0.14))
                             .interactive(),
                         in: .circle
                     )
@@ -3518,11 +3511,11 @@ private struct SurfaceOrbGlassModifier: ViewModifier {
             content
                 .background(
                     Capsule()
-                        .fill(isActive ? Color.orange.opacity(0.22) : Color.clear)
+                        .fill(isActive ? Color.orange.opacity(0.14) : Color.clear)
                 )
                 .overlay {
                     Capsule()
-                        .stroke(isActive ? Color.orange.opacity(0.28) : Color.clear, lineWidth: 1)
+                        .stroke(isActive ? Color.orange.opacity(0.22) : Color.clear, lineWidth: 1)
                 }
         }
     }
