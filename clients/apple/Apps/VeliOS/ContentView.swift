@@ -2472,6 +2472,8 @@ private struct CompactPanel<Content: View>: View {
 private struct FloatingComposerDock: View {
     @Binding var selectedSurface: AppleSurface
     @Binding var text: String
+    @ObservedObject var store: VelClientStore
+    @ObservedObject var voiceModel: VoiceCaptureModel
     let onOpenCapture: () -> Void
     let onOpenVoice: () -> Void
     let onSubmitText: (String) -> Void
@@ -2484,6 +2486,10 @@ private struct FloatingComposerDock: View {
     @State private var cameraPresented = false
     @State private var attachmentDrafts: [ComposerAttachmentDraft] = []
     @State private var attachmentError: String?
+    @State private var voiceComposerBaseText = ""
+    @State private var voiceComposerSyncActive = false
+    @State private var isApplyingVoiceTranscript = false
+    @State private var lastVoiceSyncedText = ""
     private let dockWidth: CGFloat = 386
 
     private var trimmedText: String {
@@ -2492,6 +2498,18 @@ private struct FloatingComposerDock: View {
 
     private var canSubmit: Bool {
         !trimmedText.isEmpty || !attachmentDrafts.isEmpty
+    }
+
+    private var voiceStatusLabel: String {
+        if voiceModel.isRecording {
+            return voiceModel.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? "Listening"
+                : "Transcribing"
+        }
+        if let message = voiceModel.errorMessage?.trimmingCharacters(in: .whitespacesAndNewlines), !message.isEmpty {
+            return message
+        }
+        return ""
     }
 
     var body: some View {
@@ -2513,6 +2531,21 @@ private struct FloatingComposerDock: View {
         .onChange(of: selectedPhotoItem) { item in
             attachmentMenuPresented = false
             Task { await enqueuePhotoAttachment(from: item) }
+        }
+        .onChange(of: voiceModel.transcript) { transcript in
+            syncComposerText(with: transcript)
+        }
+        .onChange(of: voiceModel.isRecording) { isRecording in
+            if !isRecording {
+                syncComposerText(with: voiceModel.transcript)
+                voiceComposerSyncActive = false
+            }
+        }
+        .onChange(of: text) { updatedText in
+            guard voiceComposerSyncActive, !isApplyingVoiceTranscript else { return }
+            if updatedText != lastVoiceSyncedText {
+                voiceComposerSyncActive = false
+            }
         }
         .fileImporter(
             isPresented: $fileImporterPresented,
@@ -2547,6 +2580,10 @@ private struct FloatingComposerDock: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    if voiceModel.isRecording || !voiceStatusLabel.isEmpty {
+                        composerVoiceStatus
                     }
 
                     TextField("", text: $text, axis: .vertical)
@@ -2600,16 +2637,17 @@ private struct FloatingComposerDock: View {
                     }
                 }
 
-                ComposerActionButton(
-                    systemImage: "mic.fill",
-                    accessibilityLabel: "Start voice capture",
+                ComposerVoiceButton(
+                    isRecording: voiceModel.isRecording,
+                    accessibilityLabel: voiceModel.isRecording ? "Stop voice capture" : "Start voice capture",
                     foreground: .orange,
-                    tint: Color.orange.opacity(0.32),
+                    tint: voiceModel.isRecording ? Color.orange.opacity(0.44) : Color.orange.opacity(0.32),
                     size: 38,
                     useGlass: useGlass,
                     namespace: glassNamespace,
                     id: "voice",
-                    action: onOpenVoice
+                    action: toggleInlineVoiceCapture,
+                    doubleTapAction: openDuplexVoice
                 )
             }
             .padding(.horizontal, 2)
@@ -2625,6 +2663,27 @@ private struct FloatingComposerDock: View {
             .offset(x: -1, y: -68)
         }
         .frame(width: dockWidth + 96, height: 174, alignment: .bottom)
+    }
+
+    private var composerVoiceStatus: some View {
+        HStack(spacing: 7) {
+            VoiceRecordingPulse(isActive: voiceModel.isRecording)
+
+            Text(voiceStatusLabel)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(voiceModel.errorMessage == nil ? Color.orange : Color.secondary)
+                .lineLimit(1)
+
+            if voiceModel.isRecording {
+                Spacer(minLength: 4)
+                Text("Tap mic to stop")
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.orange.opacity(0.10), in: Capsule())
     }
 
     @ViewBuilder
@@ -2728,6 +2787,59 @@ private struct FloatingComposerDock: View {
             }
         }
         return lines.joined(separator: "\n")
+    }
+
+    private func toggleInlineVoiceCapture() {
+        if voiceModel.isRecording {
+            Task {
+                await voiceModel.toggleRecording(using: store)
+                syncComposerText(with: voiceModel.transcript)
+                voiceComposerSyncActive = false
+            }
+            return
+        }
+
+        voiceComposerBaseText = text
+        voiceComposerSyncActive = true
+        lastVoiceSyncedText = text
+        composerFocused = false
+        Task {
+            await voiceModel.toggleRecording(using: store)
+        }
+    }
+
+    private func openDuplexVoice() {
+        if voiceModel.isRecording {
+            Task {
+                await voiceModel.toggleRecording(using: store)
+                syncComposerText(with: voiceModel.transcript)
+                voiceComposerSyncActive = false
+                onOpenVoice()
+            }
+        } else {
+            onOpenVoice()
+        }
+    }
+
+    private func syncComposerText(with transcript: String) {
+        guard voiceComposerSyncActive else { return }
+        let nextText = mergedVoiceComposerText(base: voiceComposerBaseText, transcript: transcript)
+        isApplyingVoiceTranscript = true
+        text = nextText
+        lastVoiceSyncedText = nextText
+        isApplyingVoiceTranscript = false
+    }
+
+    private func mergedVoiceComposerText(base: String, transcript: String) -> String {
+        let cleanBase = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanTranscript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if cleanTranscript.isEmpty {
+            return base
+        }
+        if cleanBase.isEmpty {
+            return cleanTranscript
+        }
+        return "\(cleanBase) \(cleanTranscript)"
     }
 
     @MainActor
@@ -3121,6 +3233,101 @@ private struct ComposerActionButton: View {
             tint: tint,
             useGlass: useGlass
         ))
+    }
+}
+
+private struct ComposerVoiceButton: View {
+    let isRecording: Bool
+    let accessibilityLabel: String
+    let foreground: Color
+    let tint: Color
+    let size: CGFloat
+    let useGlass: Bool
+    let namespace: Namespace.ID
+    let id: String
+    let action: () -> Void
+    let doubleTapAction: () -> Void
+
+    @State private var pendingSingleTap: DispatchWorkItem?
+    @State private var pulseExpanded = false
+
+    var body: some View {
+        ZStack {
+            if isRecording {
+                Circle()
+                    .stroke(Color.orange.opacity(0.34), lineWidth: 2)
+                    .frame(width: size + 10, height: size + 10)
+                    .scaleEffect(pulseExpanded ? 1.14 : 0.94)
+                    .opacity(pulseExpanded ? 0.78 : 0.38)
+                    .animation(
+                        .easeInOut(duration: 0.86).repeatForever(autoreverses: true),
+                        value: pulseExpanded
+                    )
+            }
+
+            Image(systemName: isRecording ? "stop.fill" : "mic.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .frame(width: size, height: size)
+                .foregroundStyle(foreground)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint("Double tap to open duplex voice.")
+        .modifier(ComposerActionGlassModifier(
+            id: id,
+            namespace: namespace,
+            tint: tint,
+            useGlass: useGlass
+        ))
+        .onTapGesture(count: 2) {
+            pendingSingleTap?.cancel()
+            pendingSingleTap = nil
+            doubleTapAction()
+        }
+        .onTapGesture(count: 1) {
+            let item = DispatchWorkItem {
+                action()
+            }
+            pendingSingleTap?.cancel()
+            pendingSingleTap = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: item)
+        }
+        .onAppear {
+            pulseExpanded = isRecording
+        }
+        .onChange(of: isRecording) { recording in
+            pulseExpanded = recording
+        }
+    }
+}
+
+private struct VoiceRecordingPulse: View {
+    let isActive: Bool
+    @State private var pulseExpanded = false
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(Color.orange.opacity(isActive ? 0.18 : 0.10))
+                .frame(width: 15, height: 15)
+
+            Circle()
+                .fill(Color.orange)
+                .frame(width: 7, height: 7)
+                .scaleEffect(pulseExpanded ? 1.24 : 0.82)
+                .opacity(isActive ? 1.0 : 0.72)
+                .animation(
+                    .easeInOut(duration: 0.72).repeatForever(autoreverses: true),
+                    value: pulseExpanded
+                )
+        }
+        .onAppear {
+            pulseExpanded = isActive
+        }
+        .onChange(of: isActive) { active in
+            pulseExpanded = active
+        }
     }
 }
 
