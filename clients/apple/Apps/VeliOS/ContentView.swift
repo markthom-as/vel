@@ -1514,10 +1514,9 @@ private struct TodayTab: View {
 
     private func reconcileLocalCompletionState(with taskLane: NowTaskLaneData?) {
         guard !locallyCompletedTaskIDs.isEmpty else { return }
-        let openIDs = openLaneIDs(in: taskLane)
         let completedIDs = completedLaneIDs(in: taskLane)
         let remainingIDs = locallyCompletedTaskIDs.filter { id in
-            openIDs.contains(id) && !completedIDs.contains(id)
+            !completedIDs.contains(id)
         }
         locallyCompletedTaskItems = locallyCompletedTaskItems.filter { id, _ in
             remainingIDs.contains(id)
@@ -1625,7 +1624,11 @@ private struct TodayTab: View {
         withAnimation(.easeInOut(duration: 0.2)) {
             completedExpanded = true
         }
-        _ = await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
+        let didUpdate = await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
+        if !didUpdate {
+            locallyCompletedTaskItems[item.id] = nil
+            locallyCompletedTaskOrder.removeAll { $0 == item.id }
+        }
         pendingTaskCompletionIDs.remove(item.id)
         optimisticCompletedTaskIDs.remove(item.id)
         fadingCompletedTaskIDs.remove(item.id)
