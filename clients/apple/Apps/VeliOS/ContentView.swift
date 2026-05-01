@@ -2854,7 +2854,7 @@ private struct FloatingComposerDock: View {
 
             Text(voiceStatusLabel)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(voiceModel.errorMessage == nil ? Color.orange : Color.secondary)
+                .foregroundStyle(voiceModel.isRecording ? Color.orange : Color.secondary)
                 .lineLimit(1)
 
             if voiceModel.isRecording {
@@ -2866,7 +2866,10 @@ private struct FloatingComposerDock: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
-        .background(Color.orange.opacity(0.10), in: Capsule())
+        .background(
+            (voiceModel.isRecording ? Color.orange.opacity(0.10) : Color(uiColor: .systemFill).opacity(0.42)),
+            in: Capsule()
+        )
     }
 
     @ViewBuilder
@@ -3158,7 +3161,7 @@ private struct ComposerAttachmentMenuRow: View {
             Image(systemName: systemImage)
                 .font(.callout.weight(.semibold))
                 .frame(width: 22)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -3255,8 +3258,8 @@ private struct UIKitSurfaceSegmentedControl: UIViewRepresentable {
         control.selectedSegmentIndex = selectedIndex
         control.selectedSegmentTintColor = UIColor.systemOrange.withAlphaComponent(0.54)
         control.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.72)
-        control.tintColor = .systemOrange
-        control.setTitleTextAttributes([.foregroundColor: UIColor.systemOrange], for: .selected)
+        control.tintColor = .label
+        control.setTitleTextAttributes([.foregroundColor: UIColor.label], for: .selected)
         control.setTitleTextAttributes([.foregroundColor: UIColor.secondaryLabel], for: .normal)
         control.addTarget(context.coordinator, action: #selector(Coordinator.selectionChanged(_:)), for: .valueChanged)
         return control
@@ -3447,11 +3450,11 @@ private struct VoiceRecordingPulse: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(Color.orange.opacity(isActive ? 0.18 : 0.10))
+                .fill(isActive ? Color.orange.opacity(0.18) : Color(uiColor: .systemFill).opacity(0.42))
                 .frame(width: 15, height: 15)
 
             Circle()
-                .fill(Color.orange)
+                .fill(isActive ? Color.orange : Color.secondary)
                 .frame(width: 7, height: 7)
                 .scaleEffect(pulseExpanded ? 1.24 : 0.82)
                 .opacity(isActive ? 1.0 : 0.72)
