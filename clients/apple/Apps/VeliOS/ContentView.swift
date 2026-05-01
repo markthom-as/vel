@@ -2714,7 +2714,7 @@ private struct FloatingComposerDock: View {
         .shadow(color: Color.black.opacity(0.18), radius: 16, x: 0, y: 8)
         .padding(.horizontal, 12)
         .padding(.top, 2)
-        .padding(.bottom, 6)
+        .padding(.bottom, -3)
         .animation(.spring(response: 0.28, dampingFraction: 0.82), value: selectedSurface)
         .onChange(of: selectedPhotoItem) { item in
             attachmentMenuPresented = false
@@ -2771,7 +2771,7 @@ private struct FloatingComposerDock: View {
                 composerVoiceStatus
             }
 
-            VStack(spacing: 0) {
+            VStack(spacing: 3) {
                 HStack(alignment: .center, spacing: 7) {
                     attachmentMenuButton(useGlass: useGlass)
 
@@ -2834,7 +2834,6 @@ private struct FloatingComposerDock: View {
                 ComposerSurfaceStack(
                     selectedSurface: $selectedSurface
                 )
-                .offset(y: -3)
             }
 
             if let attachmentError, !attachmentError.isEmpty {
@@ -3234,61 +3233,63 @@ private struct ComposerSurfaceStack: View {
     @Binding var selectedSurface: AppleSurface
 
     var body: some View {
-        HStack(spacing: 0) {
-            ForEach(AppleSurface.allCases) { surface in
-                surfaceButton(surface, isActive: surface == selectedSurface)
-                if surface.id != AppleSurface.allCases.last?.id {
-                    Rectangle()
-                        .fill(Color.white.opacity(0.08))
-                        .frame(width: 1, height: 18)
-                }
-            }
-        }
-        .padding(2)
-        .background {
-            Capsule()
-                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.86))
-                .overlay {
-                    Capsule()
-                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
-                }
-        }
-        .clipShape(Capsule())
-        .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 2)
-        .accessibilityLabel("Surface")
-        .accessibilityElement(children: .contain)
+#if canImport(UIKit)
+        UIKitSurfaceSegmentedControl(selectedSurface: $selectedSurface)
+            .frame(width: 172, height: 36)
+            .accessibilityLabel("Surface")
+#else
+        EmptyView()
+#endif
+    }
+}
+
+#if canImport(UIKit)
+private struct UIKitSurfaceSegmentedControl: UIViewRepresentable {
+    @Binding var selectedSurface: AppleSurface
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: AppleSurface.allCases.map { surface in
+            UIImage(systemName: surface.systemImage) ?? UIImage()
+        })
+        control.selectedSegmentIndex = selectedIndex
+        control.selectedSegmentTintColor = UIColor.systemOrange.withAlphaComponent(0.54)
+        control.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.72)
+        control.tintColor = .systemOrange
+        control.setTitleTextAttributes([.foregroundColor: UIColor.systemOrange], for: .selected)
+        control.setTitleTextAttributes([.foregroundColor: UIColor.secondaryLabel], for: .normal)
+        control.addTarget(context.coordinator, action: #selector(Coordinator.selectionChanged(_:)), for: .valueChanged)
+        return control
     }
 
-    @ViewBuilder
-    private func surfaceButton(_ surface: AppleSurface, isActive: Bool) -> some View {
-        Button {
-            selectSurface(surface)
-        } label: {
-            ZStack {
-                if isActive {
-                    Capsule()
-                        .fill(Color.orange.opacity(0.20))
-                }
-
-                Image(systemName: surface.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(isActive ? Color.orange : Color.secondary)
-            }
-            .frame(width: 40, height: 26)
-            .contentShape(Rectangle())
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        let index = selectedIndex
+        if control.selectedSegmentIndex != index {
+            control.selectedSegmentIndex = index
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(surface.title)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
-    private func selectSurface(_ surface: AppleSurface) {
-        guard selectedSurface != surface else { return }
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) {
-            selectedSurface = surface
+    func makeCoordinator() -> Coordinator {
+        Coordinator(selectedSurface: $selectedSurface)
+    }
+
+    private var selectedIndex: Int {
+        AppleSurface.allCases.firstIndex(of: selectedSurface) ?? 0
+    }
+
+    final class Coordinator: NSObject {
+        private var selectedSurface: Binding<AppleSurface>
+
+        init(selectedSurface: Binding<AppleSurface>) {
+            self.selectedSurface = selectedSurface
+        }
+
+        @objc func selectionChanged(_ sender: UISegmentedControl) {
+            guard AppleSurface.allCases.indices.contains(sender.selectedSegmentIndex) else { return }
+            selectedSurface.wrappedValue = AppleSurface.allCases[sender.selectedSegmentIndex]
         }
     }
 }
+#endif
 
 private struct FloatingComposerDockBackground: View {
     let namespace: Namespace.ID
