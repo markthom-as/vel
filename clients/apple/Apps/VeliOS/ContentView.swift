@@ -2546,18 +2546,31 @@ private struct ScrollEdgeContentMask: ViewModifier {
 
 private struct ActiveTaskPillBackground: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isBreathing = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            let phase = reduceMotion ? 0.5 : (sin(timeline.date.timeIntervalSinceReferenceDate * .pi / 2.8) + 1) / 2
-            activeFill(phase: phase)
+        activeFill(phase: reduceMotion ? 0.5 : (isBreathing ? 1 : 0))
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 3.8).repeatForever(autoreverses: true)) {
+                    isBreathing = true
+                }
+            }
+            .onChange(of: reduceMotion) { newValue in
+                if newValue {
+                    isBreathing = false
+                } else {
+                    withAnimation(.easeInOut(duration: 3.8).repeatForever(autoreverses: true)) {
+                        isBreathing = true
+                    }
+                }
+            }
         }
-    }
 
     @ViewBuilder
     private func activeFill(phase: Double) -> some View {
-        let fillOpacity = 0.10 + phase * 0.045
-        let glassOpacity = 0.12 + phase * 0.055
+        let fillOpacity = 0.11 + phase * 0.025
+        let glassOpacity = 0.10 + phase * 0.035
 
         if #available(iOS 26.0, *) {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
