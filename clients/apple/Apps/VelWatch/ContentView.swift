@@ -22,9 +22,9 @@ struct ContentView: View {
 
     var body: some View {
         List {
+            sectionVoice
             sectionActiveTask
             sectionNudges
-            sectionVoice
             sectionThreadPeek
             sectionMoreActions
         }
@@ -361,21 +361,56 @@ struct ContentView: View {
 
     @ViewBuilder
     private var sectionVoice: some View {
-        Section("Voice") {
-            PermissionRow(label: "Microphone", state: voiceModel.microphonePermission)
-            PermissionRow(label: "Speech recognition", state: voiceModel.speechPermission)
-
-            HStack {
-                Button(voiceModel.isRecording ? "Stop" : "Start capture") {
+        Section {
+            VStack(spacing: 10) {
+                Button {
                     playHaptic(voiceModel.isRecording ? .stop : .start)
                     Task { await voiceModel.toggleRecording(using: store) }
+                } label: {
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Circle()
+                                .fill(voiceModel.isRecording ? Color.red.opacity(0.22) : Color.orange.opacity(0.18))
+                                .frame(width: 76, height: 76)
+                            Circle()
+                                .stroke(voiceModel.isRecording ? Color.red.opacity(0.85) : Color.orange.opacity(0.90), lineWidth: 3)
+                                .frame(width: 66, height: 66)
+                            Image(systemName: voiceModel.isRecording ? "stop.fill" : "mic.fill")
+                                .font(.system(size: 28, weight: .semibold))
+                                .foregroundStyle(voiceModel.isRecording ? Color.red : Color.orange)
+                        }
+
+                        Text(voiceModel.isRecording ? "Listening" : "Voice capture")
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+
+                        Text(voiceModel.isRecording ? "Tap to stop" : "Tap to talk")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
 
                 if voiceModel.isRecording {
                     ProgressView()
                         .controlSize(.small)
+                        .tint(Color.orange)
                 }
+            }
+            .padding(.vertical, 8)
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.orange.opacity(0.11))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.orange.opacity(0.24), lineWidth: 1)
+                    )
+            )
+
+            HStack {
+                PermissionChip(label: "Mic", state: voiceModel.microphonePermission)
+                PermissionChip(label: "Speech", state: voiceModel.speechPermission)
             }
 
             if voiceModel.speechPermission != .granted || voiceModel.microphonePermission != .granted {
@@ -388,7 +423,7 @@ struct ContentView: View {
             }
 
             if voiceModel.isRecording {
-                Text("Listening…")
+                Text("Listening...")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -547,6 +582,21 @@ private struct PermissionRow: View {
                 .foregroundStyle(state.color)
                 .font(.caption2)
         }
+    }
+}
+
+private struct PermissionChip: View {
+    let label: String
+    let state: WatchPermissionState
+
+    var body: some View {
+        Label(label, systemImage: state.icon)
+            .font(.caption2)
+            .foregroundStyle(state.color)
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(state.color.opacity(0.14), in: Capsule())
     }
 }
 
