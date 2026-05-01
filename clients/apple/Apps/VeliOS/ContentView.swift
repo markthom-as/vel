@@ -2771,7 +2771,7 @@ private struct FloatingComposerDock: View {
                 composerVoiceStatus
             }
 
-            ZStack(alignment: .bottom) {
+            VStack(spacing: 0) {
                 HStack(alignment: .center, spacing: 7) {
                     attachmentMenuButton(useGlass: useGlass)
 
@@ -2829,13 +2829,12 @@ private struct FloatingComposerDock: View {
                 .background {
                     FloatingComposerDockBackground(namespace: glassNamespace, useGlass: useGlass)
                 }
-                .padding(.bottom, 20)
+                .zIndex(1)
 
                 ComposerSurfaceStack(
-                    selectedSurface: $selectedSurface,
-                    useGlass: useGlass,
-                    namespace: glassNamespace
+                    selectedSurface: $selectedSurface
                 )
+                .offset(y: -3)
             }
 
             if let attachmentError, !attachmentError.isEmpty {
@@ -3233,50 +3232,54 @@ private extension DateFormatter {
 
 private struct ComposerSurfaceStack: View {
     @Binding var selectedSurface: AppleSurface
-    let useGlass: Bool
-    let namespace: Namespace.ID
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             ForEach(AppleSurface.allCases) { surface in
-                surfaceButton(surface, isActive: surface == selectedSurface, useGlass: useGlass)
+                surfaceButton(surface, isActive: surface == selectedSurface)
+                if surface.id != AppleSurface.allCases.last?.id {
+                    Rectangle()
+                        .fill(Color.white.opacity(0.08))
+                        .frame(width: 1, height: 18)
+                }
             }
         }
-        .padding(3)
+        .padding(2)
         .background {
             Capsule()
-                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.78))
+                .fill(Color(uiColor: .secondarySystemBackground).opacity(0.86))
                 .overlay {
                     Capsule()
-                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
                 }
         }
-        .shadow(color: Color.black.opacity(0.16), radius: 8, x: 0, y: 3)
+        .clipShape(Capsule())
+        .shadow(color: Color.black.opacity(0.12), radius: 5, x: 0, y: 2)
         .accessibilityLabel("Surface")
         .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder
-    private func surfaceButton(_ surface: AppleSurface, isActive: Bool, useGlass: Bool) -> some View {
+    private func surfaceButton(_ surface: AppleSurface, isActive: Bool) -> some View {
         Button {
             selectSurface(surface)
         } label: {
-            Image(systemName: surface.systemImage)
-                .font(.system(size: 12, weight: .semibold))
-                .frame(width: 38, height: 28)
-                .foregroundStyle(isActive ? Color.orange : Color.secondary)
-                .contentShape(Capsule())
+            ZStack {
+                if isActive {
+                    Capsule()
+                        .fill(Color.orange.opacity(0.20))
+                }
+
+                Image(systemName: surface.systemImage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isActive ? Color.orange : Color.secondary)
+            }
+            .frame(width: 40, height: 26)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(surface.title)
         .accessibilityAddTraits(isActive ? .isSelected : [])
-        .modifier(SurfaceOrbGlassModifier(
-            id: surface.id,
-            namespace: namespace,
-            isActive: isActive,
-            showsLabel: false,
-            useGlass: useGlass
-        ))
     }
 
     private func selectSurface(_ surface: AppleSurface) {
