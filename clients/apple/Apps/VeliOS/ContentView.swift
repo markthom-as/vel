@@ -642,7 +642,8 @@ private struct TodayTab: View {
     @State private var pendingTaskCompletionIDs: Set<String> = []
     @State private var optimisticCompletedTaskIDs: Set<String> = []
     @State private var fadingCompletedTaskIDs: Set<String> = []
-    @State private var locallyCompletedTaskIDs: Set<String> = []
+    @State private var locallyCompletedTaskItems: [String: NowTaskLaneItemData] = [:]
+    @State private var locallyCompletedTaskOrder: [String] = []
 
     private var cachedNow: NowData? {
         store.now
@@ -679,13 +680,17 @@ private struct TodayTab: View {
     }
 
     private var completedLaneItems: [NowTaskLaneItemData] {
-        taskLane?.completed ?? taskLane?.recent_completed ?? []
+        let serverItems = taskLane?.completed ?? taskLane?.recent_completed ?? []
+        let serverIDs = Set(serverItems.map(\.id))
+        let localItems = locallyCompletedTaskOrder.compactMap { id -> NowTaskLaneItemData? in
+            guard !serverIDs.contains(id) else { return nil }
+            return locallyCompletedTaskItems[id]
+        }
+        return localItems + serverItems
     }
 
-    private var locallyHiddenCompletedTaskIDs: Set<String> {
-        locallyCompletedTaskIDs
-            .union(optimisticCompletedTaskIDs)
-            .union(fadingCompletedTaskIDs)
+    private var locallyCompletedTaskIDs: Set<String> {
+        Set(locallyCompletedTaskItems.keys)
     }
 
     private var taskLaneCompletionFingerprint: String {
@@ -1484,7 +1489,7 @@ private struct TodayTab: View {
     }
 
     private func openLaneItems(_ items: [NowTaskLaneItemData]) -> [NowTaskLaneItemData] {
-        items.filter { !locallyHiddenCompletedTaskIDs.contains($0.id) }
+        items.filter { !locallyCompletedTaskIDs.contains($0.id) }
     }
 
     private func openLaneIDs(in taskLane: NowTaskLaneData?) -> Set<String> {
@@ -1511,8 +1516,14 @@ private struct TodayTab: View {
         guard !locallyCompletedTaskIDs.isEmpty else { return }
         let openIDs = openLaneIDs(in: taskLane)
         let completedIDs = completedLaneIDs(in: taskLane)
-        locallyCompletedTaskIDs = locallyCompletedTaskIDs.filter { id in
+        let remainingIDs = locallyCompletedTaskIDs.filter { id in
             openIDs.contains(id) && !completedIDs.contains(id)
+        }
+        locallyCompletedTaskItems = locallyCompletedTaskItems.filter { id, _ in
+            remainingIDs.contains(id)
+        }
+        locallyCompletedTaskOrder.removeAll { id in
+            !remainingIDs.contains(id)
         }
     }
 
@@ -1593,7 +1604,9 @@ private struct TodayTab: View {
         guard !pendingTaskCompletionIDs.contains(item.id) else { return }
         pendingTaskCompletionIDs.insert(item.id)
 
-        if laneItemIsCompleted(item) {
+        if laneItemIsCompleted(item) || locallyCompletedTaskIDs.contains(item.id) {
+            locallyCompletedTaskItems[item.id] = nil
+            locallyCompletedTaskOrder.removeAll { $0 == item.id }
             defer { pendingTaskCompletionIDs.remove(item.id) }
             await store.updateNowTaskLane(commitmentID: item.id, lane: "next_up")
             return
@@ -1605,7 +1618,13 @@ private struct TodayTab: View {
             fadingCompletedTaskIDs.insert(item.id)
         }
         try? await Task.sleep(nanoseconds: 520_000_000)
-        locallyCompletedTaskIDs.insert(item.id)
+        locallyCompletedTaskItems[item.id] = item
+        if !locallyCompletedTaskOrder.contains(item.id) {
+            locallyCompletedTaskOrder.insert(item.id, at: 0)
+        }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            completedExpanded = true
+        }
         _ = await store.updateNowTaskLane(commitmentID: item.id, lane: "completed")
         pendingTaskCompletionIDs.remove(item.id)
         optimisticCompletedTaskIDs.remove(item.id)
