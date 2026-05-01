@@ -9,7 +9,6 @@
 /* Begin PBXBuildFile section */
 		00B5AC987F8525DF9C2AA62B /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D12A2C3F21A62D45BBD2887 /* ContentView.swift */; };
 		244D54B575F7D235B550B5CD /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C5C02F5CF71715FF7A67D762 /* Foundation.framework */; };
-		31243AEB80130EC9C5EE0915 /* VelWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 99467C4C1BB572376E41478A /* VelWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		33C52BB7C3DF563C28480FB1 /* VelMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DD39BFC29EDCE76294704F0 /* VelMacApp.swift */; };
 		3A445CA0D43ED308B3DFB073 /* VelApplication in Frameworks */ = {isa = PBXBuildFile; productRef = 42D170C4DCE09F2BEBC3FD70 /* VelApplication */; };
 		3F42EA6E2C37BB5F2002EED2 /* VelAPI in Frameworks */ = {isa = PBXBuildFile; productRef = 52B7EDDB75F3D82CD5C63E94 /* VelAPI */; };
@@ -71,7 +70,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				31243AEB80130EC9C5EE0915 /* VelWidgetExtension.appex in Embed Foundation Extensions */,
 				9FE58C85D09EBAD00342E502 /* VelIntentsExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
@@ -343,7 +341,6 @@
 			buildRules = (
 			);
 			dependencies = (
-				9F3B13B8B350646BB6E9CDDB /* PBXTargetDependency */,
 				A860BE0C4C0648E78B0E8D8B /* PBXTargetDependency */,
 			);
 			name = VeliOS;
@@ -562,12 +559,6 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		9F3B13B8B350646BB6E9CDDB /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = VelWidgetExtension;
-			target = 21E95C709B40A90C2CB3E8DA /* VelWidgetExtension */;
-			targetProxy = C2B99A1F4CAD9B7D2873F5B6 /* PBXContainerItemProxy */;
-		};
 		A1B2C3D40000001100000001 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A1B2C3D40000000600000001 /* VeliOS */;

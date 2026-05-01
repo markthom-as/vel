@@ -1,4 +1,3 @@
-import ActivityKit
 import SwiftUI
 import WidgetKit
 
@@ -64,51 +63,10 @@ struct VelStatusWidget: Widget {
     }
 }
 
-@available(iOSApplicationExtension 16.1, *)
-struct VelFocusAttributes: ActivityAttributes {
-    public struct ContentState: Codable, Hashable {
-        var detail: String
-    }
-
-    var title: String
-}
-
-@available(iOSApplicationExtension 16.1, *)
-struct VelLiveActivityWidget: Widget {
-    var body: some WidgetConfiguration {
-        ActivityConfiguration(for: VelFocusAttributes.self) { context in
-            VStack(alignment: .leading, spacing: 6) {
-                Text(context.attributes.title)
-                    .font(.headline)
-                Text(context.state.detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(10)
-        } dynamicIsland: { context in
-            DynamicIsland {
-                DynamicIslandExpandedRegion(.center) {
-                    Text(context.state.detail)
-                        .font(.caption)
-                }
-            } compactLeading: {
-                Text("Vel")
-            } compactTrailing: {
-                Image(systemName: "bolt.fill")
-            } minimal: {
-                Image(systemName: "bolt.fill")
-            }
-        }
-    }
-}
-
 @main
 struct VelWidgetExtensionBundle: WidgetBundle {
     @WidgetBundleBuilder
     var body: some Widget {
         VelStatusWidget()
-        if #available(iOSApplicationExtension 16.1, *) {
-            VelLiveActivityWidget()
-        }
     }
 }
