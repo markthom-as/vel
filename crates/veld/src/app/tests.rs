@@ -11657,6 +11657,177 @@ async fn now_task_lane_patch_assigns_next_up_commitment_to_current_day() {
 }
 
 #[tokio::test]
+async fn now_task_due_patch_bumps_commitment_and_unpins_current_day_lane() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    storage
+        .set_setting("timezone", &serde_json::json!("America/Denver"))
+        .await
+        .unwrap();
+    let due_at = time::OffsetDateTime::parse(
+        "2026-05-01T23:59:59Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let next_due_at = time::OffsetDateTime::parse(
+        "2026-05-02T23:59:59Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let commitment_id = storage
+        .insert_commitment(vel_storage::CommitmentInsert {
+            text: "Bump this task".to_string(),
+            source_type: "todoist".to_string(),
+            source_id: "todo_bump".to_string(),
+            status: vel_core::CommitmentStatus::Open,
+            due_at: Some(due_at),
+            project: Some("Vel".to_string()),
+            commitment_kind: Some("todo".to_string()),
+            metadata_json: Some(serde_json::json!({})),
+        })
+        .await
+        .unwrap();
+    storage
+        .set_current_context(
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            &current_context_json(CurrentContextV1 {
+                task_lanes: vel_core::context::CurrentContextTaskLanes {
+                    next_up_commitment_ids: vec![commitment_id.as_ref().to_string()],
+                    ..Default::default()
+                },
+                next_commitment_id: Some(commitment_id.as_ref().to_string()),
+                ..CurrentContextV1::default()
+            }),
+        )
+        .await
+        .unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(Method::PATCH)
+                .uri("/v1/now/task-due")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"commitment_id":"{}","due_at":"{}"}}"#,
+                    commitment_id.as_ref(),
+                    next_due_at
+                        .format(&time::format_description::well_known::Rfc3339)
+                        .unwrap()
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let updated = storage
+        .get_commitment_by_id(commitment_id.as_ref())
+        .await
+        .unwrap()
+        .expect("updated commitment should exist");
+    assert_eq!(updated.due_at, Some(next_due_at));
+    assert_eq!(
+        updated.metadata_json["assigned_via_now_lane"],
+        "manual_due_update"
+    );
+    let (_, context) = storage
+        .get_current_context()
+        .await
+        .unwrap()
+        .expect("current context should remain");
+    assert!(context.task_lanes.next_up_commitment_ids.is_empty());
+    assert_eq!(context.next_commitment_id, None);
+}
+
+#[tokio::test]
+async fn now_task_due_patch_unschedules_commitment_and_removes_day_lanes() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let due_at = time::OffsetDateTime::parse(
+        "2026-05-01T23:59:59Z",
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let commitment_id = storage
+        .insert_commitment(vel_storage::CommitmentInsert {
+            text: "Unschedule this task".to_string(),
+            source_type: "todoist".to_string(),
+            source_id: "todo_unschedule".to_string(),
+            status: vel_core::CommitmentStatus::Open,
+            due_at: Some(due_at),
+            project: Some("Vel".to_string()),
+            commitment_kind: Some("todo".to_string()),
+            metadata_json: Some(serde_json::json!({
+                "scheduled_for": "2026-05-01",
+                "assigned_via_now_lane": "next_up",
+                "has_due_time": false
+            })),
+        })
+        .await
+        .unwrap();
+    storage
+        .set_current_context(
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            &current_context_json(CurrentContextV1 {
+                task_lanes: vel_core::context::CurrentContextTaskLanes {
+                    active_commitment_ids: vec![commitment_id.as_ref().to_string()],
+                    ..Default::default()
+                },
+                next_commitment_id: Some(commitment_id.as_ref().to_string()),
+                ..CurrentContextV1::default()
+            }),
+        )
+        .await
+        .unwrap();
+    let app = build_app(
+        storage.clone(),
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method(Method::PATCH)
+                .uri("/v1/now/task-due")
+                .header("content-type", "application/json")
+                .body(Body::from(format!(
+                    r#"{{"commitment_id":"{}","due_at":null}}"#,
+                    commitment_id.as_ref()
+                )))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let updated = storage
+        .get_commitment_by_id(commitment_id.as_ref())
+        .await
+        .unwrap()
+        .expect("updated commitment should exist");
+    assert_eq!(updated.due_at, None);
+    assert!(updated.metadata_json["scheduled_for"].is_null());
+    let (_, context) = storage
+        .get_current_context()
+        .await
+        .unwrap()
+        .expect("current context should remain");
+    assert!(context.task_lanes.active_commitment_ids.is_empty());
+    assert_eq!(context.next_commitment_id, None);
+}
+
+#[tokio::test]
 async fn now_endpoint_filters_out_old_calendar_events_and_reports_selection_empty_state() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();

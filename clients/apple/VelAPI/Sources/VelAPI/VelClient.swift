@@ -257,6 +257,14 @@ public final class VelClient {
         return try await post("/v1/now/tasks/reschedule-today", body: body)
     }
 
+    public func updateNowTaskDue(commitmentID: String, dueAt: Date?) async throws -> NowData {
+        let body = NowTaskDuePatchBody(
+            commitment_id: commitmentID,
+            due_at: dueAt.map(Self.rfc3339String)
+        )
+        return try await patch("/v1/now/task-due", body: body)
+    }
+
     public func planningProfile() async throws -> PlanningProfileResponseData {
         try await get("/v1/planning-profile")
     }
@@ -318,6 +326,13 @@ public final class VelClient {
     public func markCommitmentDone(id: String) async throws -> CommitmentData {
         let body = CommitmentPatchBody(status: "done")
         return try await patch("/v1/commitments/\(id)", body: body)
+    }
+
+    private static func rfc3339String(from date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        return formatter.string(from: date)
     }
 
     // MARK: - Captures
@@ -1353,6 +1368,22 @@ private struct NowTaskLanePatchBody: Encodable {
 
 private struct RescheduleNowTasksToTodayBody: Encodable {
     let commitment_ids: [String]
+}
+
+private struct NowTaskDuePatchBody: Encodable {
+    let commitment_id: String
+    let due_at: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case commitment_id
+        case due_at
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(commitment_id, forKey: .commitment_id)
+        try container.encode(due_at, forKey: .due_at)
+    }
 }
 
 struct ConnectSSEFrame: Equatable {

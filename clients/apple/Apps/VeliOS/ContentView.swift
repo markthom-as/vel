@@ -1266,6 +1266,23 @@ private struct TodayTab: View {
                 Button("Move to backlog") {
                     Task { await store.updateNowTaskLane(commitmentID: item.id, lane: "if_time_allows") }
                 }
+                Button {
+                    Task {
+                        await store.updateNowTaskDue(
+                            commitmentID: item.id,
+                            dueAt: laneItemTomorrowDueDate()
+                        )
+                    }
+                } label: {
+                    Label("Bump to tomorrow", systemImage: "calendar.badge.clock")
+                }
+                Button {
+                    Task {
+                        await store.updateNowTaskDue(commitmentID: item.id, dueAt: nil)
+                    }
+                } label: {
+                    Label("Unschedule", systemImage: "calendar.badge.minus")
+                }
                 Button(laneItemIsCompleted(item) ? "Reopen" : "Complete") {
                     Task { await toggleLaneItemCompletion(item) }
                 }
@@ -1462,6 +1479,16 @@ private struct TodayTab: View {
             return .red
         }
         return .secondary
+    }
+
+    private func laneItemTomorrowDueDate() -> Date {
+        let calendar = Calendar.current
+        let tomorrowStart = calendar.startOfDay(
+            for: calendar.date(byAdding: .day, value: 1, to: Date()) ?? Date().addingTimeInterval(86_400)
+        )
+        let nextDayStart = calendar.date(byAdding: .day, value: 1, to: tomorrowStart)
+            ?? tomorrowStart.addingTimeInterval(86_400)
+        return nextDayStart.addingTimeInterval(-1)
     }
 
     private func laneItemProjectColor(_ project: String) -> Color {

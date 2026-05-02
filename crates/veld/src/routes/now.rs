@@ -1,6 +1,7 @@
 use axum::extract::State;
 use axum::Json;
 use serde::Deserialize;
+use serde_json::Value as JsonValue;
 use time::OffsetDateTime;
 use tracing::warn;
 use vel_api_types::{
@@ -41,6 +42,12 @@ pub struct UpdateNowTaskLaneRequest {
 pub struct RescheduleNowTasksToTodayRequest {
     #[serde(default)]
     pub commitment_ids: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UpdateNowTaskDueRequest {
+    pub commitment_id: String,
+    pub due_at: JsonValue,
 }
 
 pub async fn update_now_task_lane(
@@ -136,6 +143,106 @@ pub async fn update_now_task_lane(
 
     let data = services::now::get_now_with_state(&state).await?;
     Ok(response::success(data.into()))
+}
+
+pub async fn update_now_task_due(
+    State(state): State<AppState>,
+    Json(payload): Json<UpdateNowTaskDueRequest>,
+) -> Result<Json<ApiResponse<NowData>>, AppError> {
+    use vel_core::CurrentContextV1;
+
+    let commitment_id = payload.commitment_id.trim();
+    if commitment_id.is_empty() {
+        return Err(AppError::bad_request("commitment_id must not be empty"));
+    }
+    let due_at = parse_now_task_due_at(payload.due_at)?;
+
+    let (_, mut context) = state
+        .storage
+        .get_current_context()
+        .await?
+        .unwrap_or((0, CurrentContextV1::default()));
+
+    let commitment = state
+        .storage
+        .get_commitment_by_id(commitment_id)
+        .await?
+        .ok_or_else(|| AppError::not_found("commitment not found"))?;
+    let mut metadata = commitment.metadata_json.clone();
+    match due_at {
+        Some(value) => {
+            let timezone = crate::services::timezone::resolve_timezone(&state.storage).await?;
+            let scheduled_for =
+                crate::services::timezone::current_day_date_string(&timezone, value)?;
+            metadata["scheduled_for"] = serde_json::json!(scheduled_for);
+            metadata["has_due_time"] = serde_json::json!(false);
+            metadata["assigned_via_now_lane"] = serde_json::json!("manual_due_update");
+            state
+                .storage
+                .update_commitment(
+                    commitment_id,
+                    None,
+                    None,
+                    Some(Some(value)),
+                    None,
+                    None,
+                    Some(&metadata),
+                )
+                .await?;
+        }
+        None => {
+            metadata["scheduled_for"] = JsonValue::Null;
+            metadata["has_due_time"] = serde_json::json!(false);
+            metadata["assigned_via_now_lane"] = JsonValue::Null;
+            state
+                .storage
+                .update_commitment(
+                    commitment_id,
+                    None,
+                    None,
+                    Some(None),
+                    None,
+                    None,
+                    Some(&metadata),
+                )
+                .await?;
+        }
+    }
+
+    remove_commitment_from_all_lanes(&mut context, commitment_id);
+    context.next_commitment_id = context
+        .task_lanes
+        .active_commitment_ids
+        .first()
+        .cloned()
+        .or_else(|| context.task_lanes.next_up_commitment_ids.first().cloned());
+    if context.next_commitment_id.as_deref() == Some(commitment_id) {
+        context.next_commitment_id = None;
+    }
+    let context_json = serde_json::to_string(&context)
+        .map_err(|error| AppError::internal(format!("serialize current context: {error}")))?;
+    state
+        .storage
+        .set_current_context(
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            &context_json,
+        )
+        .await?;
+
+    let data = services::now::get_now_with_state(&state).await?;
+    Ok(response::success(data.into()))
+}
+
+fn parse_now_task_due_at(value: JsonValue) -> Result<Option<OffsetDateTime>, AppError> {
+    match value {
+        JsonValue::Null => Ok(None),
+        JsonValue::String(raw) => {
+            OffsetDateTime::parse(raw.trim(), &time::format_description::well_known::Rfc3339)
+                .map(Some)
+                .map_err(|_| AppError::bad_request("due_at must be RFC3339 or null"))
+        }
+        _ => Err(AppError::bad_request("due_at must be RFC3339 or null")),
+    }
 }
 
 pub async fn reschedule_now_tasks_to_today(

@@ -273,6 +273,7 @@ pub(super) fn operator_authenticated_routes() -> Router<AppState> {
             "/v1/now/task-lane",
             patch(routes::now::update_now_task_lane),
         )
+        .route("/v1/now/task-due", patch(routes::now::update_now_task_due))
         .route(
             "/v1/now/tasks/reschedule-today",
             post(routes::now::reschedule_now_tasks_to_today),

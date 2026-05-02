@@ -608,6 +608,28 @@ final class VelClientStore: ObservableObject {
         }
     }
 
+    func updateNowTaskDue(commitmentID: String, dueAt: Date?) async {
+        let id = commitmentID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return }
+        guard isReachable else {
+            errorMessage = "Reconnect to Vel to update the task due date."
+            return
+        }
+
+        do {
+            let updatedNow = try await client.updateNowTaskDue(commitmentID: id, dueAt: dueAt)
+            offlineStore.saveCachedNow(updatedNow)
+            now = updatedNow
+            pendingActionCount = offlineStore.pendingActionCount()
+            errorMessage = nil
+        } catch {
+            errorMessage = appShellFeedback(
+                scenario: "now_task_due_update_failed",
+                detail: error.localizedDescription
+            ) ?? "Could not update the task due date. \(error.localizedDescription)"
+        }
+    }
+
     func createCommitment(text: String) async {
         let preparedText = embeddedBridge.configuration.permits(.localQuickActionPreparation)
             ? embeddedBridge.quickActionBridge.prepareQuickCapture(text)
