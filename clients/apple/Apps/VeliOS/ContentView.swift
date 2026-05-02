@@ -1465,7 +1465,7 @@ private struct TodayTab: View {
     }
 
     private func laneItemProjectColor(_ project: String) -> Color {
-        let palette: [Color] = [.orange, .blue, .green, .purple, .pink, .teal, .indigo]
+        let palette: [Color] = [.blue, .green, .purple, .pink, .teal, .indigo, .cyan]
         let scalarSum = project.unicodeScalars.reduce(0) { $0 + Int($1.value) }
         return palette[scalarSum % palette.count]
     }
