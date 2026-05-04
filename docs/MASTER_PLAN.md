@@ -380,7 +380,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 ---
 
 ## Phase 8: Supervised External Runtime And SDK Closure
-**Current Status: [IN PROGRESS / CONTRACT RECONCILIATION]**
+**Current Status: [IN PROGRESS / CONTRACT BASELINE SHIPPED]**
 
 Phase 8 owns the delegated-runtime follow-through from re-scoped connect and SDK work. It must remain supervised, capability-mediated, traceable, and local-first by default. Hosted/cloud control-plane work remains future-only unless a separate local-first boundary decision schedules it. Direct WASM sandbox runtime work is deliberately delayed behind the duplex voice line and should not be treated as the next implementation priority.
 
@@ -394,6 +394,6 @@ Longer-term direction: Vel should be able to integrate with Idvisor as its super
 *   *Ticket*: `051-wasm-host-abi-contract.md`
 *   *Status*: delayed — preserve as a future contract-shaping ticket, but do not prioritize over Phase 7 duplex voice.
 
-### 8.3 External SDK Protocol Fixtures **[PLANNED]**
+### 8.3 External SDK Protocol Fixtures **[BASELINE SHIPPED]**
 *   *Ticket*: `052-external-sdk-protocol-fixtures.md`
-*   *Status*: planned — define versioned protocol fixtures and SDK acceptance gates before expanding `vel-agent-sdk` or exposing external transport.
+*   *Status*: baseline shipped — checked-in external SDK protocol fixtures cover launch, heartbeat, capability request, action request, capability denial, terminal state, protocol error, unknown major rejection, unknown message type rejection, and missing-field rejection before any broader SDK or transport expansion.

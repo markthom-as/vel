@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vel.local/schemas/external-sdk-protocol-fixtures.schema.json",
+  "title": "ExternalSdkProtocolFixtures",
+  "description": "Fixture bundle for the external SDK protocol acceptance gates.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "external_sdk_protocol_fixtures.v1"
+    },
+    "valid_envelopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/fixtureCase" }
+    },
+    "invalid_envelopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/invalidFixtureCase" }
+    }
+  },
+  "required": ["schema_version", "valid_envelopes", "invalid_envelopes"],
+  "additionalProperties": false,
+  "$defs": {
+    "fixtureCase": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "description": { "type": "string", "minLength": 1 },
+        "envelope": { "type": "object" }
+      },
+      "required": ["id", "description", "envelope"],
+      "additionalProperties": false
+    },
+    "invalidFixtureCase": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "expected_error": {
+          "enum": [
+            "unsupported_version",
+            "unknown_message_type",
+            "missing_required_field"
+          ]
+        },
+        "envelope": { "type": "object" }
+      },
+      "required": ["id", "expected_error", "envelope"],
+      "additionalProperties": false
+    }
+  }
+}

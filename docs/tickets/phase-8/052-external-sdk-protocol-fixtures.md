@@ -1,6 +1,6 @@
 ---
 title: External SDK Protocol Fixtures
-status: planned
+status: baseline shipped
 owner: staff-eng
 type: architecture
 priority: medium
@@ -31,11 +31,11 @@ The long-term agent-surface direction is Idvisor integration, likely through an 
 
 # Technical Requirements
 
-- Define versioned envelopes for launch request, heartbeat, capability request, action request, denial, terminal state, and protocol error.
-- Preserve major-version fail-closed behavior and minor-version additive compatibility.
-- Add fixture examples for valid, unknown major, unknown message type, missing required field, denied capability, and expired lease.
-- Define SDK acceptance gates before adding new helper APIs.
-- Keep raw credentials out of SDK payload examples.
+- [x] Define versioned envelopes for launch request, heartbeat, capability request, action request, denial, terminal state, and protocol error.
+- [x] Preserve major-version fail-closed behavior and minor-version additive compatibility.
+- [x] Add fixture examples for valid, unknown major, unknown message type, missing required field, denied capability, and expired lease.
+- [x] Define SDK acceptance gates before adding new helper APIs.
+- [x] Keep raw credentials out of SDK payload examples.
 
 # Non-Goals
 
@@ -47,19 +47,43 @@ The long-term agent-surface direction is Idvisor integration, likely through an 
 
 # Implementation Steps
 
-1. Choose the current crate/file home for protocol fixtures.
-2. Add fixture JSON examples and validation expectations.
-3. Add follow-on unit-test requirements for envelope versioning and error cases.
-4. Update SDK docs only after fixtures prove the public developer contract.
+1. [x] Choose the current crate/file home for protocol fixtures.
+2. [x] Add fixture JSON examples and validation expectations.
+3. [x] Add follow-on unit-test requirements for envelope versioning and error cases.
+4. [x] Update SDK docs only after fixtures prove the public developer contract.
 
 # Acceptance Criteria
 
-1. SDK expansion can proceed from checked-in fixtures rather than prose-only contracts.
-2. Protocol validation rejects unknown major versions, unknown message types, and missing required fields.
-3. Capability denials and terminal states are represented as first-class protocol outcomes.
-4. Examples preserve secret mediation and scoped capability boundaries.
+1. [x] SDK expansion can proceed from checked-in fixtures rather than prose-only contracts.
+2. [x] Protocol validation rejects unknown major versions, unknown message types, and missing required fields.
+3. [x] Capability denials and terminal states are represented as first-class protocol outcomes.
+4. [x] Examples preserve secret mediation and scoped capability boundaries.
+
+# Current Shipped Surface
+
+- `crates/vel-protocol/src/lib.rs` owns the typed envelope, payload variants, and validation gates.
+- `config/examples/external-sdk-protocol-fixtures.example.json` owns the valid and invalid external SDK protocol fixture cases.
+- `config/schemas/external-sdk-protocol-fixtures.schema.json` and `config/schemas/swarm-protocol-envelope.schema.json` register the fixture bundle and expanded envelope payload vocabulary.
+- `config/contracts-manifest.json` registers the fixture bundle as a checked-in contract example.
+
+# Current Evidence
+
+- The fixture bundle includes valid launch request, heartbeat, capability request, action request, denied capability, expired lease terminal state, and protocol error envelopes.
+- The invalid fixture bundle includes unknown major version, unknown message type, and missing required field cases.
+- `vel-protocol` validation accepts `vel_protocol/v1` and additive `vel_protocol/v1.x` minor versions while rejecting `vel_protocol/v2`.
+- The fixture test checks that the bundle avoids credential-shaped words and that the contract manifest points at the schema.
+- `crates/veld/tests/agent_sdk.rs` verifies the live service boundary rejects outbound outcome payloads when they are sent inbound as SDK requests.
+
+# Remaining Follow-On Work
+
+- TypeScript SDK work remains out of scope until a separate ticket consumes these fixtures.
+- Hosted/external transport remains out of scope.
+- Direct WASM host ABI work remains delayed in `051-wasm-host-abi-contract.md`.
 
 # Verification
 
 - `rg -n "vel_protocol|protocol|agent-sdk|launch_request|heartbeat" crates docs config`
+- `cargo test -p vel-protocol`
+- `cargo test -p vel-agent-sdk`
+- `cargo test -p veld agent_sdk`
 - `git diff --check -- docs/tickets/phase-8/052-external-sdk-protocol-fixtures.md`

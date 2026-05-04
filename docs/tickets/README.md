@@ -150,7 +150,7 @@ Ticket pack: [phase-8/README.md](phase-8/README.md)
 
 - [050-connect-activation-contract.md](phase-8/050-connect-activation-contract.md) `[baseline shipped]` Authenticated connect lifecycle contract and operator runtime route baseline
 - [051-wasm-host-abi-contract.md](phase-8/051-wasm-host-abi-contract.md) `[delayed]` Component Model host ABI and deny-by-default sandbox contract, retained but lower priority than duplex voice
-- [052-external-sdk-protocol-fixtures.md](phase-8/052-external-sdk-protocol-fixtures.md) `[planned]` Versioned external SDK protocol fixtures and acceptance gates before SDK/transport expansion
+- [052-external-sdk-protocol-fixtures.md](phase-8/052-external-sdk-protocol-fixtures.md) `[baseline shipped]` Versioned external SDK protocol fixtures and acceptance gates before SDK/transport expansion
 
 ## Queue Maintenance Rules
 

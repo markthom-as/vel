@@ -1,0 +1,258 @@
+{
+  "schema_version": "external_sdk_protocol_fixtures.v1",
+  "valid_envelopes": [
+    {
+      "id": "valid_launch_request",
+      "description": "SDK launch request for a supervised local command runtime with scoped read capability.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_launch_001",
+        "sent_at": "2026-05-04T12:00:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_launch"
+        },
+        "payload": {
+          "kind": "launch_request",
+          "manifest": {
+            "manifest_id": "manifest_local_agent",
+            "runtime_kind": "local_command",
+            "working_directory": "/tmp/vel-sdk-fixture"
+          },
+          "command": ["/bin/sh", "-lc", "printf ready"],
+          "capability_allowlist": [
+            {
+              "scope": "read:context",
+              "action": "read"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "valid_heartbeat_minor_version",
+      "description": "Minor-version additive compatibility gate for a heartbeat renewal.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1.1",
+        "message_id": "msg_heartbeat_001",
+        "sent_at": "2026-05-04T12:01:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_heartbeat"
+        },
+        "payload": {
+          "kind": "heartbeat",
+          "lease_id": "run_sdk_launch",
+          "status": "healthy"
+        }
+      }
+    },
+    {
+      "id": "valid_capability_request",
+      "description": "First-class capability request before a side-effecting action.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_capability_001",
+        "sent_at": "2026-05-04T12:02:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_capability"
+        },
+        "payload": {
+          "kind": "capability_request",
+          "requests": [
+            {
+              "name": "context.read",
+              "scope": "today_brief",
+              "reason": "Need current context for the operator-approved task."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "valid_action_request",
+      "description": "Action batch request with an explainable read-only action.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_action_001",
+        "sent_at": "2026-05-04T12:03:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_action"
+        },
+        "payload": {
+          "kind": "action_batch_submit",
+          "batch_id": "batch_read_context_001",
+          "actions": [
+            {
+              "kind": "read_context",
+              "query": "current_context"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "valid_denied_capability",
+      "description": "Denied capability outcome is explicit instead of a generic action result.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_denied_001",
+        "sent_at": "2026-05-04T12:04:00Z",
+        "sender": {
+          "node_id": "node_authority",
+          "actor_id": "veld",
+          "actor_kind": "authority"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_denied"
+        },
+        "payload": {
+          "kind": "capability_denied",
+          "request_name": "provider.write",
+          "scope": "todoist:write",
+          "reason": "Provider write capability is outside the approved launch allowlist."
+        }
+      }
+    },
+    {
+      "id": "valid_expired_lease_terminal",
+      "description": "Expired lease is a first-class terminal state.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_terminal_001",
+        "sent_at": "2026-05-04T12:05:00Z",
+        "sender": {
+          "node_id": "node_authority",
+          "actor_id": "veld",
+          "actor_kind": "authority"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_terminal"
+        },
+        "payload": {
+          "kind": "terminal_state",
+          "lease_id": "run_sdk_launch",
+          "status": "expired",
+          "reason": "heartbeat_deadline_exceeded"
+        }
+      }
+    },
+    {
+      "id": "valid_protocol_error",
+      "description": "Protocol error outcome for deterministic SDK handling.",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_error_001",
+        "sent_at": "2026-05-04T12:06:00Z",
+        "sender": {
+          "node_id": "node_authority",
+          "actor_id": "veld",
+          "actor_kind": "authority"
+        },
+        "trace": {
+          "run_id": "run_sdk_launch",
+          "trace_id": "trace_sdk_error"
+        },
+        "payload": {
+          "kind": "protocol_error",
+          "code": "unsupported_message_type",
+          "message": "The requested protocol message type is not supported by this authority.",
+          "retryable": false
+        }
+      }
+    }
+  ],
+  "invalid_envelopes": [
+    {
+      "id": "unknown_major_version",
+      "expected_error": "unsupported_version",
+      "envelope": {
+        "protocol_version": "vel_protocol/v2",
+        "message_id": "msg_unknown_major",
+        "sent_at": "2026-05-04T12:10:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_unknown_major",
+          "trace_id": "trace_unknown_major"
+        },
+        "payload": {
+          "kind": "heartbeat",
+          "lease_id": "run_unknown_major",
+          "status": "healthy"
+        }
+      }
+    },
+    {
+      "id": "unknown_message_type",
+      "expected_error": "unknown_message_type",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "message_id": "msg_unknown_type",
+        "sent_at": "2026-05-04T12:11:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_unknown_type",
+          "trace_id": "trace_unknown_type"
+        },
+        "payload": {
+          "kind": "ambient_provider_request",
+          "provider": "todoist"
+        }
+      }
+    },
+    {
+      "id": "missing_required_field",
+      "expected_error": "missing_required_field",
+      "envelope": {
+        "protocol_version": "vel_protocol/v1",
+        "sent_at": "2026-05-04T12:12:00Z",
+        "sender": {
+          "node_id": "node_sdk",
+          "actor_id": "sdk_reference",
+          "actor_kind": "external_limb"
+        },
+        "trace": {
+          "run_id": "run_missing_field",
+          "trace_id": "trace_missing_field"
+        },
+        "payload": {
+          "kind": "heartbeat",
+          "lease_id": "run_missing_field",
+          "status": "healthy"
+        }
+      }
+    }
+  ]
+}

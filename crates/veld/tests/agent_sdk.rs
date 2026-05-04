@@ -13,7 +13,10 @@ use vel_core::{
     CapabilityDescriptor, FilesystemAccessPolicy, NetworkAccessPolicy, SandboxCapabilityPolicy,
     SandboxPolicyMode, SandboxResourceLimits,
 };
-use vel_protocol::{CapabilityRequest, ProtocolPayload, ProtocolTraceContext};
+use vel_protocol::{
+    CapabilityRequest, ProtocolEnvelope, ProtocolPayload, ProtocolSender, ProtocolTraceContext,
+    CURRENT_PROTOCOL_VERSION,
+};
 use vel_storage::Storage;
 use veld::{
     app::build_app_with_state, policy_config::PolicyConfig, services::agent_protocol,
@@ -226,6 +229,37 @@ async fn agent_sdk_flow_handles_handshake_heartbeat_and_scoped_action_batch() {
     assert!(connect_run
         .capabilities_json
         .contains("execute:action_batch"));
+}
+
+#[tokio::test]
+async fn agent_sdk_protocol_rejects_outcome_payloads_as_inbound_requests() {
+    let state = test_state().await;
+    let envelope = ProtocolEnvelope {
+        protocol_version: CURRENT_PROTOCOL_VERSION.to_string(),
+        message_id: "msg_inbound_error".to_string(),
+        sent_at: "2026-05-04T12:06:00Z".to_string(),
+        sender: ProtocolSender {
+            node_id: "node_sdk".to_string(),
+            actor_id: "sdk_reference".to_string(),
+            actor_kind: "external_limb".to_string(),
+        },
+        trace: trace(),
+        payload: ProtocolPayload::ProtocolError {
+            code: "unsupported_message_type".to_string(),
+            message: "Outbound protocol errors must not be accepted as SDK requests.".to_string(),
+            retryable: false,
+        },
+    };
+
+    let error =
+        agent_protocol::handle_envelope(&state, &envelope, &sandbox_policy(), &runtime_allowlist())
+            .await
+            .expect_err("outcome payloads should fail closed when sent inbound");
+
+    assert_eq!(
+        error.to_string(),
+        "runtime outcome payloads are not accepted as inbound SDK requests"
+    );
 }
 
 #[tokio::test]

@@ -312,6 +312,12 @@
       "schema": "config/schemas/agent-inspect.schema.json"
     },
     {
+      "id": "external_sdk_protocol_fixtures_example",
+      "path": "config/examples/external-sdk-protocol-fixtures.example.json",
+      "kind": "external_sdk_protocol_fixtures",
+      "schema": "config/schemas/external-sdk-protocol-fixtures.schema.json"
+    },
+    {
       "id": "apple_embedded_runtime_profile_example",
       "path": "config/examples/apple-embedded-runtime-profile.example.json",
       "kind": "apple_embedded_runtime_profile",
@@ -346,6 +352,7 @@
     "docs/tickets/phase-1/022-data-sources-and-connector-architecture.md",
     "docs/tickets/phase-1/023-self-awareness-and-supervised-self-modification.md",
     "docs/tickets/phase-1/024-machine-readable-schema-and-manifest-publication.md",
-    "docs/tickets/phase-1/025-config-and-contract-fixture-parity.md"
+    "docs/tickets/phase-1/025-config-and-contract-fixture-parity.md",
+    "docs/tickets/phase-8/052-external-sdk-protocol-fixtures.md"
   ]
 }

@@ -51,8 +51,14 @@ pub async fn handle_envelope(
             )
             .await
         }
-        ProtocolPayload::ActionResult { .. } => Err(AppError::bad_request(
-            "action_result is runtime-emitted only",
+        ProtocolPayload::LaunchRequest { .. } => Err(AppError::bad_request(
+            "launch_request must use connect runtime transport",
+        )),
+        ProtocolPayload::CapabilityDenied { .. }
+        | ProtocolPayload::TerminalState { .. }
+        | ProtocolPayload::ProtocolError { .. }
+        | ProtocolPayload::ActionResult { .. } => Err(AppError::bad_request(
+            "runtime outcome payloads are not accepted as inbound SDK requests",
         )),
     }
 }

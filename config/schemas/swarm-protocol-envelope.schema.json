@@ -96,9 +96,82 @@
           "properties": {
             "kind": { "const": "action_batch_submit" },
             "batch_id": { "type": "string", "minLength": 1 },
-            "actions": { "type": "array", "items": { "type": "object" } }
+            "actions": {
+              "type": "array",
+              "items": { "type": "object" },
+              "minItems": 1
+            }
           },
           "required": ["kind", "batch_id", "actions"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "launch_request" },
+            "manifest": {
+              "type": "object",
+              "properties": {
+                "manifest_id": { "type": "string", "minLength": 1 },
+                "runtime_kind": { "type": "string", "minLength": 1 },
+                "working_directory": { "type": "string", "minLength": 1 }
+              },
+              "required": ["manifest_id", "runtime_kind", "working_directory"],
+              "additionalProperties": false
+            },
+            "command": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "minItems": 1
+            },
+            "capability_allowlist": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "scope": { "type": "string", "minLength": 1 },
+                  "resource": { "type": "string", "minLength": 1 },
+                  "action": { "type": "string", "minLength": 1 }
+                },
+                "required": ["scope", "action"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["kind", "manifest", "command"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "capability_denied" },
+            "request_name": { "type": "string", "minLength": 1 },
+            "scope": { "type": "string", "minLength": 1 },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "required": ["kind", "request_name", "scope", "reason"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "terminal_state" },
+            "lease_id": { "type": "string", "minLength": 1 },
+            "status": { "type": "string", "minLength": 1 },
+            "reason": { "type": "string", "minLength": 1 }
+          },
+          "required": ["kind", "lease_id", "status", "reason"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": { "const": "protocol_error" },
+            "code": { "type": "string", "minLength": 1 },
+            "message": { "type": "string", "minLength": 1 },
+            "retryable": { "type": "boolean" }
+          },
+          "required": ["kind", "code", "message"],
           "additionalProperties": false
         },
         {

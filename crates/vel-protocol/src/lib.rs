@@ -26,6 +26,14 @@ pub struct CapabilityRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProtocolCapabilityGrant {
+    pub scope: String,
+    #[serde(default)]
+    pub resource: Option<String>,
+    pub action: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProtocolManifestReference {
     pub manifest_id: String,
     pub runtime_kind: String,
@@ -48,9 +56,31 @@ pub enum ProtocolPayload {
     CapabilityRequest {
         requests: Vec<CapabilityRequest>,
     },
+    LaunchRequest {
+        manifest: ProtocolManifestReference,
+        command: Vec<String>,
+        #[serde(default)]
+        capability_allowlist: Vec<ProtocolCapabilityGrant>,
+    },
     ActionBatchSubmit {
         batch_id: String,
         actions: Vec<Value>,
+    },
+    CapabilityDenied {
+        request_name: String,
+        scope: String,
+        reason: String,
+    },
+    TerminalState {
+        lease_id: String,
+        status: String,
+        reason: String,
+    },
+    ProtocolError {
+        code: String,
+        message: String,
+        #[serde(default)]
+        retryable: bool,
     },
     ActionResult {
         batch_id: String,
@@ -84,7 +114,7 @@ pub enum ProtocolValidationError {
 
 impl ProtocolEnvelope {
     pub fn validate(&self) -> Result<(), ProtocolValidationError> {
-        if self.protocol_version != CURRENT_PROTOCOL_VERSION {
+        if !is_supported_protocol_version(&self.protocol_version) {
             return Err(ProtocolValidationError::UnsupportedVersion(
                 self.protocol_version.clone(),
             ));
@@ -109,9 +139,113 @@ impl ProtocolEnvelope {
                 return Err(ProtocolValidationError::HandshakeVersionMismatch);
             }
         }
+        validate_payload(&self.payload)?;
 
         Ok(())
     }
+}
+
+fn is_supported_protocol_version(version: &str) -> bool {
+    version == CURRENT_PROTOCOL_VERSION
+        || version
+            .strip_prefix("vel_protocol/v1.")
+            .is_some_and(|minor| !minor.is_empty() && minor.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn validate_payload(payload: &ProtocolPayload) -> Result<(), ProtocolValidationError> {
+    match payload {
+        ProtocolPayload::Handshake {
+            protocol_version,
+            sdk_name,
+            sdk_version,
+            requested_capabilities,
+        } => {
+            validate_non_empty("payload.protocol_version", protocol_version)?;
+            validate_non_empty("payload.sdk_name", sdk_name)?;
+            validate_non_empty("payload.sdk_version", sdk_version)?;
+            for request in requested_capabilities {
+                validate_capability_request(request)?;
+            }
+        }
+        ProtocolPayload::Heartbeat { lease_id, status } => {
+            validate_non_empty("payload.lease_id", lease_id)?;
+            validate_non_empty("payload.status", status)?;
+        }
+        ProtocolPayload::CapabilityRequest { requests } => {
+            for request in requests {
+                validate_capability_request(request)?;
+            }
+        }
+        ProtocolPayload::LaunchRequest {
+            manifest,
+            command,
+            capability_allowlist,
+        } => {
+            validate_non_empty("payload.manifest.manifest_id", &manifest.manifest_id)?;
+            validate_non_empty("payload.manifest.runtime_kind", &manifest.runtime_kind)?;
+            validate_non_empty(
+                "payload.manifest.working_directory",
+                &manifest.working_directory,
+            )?;
+            if command.is_empty() {
+                return Err(ProtocolValidationError::EmptyField("payload.command"));
+            }
+            for part in command {
+                validate_non_empty("payload.command[]", part)?;
+            }
+            for grant in capability_allowlist {
+                validate_non_empty("payload.capability_allowlist[].scope", &grant.scope)?;
+                validate_non_empty("payload.capability_allowlist[].action", &grant.action)?;
+            }
+        }
+        ProtocolPayload::ActionBatchSubmit { batch_id, actions } => {
+            validate_non_empty("payload.batch_id", batch_id)?;
+            if actions.is_empty() {
+                return Err(ProtocolValidationError::EmptyField("payload.actions"));
+            }
+        }
+        ProtocolPayload::CapabilityDenied {
+            request_name,
+            scope,
+            reason,
+        } => {
+            validate_non_empty("payload.request_name", request_name)?;
+            validate_non_empty("payload.scope", scope)?;
+            validate_non_empty("payload.reason", reason)?;
+        }
+        ProtocolPayload::TerminalState {
+            lease_id,
+            status,
+            reason,
+        } => {
+            validate_non_empty("payload.lease_id", lease_id)?;
+            validate_non_empty("payload.status", status)?;
+            validate_non_empty("payload.reason", reason)?;
+        }
+        ProtocolPayload::ProtocolError {
+            code,
+            message,
+            retryable: _,
+        } => {
+            validate_non_empty("payload.code", code)?;
+            validate_non_empty("payload.message", message)?;
+        }
+        ProtocolPayload::ActionResult {
+            batch_id,
+            outcome,
+            details: _,
+        } => {
+            validate_non_empty("payload.batch_id", batch_id)?;
+            validate_non_empty("payload.outcome", outcome)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_capability_request(request: &CapabilityRequest) -> Result<(), ProtocolValidationError> {
+    validate_non_empty("payload.capability.name", &request.name)?;
+    validate_non_empty("payload.capability.scope", &request.scope)?;
+    validate_non_empty("payload.capability.reason", &request.reason)
 }
 
 fn validate_non_empty(field: &'static str, value: &str) -> Result<(), ProtocolValidationError> {
@@ -124,7 +258,8 @@ fn validate_non_empty(field: &'static str, value: &str) -> Result<(), ProtocolVa
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{fs, path::Path};
+    use serde_json::Value as JsonValue;
+    use std::{collections::BTreeSet, fs, path::Path};
 
     fn repo_file(relative: &str) -> String {
         fs::read_to_string(
@@ -163,6 +298,92 @@ mod tests {
         envelope
             .validate()
             .expect("rendered template should validate");
+    }
+
+    #[test]
+    fn external_sdk_protocol_fixtures_validate_and_fail_closed() {
+        let raw = repo_file("config/examples/external-sdk-protocol-fixtures.example.json");
+        let lower = raw.to_ascii_lowercase();
+        for forbidden in ["api_key", "credential", "password", "secret", "token"] {
+            assert!(
+                !lower.contains(forbidden),
+                "fixture bundle must not contain raw credential words: {forbidden}"
+            );
+        }
+
+        let fixtures: JsonValue =
+            serde_json::from_str(&raw).expect("fixture bundle should parse as JSON");
+        let valid = fixtures["valid_envelopes"]
+            .as_array()
+            .expect("valid fixtures should be an array");
+        let mut valid_ids = BTreeSet::new();
+        for case in valid {
+            let id = case["id"].as_str().expect("fixture id");
+            valid_ids.insert(id.to_string());
+            let envelope: ProtocolEnvelope = serde_json::from_value(case["envelope"].clone())
+                .unwrap_or_else(|error| panic!("{id} should deserialize: {error}"));
+            envelope
+                .validate()
+                .unwrap_or_else(|error| panic!("{id} should validate: {error}"));
+        }
+        for required in [
+            "valid_launch_request",
+            "valid_heartbeat_minor_version",
+            "valid_capability_request",
+            "valid_action_request",
+            "valid_denied_capability",
+            "valid_expired_lease_terminal",
+            "valid_protocol_error",
+        ] {
+            assert!(
+                valid_ids.contains(required),
+                "missing required fixture id {required}"
+            );
+        }
+
+        let invalid = fixtures["invalid_envelopes"]
+            .as_array()
+            .expect("invalid fixtures should be an array");
+        for case in invalid {
+            let id = case["id"].as_str().expect("fixture id");
+            let expected_error = case["expected_error"].as_str().expect("expected error");
+            match expected_error {
+                "unsupported_version" => {
+                    let envelope: ProtocolEnvelope =
+                        serde_json::from_value(case["envelope"].clone())
+                            .expect("unsupported-version fixture should deserialize");
+                    assert_eq!(
+                        envelope.validate().expect_err("version should fail"),
+                        ProtocolValidationError::UnsupportedVersion("vel_protocol/v2".to_string())
+                    );
+                }
+                "unknown_message_type" | "missing_required_field" => {
+                    assert!(
+                        serde_json::from_value::<ProtocolEnvelope>(case["envelope"].clone())
+                            .is_err(),
+                        "{id} should fail before validation"
+                    );
+                }
+                other => panic!("unexpected expected_error {other}"),
+            }
+        }
+
+        let schema: JsonValue = serde_json::from_str(&repo_file(
+            "config/schemas/external-sdk-protocol-fixtures.schema.json",
+        ))
+        .expect("fixture schema should parse");
+        assert_eq!(schema["title"], "ExternalSdkProtocolFixtures");
+
+        let manifest: JsonValue =
+            serde_json::from_str(&repo_file("config/contracts-manifest.json"))
+                .expect("contracts manifest should parse");
+        let examples = manifest["contract_examples"]
+            .as_array()
+            .expect("contract examples should be an array");
+        assert!(examples.iter().any(|entry| {
+            entry["path"] == "config/examples/external-sdk-protocol-fixtures.example.json"
+                && entry["schema"] == "config/schemas/external-sdk-protocol-fixtures.schema.json"
+        }));
     }
 
     #[test]
