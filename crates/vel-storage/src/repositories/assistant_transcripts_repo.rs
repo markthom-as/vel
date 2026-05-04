@@ -1,4 +1,3 @@
-use serde_json::json;
 use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use time::OffsetDateTime;
 
@@ -58,21 +57,79 @@ pub(crate) async fn list_assistant_transcripts_by_conversation(
     .fetch_all(pool)
     .await?;
 
-    rows.into_iter()
-        .map(|row| {
-            let metadata_str: String = row.try_get("metadata_json")?;
-            Ok(AssistantTranscriptRecord {
-                id: row.try_get("id")?,
-                source: row.try_get("source")?,
-                conversation_id: row.try_get("conversation_id")?,
-                message_id: row.try_get("message_id")?,
-                timestamp: row.try_get("timestamp")?,
-                role: row.try_get("role")?,
-                content: row.try_get("content")?,
-                metadata_json: serde_json::from_str(&metadata_str).unwrap_or_else(|_| json!({})),
-                created_at: row.try_get("created_at")?,
-            })
-        })
-        .collect::<Result<Vec<_>, sqlx::Error>>()
-        .map_err(StorageError::from)
+    rows.into_iter().map(map_transcript_row).collect()
+}
+
+fn map_transcript_row(
+    row: sqlx::sqlite::SqliteRow,
+) -> Result<AssistantTranscriptRecord, StorageError> {
+    let id: String = row.try_get("id")?;
+    let metadata_str: String = row.try_get("metadata_json")?;
+    let metadata_json = serde_json::from_str(&metadata_str).map_err(|error| {
+        StorageError::DataCorrupted(format!(
+            "assistant transcript {id} metadata_json invalid: {error}"
+        ))
+    })?;
+    Ok(AssistantTranscriptRecord {
+        id,
+        source: row.try_get("source")?,
+        conversation_id: row.try_get("conversation_id")?,
+        message_id: row.try_get("message_id")?,
+        timestamp: row.try_get("timestamp")?,
+        role: row.try_get("role")?,
+        content: row.try_get("content")?,
+        metadata_json,
+        created_at: row.try_get("created_at")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+
+    async fn test_pool() -> SqlitePool {
+        let pool = SqlitePool::connect(":memory:").await.unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        pool
+    }
+
+    #[tokio::test]
+    async fn invalid_assistant_transcript_metadata_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        insert_assistant_transcript(
+            &pool,
+            AssistantTranscriptInsert {
+                id: "tr_test_1".to_string(),
+                source: "codex".to_string(),
+                conversation_id: "conv_test_1".to_string(),
+                message_id: Some("msg_test_1".to_string()),
+                timestamp: 1_700_000_000,
+                role: "assistant".to_string(),
+                content: "noted".to_string(),
+                metadata_json: json!({"origin":"test"}),
+            },
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("UPDATE assistant_transcripts SET metadata_json = '{' WHERE id = ?")
+            .bind("tr_test_1")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = list_assistant_transcripts_by_conversation(&pool, "conv_test_1")
+            .await
+            .expect_err("invalid metadata should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("assistant transcript")
+                    && message.contains("metadata_json")
+        ));
+    }
 }

@@ -3027,4 +3027,25 @@ mod tests {
             .unwrap();
         assert_eq!(secret_keys, vec!["integration_todoist_secrets"]);
     }
+
+    #[tokio::test]
+    async fn invalid_setting_json_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        sqlx::query("INSERT INTO settings (key, value_json) VALUES (?, ?)")
+            .bind("timezone")
+            .bind("{")
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = settings_repo::get_all_settings(&pool)
+            .await
+            .expect_err("invalid setting JSON should not be hidden");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("setting timezone")
+        ));
+    }
 }

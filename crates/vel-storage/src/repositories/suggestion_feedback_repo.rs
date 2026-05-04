@@ -28,7 +28,9 @@ pub(crate) async fn insert_suggestion_feedback_in_tx(
     let payload_str = input
         .payload_json
         .as_ref()
-        .map(|v| v.to_string())
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| StorageError::Validation(error.to_string()))?
         .unwrap_or_else(|| "{}".to_string());
 
     sqlx::query(

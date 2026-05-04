@@ -217,7 +217,9 @@ pub(crate) async fn insert_suggestion_evidence_in_tx(
     let evidence_str = input
         .evidence_json
         .as_ref()
-        .map(|v| serde_json::to_string(v).unwrap_or_else(|_| "{}".to_string()));
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| StorageError::Validation(error.to_string()))?;
 
     sqlx::query(
         r#"

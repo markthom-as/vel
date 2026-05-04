@@ -338,9 +338,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `069-client-sync-action-write-integrity.md`
 *   *Status*: shipped — client sync actions now reject when required nudge lifecycle, related commitment, or capture-created signal writes fail.
 
-### 6.25 Storage JSON Corruption Surfacing **[PLANNED]**
+### 6.25 Storage JSON Corruption Surfacing **[BASELINE SHIPPED]**
 *   *Ticket*: `070-storage-json-corruption-surfacing.md`
-*   *Status*: planned — durable JSON parse failures should surface as storage corruption instead of silently becoming empty values.
+*   *Status*: shipped — commitment, signal, nudge, assistant transcript, setting, artifact, and inferred-state JSON read failures now surface as `StorageError::DataCorrupted`; adjacent write-side serialization fallbacks no longer silently write `{}`.
 
 ### 6.26 Storage Error Boundary Classification **[PLANNED]**
 *   *Ticket*: `071-storage-error-boundary-classification.md`

@@ -336,9 +336,13 @@ pub(crate) async fn list_nudge_events_in_tx(
 }
 
 fn map_nudge_row(row: &sqlx::sqlite::SqliteRow) -> Result<NudgeRecord, StorageError> {
+    let nudge_id: String = row.try_get("nudge_id")?;
     let metadata_json: String = row.try_get("metadata_json")?;
+    let metadata_json = serde_json::from_str(&metadata_json).map_err(|error| {
+        StorageError::DataCorrupted(format!("nudge {nudge_id} metadata_json invalid: {error}"))
+    })?;
     Ok(NudgeRecord {
-        nudge_id: row.try_get("nudge_id")?,
+        nudge_id,
         nudge_type: row.try_get("nudge_type")?,
         level: row.try_get("level")?,
         state: row.try_get("state")?,
@@ -349,18 +353,21 @@ fn map_nudge_row(row: &sqlx::sqlite::SqliteRow) -> Result<NudgeRecord, StorageEr
         resolved_at: row.try_get("resolved_at")?,
         signals_snapshot_json: row.try_get("signals_snapshot_json")?,
         inference_snapshot_json: row.try_get("inference_snapshot_json")?,
-        metadata_json: serde_json::from_str(&metadata_json).unwrap_or_else(|_| json!({})),
+        metadata_json,
     })
 }
 
 fn map_nudge_event_row(row: &sqlx::sqlite::SqliteRow) -> Result<NudgeEventRecord, StorageError> {
+    let id: String = row.try_get("id")?;
     let payload_json = row.try_get::<String, _>("payload_json")?;
+    let payload_json = serde_json::from_str(&payload_json).map_err(|error| {
+        StorageError::DataCorrupted(format!("nudge event {id} payload_json invalid: {error}"))
+    })?;
     Ok(NudgeEventRecord {
-        id: row.try_get("id")?,
+        id,
         nudge_id: row.try_get("nudge_id")?,
         event_type: row.try_get("event_type")?,
-        payload_json: serde_json::from_str(&payload_json)
-            .unwrap_or(JsonValue::Object(Default::default())),
+        payload_json,
         timestamp: row.try_get("timestamp")?,
         created_at: row.try_get("created_at")?,
     })
@@ -472,6 +479,59 @@ mod tests {
 
         let count = count_nudge_events(&pool).await.unwrap();
         assert_eq!(count, 2);
+    }
+
+    #[tokio::test]
+    async fn invalid_nudge_metadata_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        let nudge_id = insert_nudge(&pool, sample_nudge("open")).await.unwrap();
+
+        sqlx::query("UPDATE nudges SET metadata_json = '{' WHERE nudge_id = ?")
+            .bind(&nudge_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = get_nudge(&pool, &nudge_id)
+            .await
+            .expect_err("invalid metadata should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("nudge") && message.contains("metadata_json")
+        ));
+    }
+
+    #[tokio::test]
+    async fn invalid_nudge_event_payload_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        let nudge_id = insert_nudge(&pool, sample_nudge("open")).await.unwrap();
+        let event_id = insert_nudge_event(
+            &pool,
+            &nudge_id,
+            "nudge_created",
+            r#"{"channel":"local"}"#,
+            1_700_000_100,
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("UPDATE nudge_events SET payload_json = '{' WHERE id = ?")
+            .bind(&event_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = list_nudge_events(&pool, &nudge_id, 10)
+            .await
+            .expect_err("invalid payload should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("nudge event") && message.contains("payload_json")
+        ));
     }
 
     #[tokio::test]

@@ -1,6 +1,6 @@
 ---
 title: Storage JSON Corruption Surfacing
-status: planned
+status: baseline shipped
 surface: storage, backend
 ---
 
@@ -25,5 +25,12 @@ Several repositories parse persisted JSON with `unwrap_or_else` fallbacks to `{}
 
 ## Verification
 
-- `cargo test -p vel-storage json_corruption`
+- `cargo test -p vel-storage invalid_commitment_metadata_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_signal_payload_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_nudge_metadata_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_nudge_event_payload_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_assistant_transcript_metadata_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_setting_json_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_artifact_metadata_surfaces_data_corruption`
+- `cargo test -p vel-storage invalid_inferred_state_context_surfaces_data_corruption`
 - `cargo fmt --all --check`

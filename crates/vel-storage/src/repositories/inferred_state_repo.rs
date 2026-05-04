@@ -72,13 +72,19 @@ pub(crate) async fn count_inferred_state(pool: &SqlitePool) -> Result<i64, Stora
 fn map_inferred_state_row(
     row: &sqlx::sqlite::SqliteRow,
 ) -> Result<InferredStateRecord, StorageError> {
+    let state_id: String = row.try_get("state_id")?;
     let context_str: String = row.try_get("context_json")?;
+    let context_json = serde_json::from_str(&context_str).map_err(|error| {
+        StorageError::DataCorrupted(format!(
+            "inferred state {state_id} context_json invalid: {error}"
+        ))
+    })?;
     Ok(InferredStateRecord {
-        state_id: row.try_get("state_id")?,
+        state_id,
         state_name: row.try_get("state_name")?,
         confidence: row.try_get("confidence")?,
         timestamp: row.try_get("timestamp")?,
-        context_json: serde_json::from_str(&context_str).unwrap_or_else(|_| json!({})),
+        context_json,
         created_at: row.try_get("created_at")?,
     })
 }
@@ -171,6 +177,38 @@ mod tests {
             .await
             .unwrap();
         assert!(rows.is_empty());
+    }
+
+    #[tokio::test]
+    async fn invalid_inferred_state_context_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        let state_id = insert_inferred_state(
+            &pool,
+            InferredStateInsert {
+                state_name: "focus".to_string(),
+                confidence: Some("high".to_string()),
+                timestamp: 1_700_000_100,
+                context_json: Some(json!({"mode":"deep"})),
+            },
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("UPDATE inferred_state SET context_json = '{' WHERE state_id = ?")
+            .bind(&state_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = list_inferred_state_recent(&pool, Some("focus"), 10)
+            .await
+            .expect_err("invalid context should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("inferred state") && message.contains("context_json")
+        ));
     }
 
     #[tokio::test]

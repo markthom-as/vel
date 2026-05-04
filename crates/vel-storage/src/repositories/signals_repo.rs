@@ -128,14 +128,18 @@ pub(crate) async fn list_signals_by_ids(
 }
 
 fn map_signal_row(row: &sqlx::sqlite::SqliteRow) -> Result<SignalRecord, StorageError> {
+    let signal_id: String = row.try_get("signal_id")?;
     let payload_str: String = row.try_get("payload_json")?;
+    let payload_json = serde_json::from_str(&payload_str).map_err(|error| {
+        StorageError::DataCorrupted(format!("signal {signal_id} payload_json invalid: {error}"))
+    })?;
     Ok(SignalRecord {
-        signal_id: row.try_get("signal_id")?,
+        signal_id,
         signal_type: row.try_get("signal_type")?,
         source: row.try_get("source")?,
         source_ref: row.try_get("source_ref")?,
         timestamp: row.try_get("timestamp")?,
-        payload_json: serde_json::from_str(&payload_str).unwrap_or_else(|_| json!({})),
+        payload_json,
         created_at: row.try_get("created_at")?,
     })
 }
@@ -245,5 +249,38 @@ mod tests {
         assert!(listed.iter().all(|signal| signal.timestamp < 1_700_001_000));
         assert_eq!(listed[0].timestamp, 1_700_000_200);
         assert_eq!(listed[1].timestamp, 1_700_000_100);
+    }
+
+    #[tokio::test]
+    async fn invalid_signal_payload_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        let signal_id = insert_signal(
+            &pool,
+            SignalInsert {
+                signal_type: "capture_created".to_string(),
+                source: "client".to_string(),
+                source_ref: Some("capture-1".to_string()),
+                timestamp: 1_700_000_000,
+                payload_json: Some(json!({"content":"hello"})),
+            },
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("UPDATE signals SET payload_json = '{' WHERE signal_id = ?")
+            .bind(&signal_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = list_signals(&pool, Some("capture_created"), None, 10)
+            .await
+            .expect_err("invalid payload should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("signal") && message.contains("payload_json")
+        ));
     }
 }

@@ -149,6 +149,7 @@ pub(crate) async fn list_artifacts_for_run(
 }
 
 fn map_artifact_row(row: &sqlx::sqlite::SqliteRow) -> Result<ArtifactRecord, StorageError> {
+    let artifact_id: String = row.try_get("artifact_id")?;
     let storage_kind_str: String = row.try_get("storage_kind")?;
     let storage_kind = storage_kind_str
         .parse()
@@ -158,9 +159,14 @@ fn map_artifact_row(row: &sqlx::sqlite::SqliteRow) -> Result<ArtifactRecord, Sto
     let sync_class_str: String = row.try_get("sync_class")?;
     let sync_class = parse_sync_class(&sync_class_str)?;
     let metadata_str: String = row.try_get("metadata_json")?;
+    let metadata_json = serde_json::from_str(&metadata_str).map_err(|error| {
+        StorageError::DataCorrupted(format!(
+            "artifact {artifact_id} metadata_json invalid: {error}"
+        ))
+    })?;
 
     Ok(ArtifactRecord {
-        artifact_id: ArtifactId::from(row.try_get::<String, _>("artifact_id")?),
+        artifact_id: ArtifactId::from(artifact_id),
         artifact_type: row.try_get("artifact_type")?,
         title: row.try_get("title")?,
         mime_type: row.try_get("mime_type")?,
@@ -170,8 +176,7 @@ fn map_artifact_row(row: &sqlx::sqlite::SqliteRow) -> Result<ArtifactRecord, Sto
         sync_class,
         content_hash: row.try_get("content_hash")?,
         size_bytes: row.try_get("size_bytes")?,
-        metadata_json: serde_json::from_str(&metadata_str)
-            .unwrap_or_else(|_| serde_json::json!({})),
+        metadata_json,
         created_at: row.try_get("created_at")?,
         updated_at: row.try_get("updated_at")?,
     })
@@ -272,6 +277,33 @@ mod tests {
         let listed = list_artifacts(&pool, 1).await.unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].artifact_id, second);
+    }
+
+    #[tokio::test]
+    async fn invalid_artifact_metadata_surfaces_data_corruption() {
+        let pool = test_pool().await;
+        let artifact_id = create_artifact(
+            &pool,
+            sample_artifact_input("transcript", "file:///tmp/transcript-corrupt.json"),
+        )
+        .await
+        .unwrap();
+
+        sqlx::query("UPDATE artifacts SET metadata_json = '{' WHERE artifact_id = ?")
+            .bind(artifact_id.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+
+        let error = get_artifact_by_id(&pool, artifact_id.as_ref())
+            .await
+            .expect_err("invalid metadata should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("artifact") && message.contains("metadata_json")
+        ));
     }
 
     #[tokio::test]

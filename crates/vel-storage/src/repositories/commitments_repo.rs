@@ -183,7 +183,8 @@ pub(crate) async fn update_commitment_in_tx(
         .unwrap_or_else(|| {
             normalized_commitment_metadata(&new_text, normalized_due_at, &c.metadata_json)
         });
-    let meta = serde_json::to_string(&normalized_metadata).unwrap_or_else(|_| "{}".to_string());
+    let meta = serde_json::to_string(&normalized_metadata)
+        .map_err(|error| StorageError::Validation(error.to_string()))?;
 
     sqlx::query(
         r#"
@@ -287,13 +288,15 @@ pub(crate) async fn list_commitment_dependencies_by_child(
 }
 
 fn map_commitment_row(row: &sqlx::sqlite::SqliteRow) -> Result<Commitment, StorageError> {
+    let id: String = row.try_get("id")?;
     let status: String = row.try_get("status")?;
     let created_at: i64 = row.try_get("created_at")?;
     let metadata_str: String = row.try_get("metadata_json")?;
-    let metadata_json =
-        serde_json::from_str(&metadata_str).unwrap_or_else(|_| serde_json::json!({}));
+    let metadata_json = serde_json::from_str(&metadata_str).map_err(|error| {
+        StorageError::DataCorrupted(format!("commitment {id} metadata_json invalid: {error}"))
+    })?;
     Ok(Commitment {
-        id: CommitmentId::from(row.try_get::<String, _>("id")?),
+        id: CommitmentId::from(id),
         text: row.try_get("text")?,
         source_type: row.try_get("source_type")?,
         source_id: row.try_get("source_id")?,
@@ -326,7 +329,7 @@ fn normalized_commitment_metadata(
 
 #[cfg(test)]
 mod tests {
-    use crate::db::{CommitmentInsert, Storage};
+    use crate::db::{CommitmentInsert, Storage, StorageError};
     use serde_json::json;
     use time::OffsetDateTime;
     use vel_core::CommitmentStatus;
@@ -435,5 +438,41 @@ mod tests {
             "afternoon"
         );
         assert_eq!(stored.metadata_json["scheduler_rules"]["fixed_start"], true);
+    }
+
+    #[tokio::test]
+    async fn invalid_commitment_metadata_surfaces_data_corruption() {
+        let storage = test_storage().await;
+        let id = storage
+            .insert_commitment(CommitmentInsert {
+                text: "Write repair plan".to_string(),
+                source_type: "manual".to_string(),
+                source_id: "corrupt-metadata-test".to_string(),
+                status: CommitmentStatus::Open,
+                due_at: None,
+                project: None,
+                commitment_kind: None,
+                metadata_json: Some(json!({"origin":"test"})),
+            })
+            .await
+            .unwrap();
+
+        sqlx::query("UPDATE commitments SET metadata_json = '{' WHERE id = ?")
+            .bind(id.as_ref())
+            .execute(storage.sql_pool())
+            .await
+            .unwrap();
+
+        let error = storage
+            .get_commitment_by_id(id.as_ref())
+            .await
+            .expect_err("invalid metadata should not be replaced with an empty object");
+
+        assert!(matches!(
+            error,
+            StorageError::DataCorrupted(message)
+                if message.contains("commitment")
+                    && message.contains("metadata_json")
+        ));
     }
 }
