@@ -52,7 +52,7 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 2. Add or reuse the smallest backend boundary needed to receive iOS duplex bridge events while preserving route-handler thinness. **Status: in progress; `POST /v1/apple/voice/duplex/events` now batch-applies typed speech events to the portable Rust state machine without persisting durable voice session state.**
 3. Add focused Rust tests for any new DTO, route, or service behavior. **Status: in progress; DTO wire shape and event-batch service behavior are covered.**
 4. Add focused Swift package tests for request encoding or client helper changes where practical. **Status: in progress; `VelAPI` has matching models, a client helper, and request/response coverage.**
-5. Run VeliOS on a physical iPhone and record evidence for listening, partial/final transcript submission, assistant playback, barge-in/cancel, and recovery.
+5. Run VeliOS on a physical iPhone and record evidence for listening, partial/final transcript submission, assistant playback, barge-in/cancel, and recovery. **Status: blocked on manual device interaction as of 2026-05-04; targeted install to iPhone `8BE64173-E259-5E0E-BE09-7AC12A2EBD96` succeeded, but CoreDevice denied launch because the physical phone was locked.**
 6. Update this ticket with shipped status, exact verification commands, and any remaining real-device caveats.
 
 # Acceptance Criteria
@@ -76,5 +76,6 @@ The goal is a real-device proof that iOS on-device speech can drive the portable
 - `make apple-build` **(passing for the iOS simulator app target, including the partial/final transcript bridge and playback cancel/recover bridge; real-device iPhone proof remains required before closeout)**
 - `make apple-list-devices` **(passing; physical iPhone `8BE64173-E259-5E0E-BE09-7AC12A2EBD96` is visible as available/paired)**
 - `APPLE_DEVICE_ID=8BE64173-E259-5E0E-BE09-7AC12A2EBD96 APPLE_WATCH_DEVICE_ID=1A76B2C5-C401-5828-AD85-A2CAFA8FFDA9 make apple-install-devices` **(iOS device build, signing, embedded bridge packaging, install, and launch succeeded after preserving extension bundle identifiers during device builds; manual iPhone voice-flow proof remains required before closeout)**
+- `APPLE_DEVELOPMENT_TEAM=XSG3QYM364 APPLE_DEVICE_ID=8BE64173-E259-5E0E-BE09-7AC12A2EBD96 make apple-install-ios-device` **(2026-05-04 targeted iPhone install succeeded for bundle `vel.VeliOS`; CoreDevice launch was denied because the physical phone was locked, so manual voice-flow proof remains required before closeout)**
 - iPhone real-device run of `VeliOS`, with evidence recorded in this ticket before closeout
 - `git diff --check -- docs/tickets/phase-7/048-ios-duplex-bridge-device-proof.md`
