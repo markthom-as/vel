@@ -44,6 +44,12 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 15. `058-phase-6-ticket-index-alignment.md` - complete
 16. `059-semantic-source-doctor-check.md` - complete
 17. `065-now-task-lane-local-completion.md` - complete
+18. `066-provider-secret-store-boundary.md` - planned
+19. `067-now-command-service-transaction.md` - planned
+20. `068-runtime-public-route-inventory.md` - planned
+21. `069-client-sync-action-write-integrity.md` - planned
+22. `070-storage-json-corruption-surfacing.md` - planned
+23. `071-storage-error-boundary-classification.md` - planned
 
 Future tickets may add broader sync reconciliation, storage migrations, hybrid retrieval, and additional diagnostics after the current proof slices land.
 

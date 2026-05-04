@@ -322,6 +322,30 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `059-semantic-source-doctor-check.md`
 *   *Status*: shipped — `vel doctor` now reports semantic-memory source-kind counts using the existing read-only storage grouping.
 
+### 6.21 Provider Secret Store Boundary **[PLANNED]**
+*   *Ticket*: `066-provider-secret-store-boundary.md`
+*   *Status*: planned — provider credentials should move behind a narrow local secret-store repository boundary instead of ordinary generic settings reads.
+
+### 6.22 Now Command Service Transaction **[PLANNED]**
+*   *Ticket*: `067-now-command-service-transaction.md`
+*   *Status*: planned — Now task mutation routes should delegate required local writes to service commands with transaction-aware storage boundaries.
+
+### 6.23 Runtime Public Route Inventory **[PLANNED]**
+*   *Ticket*: `068-runtime-public-route-inventory.md`
+*   *Status*: planned — runtime API documentation should match the live public route groups and their route-level guards.
+
+### 6.24 Client Sync Action Write Integrity **[PLANNED]**
+*   *Ticket*: `069-client-sync-action-write-integrity.md`
+*   *Status*: planned — client sync action results should not report success when required lifecycle or provenance writes fail.
+
+### 6.25 Storage JSON Corruption Surfacing **[PLANNED]**
+*   *Ticket*: `070-storage-json-corruption-surfacing.md`
+*   *Status*: planned — durable JSON parse failures should surface as storage corruption instead of silently becoming empty values.
+
+### 6.26 Storage Error Boundary Classification **[PLANNED]**
+*   *Ticket*: `071-storage-error-boundary-classification.md`
+*   *Status*: planned — `veld` should map storage validation, not-found, corruption, and internal failures to stable API error classes.
+
 ---
 
 ## Phase 7: Hybrid Duplex Voice Runtime

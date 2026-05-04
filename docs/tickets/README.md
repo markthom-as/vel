@@ -126,6 +126,12 @@ Ticket pack: [phase-6/README.md](phase-6/README.md)
 - [058-phase-6-ticket-index-alignment.md](phase-6/058-phase-6-ticket-index-alignment.md) `[baseline shipped]` Top-level Phase 6 ticket index alignment
 - [059-semantic-source-doctor-check.md](phase-6/059-semantic-source-doctor-check.md) `[baseline shipped]` CLI doctor semantic source-kind counts
 - [065-now-task-lane-local-completion.md](phase-6/065-now-task-lane-local-completion.md) `[baseline shipped]` Now task-lane local completion when external writeback is unavailable
+- [066-provider-secret-store-boundary.md](phase-6/066-provider-secret-store-boundary.md) `[planned]` Provider secrets read and write through a narrow local secret-store boundary
+- [067-now-command-service-transaction.md](phase-6/067-now-command-service-transaction.md) `[planned]` Now task mutations move from route handlers into transactional service commands
+- [068-runtime-public-route-inventory.md](phase-6/068-runtime-public-route-inventory.md) `[planned]` Runtime API docs and tests match the live public route inventory
+- [069-client-sync-action-write-integrity.md](phase-6/069-client-sync-action-write-integrity.md) `[planned]` Client sync action results reflect required lifecycle and provenance writes
+- [070-storage-json-corruption-surfacing.md](phase-6/070-storage-json-corruption-surfacing.md) `[planned]` Durable JSON parse failures surface as storage corruption instead of silent empty values
+- [071-storage-error-boundary-classification.md](phase-6/071-storage-error-boundary-classification.md) `[planned]` Storage errors map to stable API error classes at the app boundary
 
 ## Phase 7: Hybrid Duplex Voice Runtime
 
