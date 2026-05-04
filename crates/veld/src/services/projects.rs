@@ -156,7 +156,6 @@ fn map_project_storage_error(error: vel_storage::StorageError) -> AppError {
         {
             AppError::bad_request("project slug already exists")
         }
-        vel_storage::StorageError::Validation(message) => AppError::bad_request(message),
         other => other.into(),
     }
 }

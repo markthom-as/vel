@@ -39,6 +39,14 @@ impl AppError {
         }
     }
 
+    pub fn data_corrupted(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: "data_corrupted",
+            message: message.into(),
+        }
+    }
+
     pub fn forbidden(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::FORBIDDEN,
@@ -109,6 +117,69 @@ impl fmt::Display for AppError {
 
 impl From<vel_storage::StorageError> for AppError {
     fn from(error: vel_storage::StorageError) -> Self {
-        Self::internal(error.to_string())
+        match error {
+            vel_storage::StorageError::Validation(message) => Self::bad_request(message),
+            vel_storage::StorageError::NotFound(message) => Self::not_found(message),
+            vel_storage::StorageError::DataCorrupted(message) => Self::data_corrupted(message),
+            vel_storage::StorageError::InvalidTimestamp(message) => {
+                Self::data_corrupted(format!("invalid persisted timestamp: {message}"))
+            }
+            vel_storage::StorageError::Database(error) => Self::internal(error.to_string()),
+            vel_storage::StorageError::Migration(error) => Self::internal(error.to_string()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vel_storage::StorageError;
+
+    #[test]
+    fn storage_error_validation_maps_to_bad_request() {
+        let error = AppError::from(StorageError::Validation("bad input".to_string()));
+
+        assert_eq!(error.status, StatusCode::BAD_REQUEST);
+        assert_eq!(error.code, "validation_error");
+        assert_eq!(error.message, "bad input");
+    }
+
+    #[test]
+    fn storage_error_not_found_maps_to_not_found() {
+        let error = AppError::from(StorageError::NotFound("missing row".to_string()));
+
+        assert_eq!(error.status, StatusCode::NOT_FOUND);
+        assert_eq!(error.code, "not_found");
+        assert_eq!(error.message, "missing row");
+    }
+
+    #[test]
+    fn storage_error_data_corrupted_maps_to_corruption_class() {
+        let error = AppError::from(StorageError::DataCorrupted("invalid json".to_string()));
+
+        assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code, "data_corrupted");
+        assert_eq!(error.message, "invalid json");
+    }
+
+    #[test]
+    fn storage_error_invalid_timestamp_maps_to_corruption_class() {
+        let error = AppError::from(StorageError::InvalidTimestamp("out of range".to_string()));
+
+        assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code, "data_corrupted");
+        assert_eq!(error.message, "invalid persisted timestamp: out of range");
+    }
+
+    #[test]
+    fn storage_error_database_maps_to_internal() {
+        let error = AppError::from(StorageError::Database(sqlx::Error::RowNotFound));
+
+        assert_eq!(error.status, StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(error.code, "internal_error");
+        assert_eq!(
+            error.message,
+            "no rows returned by a query that expected to return at least one row"
+        );
     }
 }

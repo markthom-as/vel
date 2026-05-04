@@ -1,6 +1,6 @@
 ---
 title: Storage Error Boundary Classification
-status: planned
+status: baseline shipped
 surface: backend, errors
 ---
 

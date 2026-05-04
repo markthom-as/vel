@@ -6,7 +6,7 @@ use vel_core::{ActionResponseEnvelope, OBJECT_EXPLAIN, OBJECT_GET, OBJECT_QUERY,
 use vel_storage::{
     get_canonical_object, list_sync_links_for_object, query_canonical_objects,
     update_canonical_object, CanonicalObjectQuery, CanonicalObjectSort, CanonicalObjectSortField,
-    QuerySortDirection, StorageError,
+    QuerySortDirection,
 };
 
 use crate::errors::AppError;
@@ -41,7 +41,7 @@ pub async fn execute_object_get(
 ) -> Result<ActionResponseEnvelope, AppError> {
     let object = get_canonical_object(pool, &input.object_id)
         .await
-        .map_err(map_storage_error)?
+        .map_err(AppError::from)?
         .ok_or_else(|| AppError::not_found(format!("object {} not found", input.object_id)))?;
 
     Ok(ActionResponseEnvelope {
@@ -72,7 +72,7 @@ pub async fn execute_object_query(
         },
     )
     .await
-    .map_err(map_storage_error)?;
+    .map_err(AppError::from)?;
 
     Ok(ActionResponseEnvelope {
         action_name: OBJECT_QUERY.to_string(),
@@ -96,7 +96,7 @@ pub async fn execute_object_update(
         input.archived_at,
     )
     .await
-    .map_err(map_storage_error)?;
+    .map_err(AppError::from)?;
 
     Ok(ActionResponseEnvelope {
         action_name: OBJECT_UPDATE.to_string(),
@@ -112,11 +112,11 @@ pub async fn execute_object_explain(
 ) -> Result<ActionResponseEnvelope, AppError> {
     let object = get_canonical_object(pool, &input.object_id)
         .await
-        .map_err(map_storage_error)?
+        .map_err(AppError::from)?
         .ok_or_else(|| AppError::not_found(format!("object {} not found", input.object_id)))?;
     let sync_links = list_sync_links_for_object(pool, &input.object_id)
         .await
-        .map_err(map_storage_error)?;
+        .map_err(AppError::from)?;
 
     Ok(ActionResponseEnvelope {
         action_name: OBJECT_EXPLAIN.to_string(),
@@ -134,14 +134,6 @@ pub async fn execute_object_explain(
             "linked_provider_count": sync_links.len(),
         })),
     })
-}
-
-fn map_storage_error(error: StorageError) -> AppError {
-    match error {
-        StorageError::NotFound(message) => AppError::not_found(message),
-        StorageError::Validation(message) => AppError::bad_request(message),
-        other => AppError::internal(other.to_string()),
-    }
 }
 
 #[cfg(test)]

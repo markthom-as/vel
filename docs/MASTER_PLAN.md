@@ -342,9 +342,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `070-storage-json-corruption-surfacing.md`
 *   *Status*: shipped — commitment, signal, nudge, assistant transcript, setting, artifact, and inferred-state JSON read failures now surface as `StorageError::DataCorrupted`; adjacent write-side serialization fallbacks no longer silently write `{}`.
 
-### 6.26 Storage Error Boundary Classification **[PLANNED]**
+### 6.26 Storage Error Boundary Classification **[BASELINE SHIPPED]**
 *   *Ticket*: `071-storage-error-boundary-classification.md`
-*   *Status*: planned — `veld` should map storage validation, not-found, corruption, and internal failures to stable API error classes.
+*   *Status*: shipped — `veld` now maps storage validation to `validation_error`, not-found to `not_found`, durable corruption and invalid persisted timestamps to `data_corrupted`, and database/migration failures to `internal_error`; duplicate service-local mappings were collapsed where no extra context was needed.
 
 ---
 

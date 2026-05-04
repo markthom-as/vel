@@ -6,7 +6,7 @@ use vel_core::{
     PlanningProfileMutation, PlanningProfileRemoveTarget, PlanningProfileSurface, RoutineBlock,
     RoutineBlockSourceKind, RoutinePlanningProfile, ScheduleTimeWindow,
 };
-use vel_storage::{Storage, StorageError};
+use vel_storage::Storage;
 
 use crate::{
     errors::AppError,
@@ -117,7 +117,7 @@ pub async fn apply_planning_profile_mutation(
     storage
         .apply_routine_planning_profile_mutation(mutation)
         .await
-        .map_err(map_storage_error)
+        .map_err(AppError::from)
 }
 
 pub async fn apply_staged_planning_profile_proposal(
@@ -927,14 +927,6 @@ fn validate_remove_target(target: &PlanningProfileRemoveTarget) -> Result<(), Ap
         ));
     }
     Ok(())
-}
-
-fn map_storage_error(error: StorageError) -> AppError {
-    match error {
-        StorageError::Validation(message) => AppError::bad_request(message),
-        StorageError::NotFound(message) => AppError::not_found(message),
-        other => AppError::internal(other.to_string()),
-    }
 }
 
 #[cfg(test)]

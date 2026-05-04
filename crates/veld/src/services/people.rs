@@ -1,5 +1,4 @@
 use vel_core::{PersonAlias, PersonRecord};
-use vel_storage::StorageError;
 
 use crate::{errors::AppError, state::AppState};
 
@@ -35,20 +34,12 @@ pub async fn upsert_person_alias(
     state
         .storage
         .upsert_person_alias(&person.id, &alias)
-        .await
-        .map_err(map_people_storage_error)?;
+        .await?;
     state
         .storage
         .get_person(person_id)
         .await?
         .ok_or_else(|| AppError::not_found("person not found after alias upsert"))
-}
-
-fn map_people_storage_error(error: StorageError) -> AppError {
-    match error {
-        StorageError::Validation(message) => AppError::bad_request(message),
-        other => other.into(),
-    }
 }
 
 #[cfg(test)]

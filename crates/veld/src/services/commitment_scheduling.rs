@@ -5,7 +5,7 @@ use vel_core::{
     CommitmentSchedulingMutationKind, CommitmentSchedulingProposal, CommitmentSchedulingSourceKind,
     ReflowProposal,
 };
-use vel_storage::{Storage, StorageError};
+use vel_storage::Storage;
 
 use crate::errors::AppError;
 
@@ -288,7 +288,7 @@ async fn apply_commitment_scheduling_mutation(
             None,
         )
         .await
-        .map_err(map_storage_error)
+        .map_err(AppError::from)
 }
 
 fn validate_mutation_shape(mutation: &CommitmentSchedulingMutation) -> Result<(), AppError> {
@@ -444,13 +444,5 @@ fn update_proposal_metadata_transition(
             object.insert("reversed_via".to_string(), json!(transition_via));
         }
         AssistantProposalState::Staged => {}
-    }
-}
-
-fn map_storage_error(error: StorageError) -> AppError {
-    match error {
-        StorageError::Validation(message) => AppError::bad_request(message),
-        StorageError::NotFound(message) => AppError::not_found(message),
-        other => AppError::internal(other.to_string()),
     }
 }

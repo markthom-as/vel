@@ -131,7 +131,7 @@ Ticket pack: [phase-6/README.md](phase-6/README.md)
 - [068-runtime-public-route-inventory.md](phase-6/068-runtime-public-route-inventory.md) `[baseline shipped]` Runtime API docs and tests match the live public route inventory
 - [069-client-sync-action-write-integrity.md](phase-6/069-client-sync-action-write-integrity.md) `[baseline shipped]` Client sync action results reflect required lifecycle and provenance writes
 - [070-storage-json-corruption-surfacing.md](phase-6/070-storage-json-corruption-surfacing.md) `[baseline shipped]` Durable JSON parse failures surface as storage corruption instead of silent empty values
-- [071-storage-error-boundary-classification.md](phase-6/071-storage-error-boundary-classification.md) `[planned]` Storage errors map to stable API error classes at the app boundary
+- [071-storage-error-boundary-classification.md](phase-6/071-storage-error-boundary-classification.md) `[baseline shipped]` Storage errors map to stable API error classes at the app boundary
 
 ## Phase 7: Hybrid Duplex Voice Runtime
 

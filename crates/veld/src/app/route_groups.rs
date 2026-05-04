@@ -8,6 +8,7 @@ use axum::{
 
 use crate::{routes, state::AppState};
 
+#[cfg(test)]
 pub(super) const PUBLIC_ROUTE_INVENTORY: &[&str] = &[
     "/v1/health",
     "/v1/discovery/bootstrap",
