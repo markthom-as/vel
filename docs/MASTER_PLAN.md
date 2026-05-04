@@ -330,9 +330,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `067-now-command-service-transaction.md`
 *   *Status*: shipped — Now task lane, due-date, and reschedule routes now delegate to service commands; required commitment/current-context writes use a storage transaction boundary.
 
-### 6.23 Runtime Public Route Inventory **[PLANNED]**
+### 6.23 Runtime Public Route Inventory **[BASELINE SHIPPED]**
 *   *Ticket*: `068-runtime-public-route-inventory.md`
-*   *Status*: planned — runtime API documentation should match the live public route groups and their route-level guards.
+*   *Status*: shipped — runtime API documentation now lists the full live public route inventory, and a route-group unit test guards the documented list against silent drift.
 
 ### 6.24 Client Sync Action Write Integrity **[PLANNED]**
 *   *Ticket*: `069-client-sync-action-write-integrity.md`

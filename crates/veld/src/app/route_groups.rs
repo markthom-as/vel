@@ -8,6 +8,20 @@ use axum::{
 
 use crate::{routes, state::AppState};
 
+pub(super) const PUBLIC_ROUTE_INVENTORY: &[&str] = &[
+    "/v1/health",
+    "/v1/discovery/bootstrap",
+    "/v1/linking/prompts",
+    "/v1/linking/public-revoke",
+    "/v1/linking/public-redeem",
+    "/v1/linking/companions/redeem",
+    "/v1/linking/companions/bootstrap",
+    "/v1/linking/companions/cluster/workers",
+    "/v1/linking/companions/conversations",
+    "/v1/linking/companions/conversations/:id/messages",
+    "/api/integrations/google-calendar/oauth/callback",
+];
+
 pub(super) fn public_routes(state: AppState) -> Router<AppState> {
     Router::new()
         .route("/v1/health", get(routes::health::health))
@@ -484,4 +498,27 @@ pub(super) async fn deny_undefined_route() -> Response {
         "route is not defined for this authority runtime",
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PUBLIC_ROUTE_INVENTORY;
+    use std::path::Path;
+
+    #[test]
+    fn public_route_inventory_is_documented() {
+        let docs_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/api/runtime.md")
+            .canonicalize()
+            .expect("runtime docs path should resolve");
+        let docs =
+            std::fs::read_to_string(&docs_path).expect("runtime docs should be readable for test");
+
+        for route in PUBLIC_ROUTE_INVENTORY {
+            assert!(
+                docs.contains(route),
+                "runtime docs must mention public route {route}"
+            );
+        }
+    }
 }

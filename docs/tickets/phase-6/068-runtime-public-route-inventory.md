@@ -1,6 +1,6 @@
 ---
 title: Runtime Public Route Inventory
-status: planned
+status: done
 surface: backend, docs, security
 ---
 
@@ -25,6 +25,6 @@ surface: backend, docs, security
 
 ## Verification
 
-- `cargo test -p veld public_route_inventory`
+- `cargo test -p veld --lib public_route_inventory_is_documented`
 - `cargo fmt --all --check`
 - `git diff --check -- docs/api/runtime.md crates/veld/src/app/route_groups.rs`

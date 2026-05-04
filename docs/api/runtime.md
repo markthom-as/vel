@@ -19,7 +19,17 @@ Current mounted inventory by class:
 
 - `local_public`
   - `GET /v1/health`
+  - `GET /v1/discovery/bootstrap`
+  - `POST /v1/linking/prompts`
+  - `POST /v1/linking/public-revoke`
+  - `POST /v1/linking/public-redeem`
+  - `POST /v1/linking/companions/redeem`
+  - `GET /v1/linking/companions/bootstrap`
+  - `GET /v1/linking/companions/cluster/workers`
+  - `GET /v1/linking/companions/conversations`
+  - `GET /v1/linking/companions/conversations/:id/messages`
   - `GET /api/integrations/google-calendar/oauth/callback`
+  - public linking and companion routes are intentionally unauthenticated at the exposure class, but the linking subset is still guarded by the public-linking abuse middleware and route-level token/state checks
 - `operator_authenticated`
   - all mounted `/v1/*` routes except the explicitly worker-authenticated and future-external reservations below
   - `/api/components*`, `/api/integrations*` (except the OAuth callback above), chat/operator `/api/*` routes, and `/ws`
