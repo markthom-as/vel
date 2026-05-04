@@ -1325,13 +1325,13 @@ async fn apply_single_action(
                 .storage
                 .update_nudge_state(&target_id, "resolved", None, Some(now))
                 .await?;
-            let _ = state
+            state
                 .storage
                 .insert_nudge_event(&target_id, "nudge_resolved", "{}", now)
-                .await;
+                .await?;
             if let Some(nudge) = state.storage.get_nudge(&target_id).await? {
                 if let Some(commitment_id) = nudge.related_commitment_id {
-                    let _ = state
+                    state
                         .storage
                         .update_commitment(
                             &commitment_id,
@@ -1342,7 +1342,7 @@ async fn apply_single_action(
                             None,
                             None,
                         )
-                        .await;
+                        .await?;
                 }
             }
             Ok(applied(action, "nudge resolved"))
@@ -1356,7 +1356,7 @@ async fn apply_single_action(
                 .storage
                 .update_nudge_state(&target_id, "snoozed", Some(snoozed_until), None)
                 .await?;
-            let _ = state
+            state
                 .storage
                 .insert_nudge_event(
                     &target_id,
@@ -1365,7 +1365,7 @@ async fn apply_single_action(
                         .to_string(),
                     now.unix_timestamp(),
                 )
-                .await;
+                .await?;
             Ok(applied(action, "nudge snoozed"))
         }
         ClientActionKind::CommitmentDone => {
@@ -1418,7 +1418,7 @@ async fn apply_single_action(
                 "content": text,
                 "tags": []
             });
-            let _ = state
+            state
                 .storage
                 .insert_signal(SignalInsert {
                     signal_type: "capture_created".to_string(),
@@ -1427,7 +1427,7 @@ async fn apply_single_action(
                     timestamp: now,
                     payload_json: Some(signal_payload),
                 })
-                .await;
+                .await?;
             Ok(applied(action, "capture created"))
         }
         ClientActionKind::BranchSyncRequest => {
@@ -2143,6 +2143,10 @@ fn worker_placement_score(worker: &WorkerPresence) -> (u8, u8, u8, u8, u32, u32,
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        path::PathBuf,
+        time::{SystemTime, UNIX_EPOCH},
+    };
     use tokio::sync::broadcast;
     use vel_config::AppConfig;
     use vel_core::{
@@ -2162,6 +2166,14 @@ mod tests {
             None,
             None,
         )
+    }
+
+    fn unique_sqlite_path(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("system time should be after unix epoch")
+            .as_nanos();
+        std::env::temp_dir().join(format!("vel-client-sync-{label}-{nanos}.sqlite"))
     }
 
     #[tokio::test]
@@ -2189,6 +2201,93 @@ mod tests {
             .unwrap();
         assert_eq!(commitments.len(), 1);
         assert_eq!(commitments[0].text, "queued commitment");
+    }
+
+    #[tokio::test]
+    async fn nudge_done_action_rejects_when_related_commitment_write_fails() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage.clone());
+        let nudge_id = storage
+            .insert_nudge(vel_storage::NudgeInsert {
+                nudge_type: "follow_through".to_string(),
+                level: "warning".to_string(),
+                state: "active".to_string(),
+                related_commitment_id: Some("missing_commitment".to_string()),
+                message: "Follow through on a commitment.".to_string(),
+                snoozed_until: None,
+                resolved_at: None,
+                signals_snapshot_json: None,
+                inference_snapshot_json: None,
+                metadata_json: None,
+            })
+            .await
+            .unwrap();
+
+        let result = apply_client_actions(
+            &state,
+            vec![ClientAction {
+                action_id: Some("nudge-1".to_string()),
+                action_type: ClientActionKind::NudgeDone,
+                target_id: Some(nudge_id),
+                text: None,
+                minutes: None,
+                payload: None,
+            }],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.applied, 0);
+        assert_eq!(result.results[0].status, "rejected");
+        assert!(result.results[0].message.contains("commitment not found"));
+    }
+
+    #[tokio::test]
+    async fn capture_create_action_rejects_when_required_signal_write_fails() {
+        let db_path = unique_sqlite_path("capture-signal-failure");
+        let db_path_string = db_path.to_string_lossy().to_string();
+        let storage = Storage::connect(&db_path_string).await.unwrap();
+        storage.migrate().await.unwrap();
+        let pool = sqlx::SqlitePool::connect(&db_path_string).await.unwrap();
+        sqlx::query(
+            r#"
+            CREATE TRIGGER fail_capture_created_signal
+            BEFORE INSERT ON signals
+            WHEN NEW.signal_type = 'capture_created'
+            BEGIN
+              SELECT RAISE(ABORT, 'capture signal insert blocked by test');
+            END;
+            "#,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+
+        let state = test_state(storage.clone());
+        let result = apply_client_actions(
+            &state,
+            vec![ClientAction {
+                action_id: Some("capture-1".to_string()),
+                action_type: ClientActionKind::CaptureCreate,
+                target_id: None,
+                text: Some("captured note".to_string()),
+                minutes: None,
+                payload: None,
+            }],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.applied, 0);
+        assert_eq!(result.results[0].status, "rejected");
+        assert!(result.results[0]
+            .message
+            .contains("capture signal insert blocked by test"));
+        assert_eq!(storage.capture_count().await.unwrap(), 1);
+
+        let _ = std::fs::remove_file(&db_path);
     }
 
     #[tokio::test]

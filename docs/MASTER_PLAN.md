@@ -334,9 +334,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `068-runtime-public-route-inventory.md`
 *   *Status*: shipped — runtime API documentation now lists the full live public route inventory, and a route-group unit test guards the documented list against silent drift.
 
-### 6.24 Client Sync Action Write Integrity **[PLANNED]**
+### 6.24 Client Sync Action Write Integrity **[BASELINE SHIPPED]**
 *   *Ticket*: `069-client-sync-action-write-integrity.md`
-*   *Status*: planned — client sync action results should not report success when required lifecycle or provenance writes fail.
+*   *Status*: shipped — client sync actions now reject when required nudge lifecycle, related commitment, or capture-created signal writes fail.
 
 ### 6.25 Storage JSON Corruption Surfacing **[PLANNED]**
 *   *Ticket*: `070-storage-json-corruption-surfacing.md`

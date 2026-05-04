@@ -1,6 +1,6 @@
 ---
 title: Client Sync Action Write Integrity
-status: planned
+status: done
 surface: backend, sync, provenance
 ---
 
@@ -25,5 +25,8 @@ Client sync action application can currently return `applied` while swallowing r
 
 ## Verification
 
-- `cargo test -p veld client_sync`
+- `cargo test -p veld --lib nudge_done_action_rejects_when_related_commitment_write_fails`
+- `cargo test -p veld --lib capture_create_action_rejects_when_required_signal_write_fails`
+- `cargo test -p veld --lib client_action_batch_can_create_commitment`
+- `cargo test -p veld --lib validation_request_action_is_persisted_as_signal`
 - `cargo fmt --all --check`

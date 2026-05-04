@@ -47,7 +47,7 @@ Phase 6 must not introduce mandatory cloud dependencies, hosted control-plane as
 18. `066-provider-secret-store-boundary.md` - complete
 19. `067-now-command-service-transaction.md` - complete
 20. `068-runtime-public-route-inventory.md` - complete
-21. `069-client-sync-action-write-integrity.md` - planned
+21. `069-client-sync-action-write-integrity.md` - complete
 22. `070-storage-json-corruption-surfacing.md` - planned
 23. `071-storage-error-boundary-classification.md` - planned
 
