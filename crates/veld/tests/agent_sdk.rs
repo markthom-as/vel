@@ -66,6 +66,7 @@ fn sandbox_policy() -> SandboxCapabilityPolicy {
             max_fuel: 10_000,
             max_memory_bytes: 4 * 1024 * 1024,
             wall_timeout_ms: 5_000,
+            max_host_calls: 16,
         },
         review_gate: "operator".to_string(),
     }

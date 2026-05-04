@@ -1,0 +1,27 @@
+{
+  "default_mode": "brokered",
+  "allowed_calls": [
+    "read_context",
+    "read_artifact",
+    "request_capability",
+    "submit_action_batch"
+  ],
+  "filesystem": {
+    "read_roots": [
+      "/workspace/project"
+    ],
+    "write_roots": [
+      "/workspace/project/.planning/vel"
+    ]
+  },
+  "network": {
+    "allowed_hosts": []
+  },
+  "resources": {
+    "max_fuel": 100000,
+    "max_memory_bytes": 4194304,
+    "wall_timeout_ms": 1000,
+    "max_host_calls": 16
+  },
+  "review_gate": "operator_preview"
+}

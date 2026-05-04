@@ -28,6 +28,7 @@ pub struct SandboxResourceLimits {
     pub max_fuel: u64,
     pub max_memory_bytes: u64,
     pub wall_timeout_ms: u64,
+    pub max_host_calls: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +98,16 @@ mod tests {
         let policy: SandboxCapabilityPolicy =
             serde_json::from_str(&raw).expect("sandbox policy template should parse");
         assert_eq!(policy.default_mode, SandboxPolicyMode::Deny);
+        assert!(policy.resources.max_host_calls > 0);
+    }
+
+    #[test]
+    fn sandbox_policy_example_parses() {
+        let raw = repo_file("config/examples/sandbox-policy.example.json");
+        let policy: SandboxCapabilityPolicy =
+            serde_json::from_str(&raw).expect("sandbox policy example should parse");
+        assert_eq!(policy.default_mode, SandboxPolicyMode::Brokered);
+        assert!(policy.allowed_calls.contains(&"read_context".to_string()));
     }
 
     #[test]

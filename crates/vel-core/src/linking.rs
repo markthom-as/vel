@@ -365,9 +365,9 @@ impl LinkedNodeRecord {
 #[cfg(test)]
 mod tests {
     use super::{
-        trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeRecord,
-        TrustBootstrapArtifactRecord, TrustedNodeEndpointKind, TrustedNodeEndpointRecord,
-        TrustedNodeReachability,
+        trusted_node_endpoint_inventory_from_urls, LinkScope, LinkStatus, LinkedNodeClass,
+        LinkedNodeRecord, TrustBootstrapArtifactRecord, TrustedNodeEndpointKind,
+        TrustedNodeEndpointRecord, TrustedNodeReachability,
     };
 
     #[test]

@@ -9,6 +9,8 @@ use vel_core::{
 
 use crate::{errors::AppError, state::AppState};
 
+const DEFAULT_WASM_GUEST_HOST_CALL_BUDGET: u64 = 16;
+
 #[derive(Debug, Deserialize)]
 pub struct WasmGuestModuleSpec {
     pub module_id: String,
@@ -83,6 +85,7 @@ pub async fn execute_guest_module(
             max_fuel: 100_000,
             max_memory_bytes: 4 * 1024 * 1024,
             wall_timeout_ms: 1_000,
+            max_host_calls: DEFAULT_WASM_GUEST_HOST_CALL_BUDGET,
         },
         review_gate: "operator_preview".to_string(),
     };

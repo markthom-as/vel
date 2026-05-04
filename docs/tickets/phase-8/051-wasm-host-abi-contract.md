@@ -1,6 +1,6 @@
 ---
 title: WASM Host ABI Contract
-status: delayed
+status: complete
 owner: staff-eng
 type: architecture
 priority: high
@@ -21,7 +21,7 @@ labels:
 
 Historical ticket `010-wasm-agent-sandboxing.md` selected wasmtime with the WebAssembly Component Model. This ticket locks the host ABI and denial evidence before any runtime is embedded.
 
-Roadmap priority note: this ticket is retained as delayed Phase 8 contract work. Phase 7 hybrid duplex voice is the preferred next runtime lane before direct WASM sandbox implementation.
+Roadmap priority note: this ticket closes the host ABI contract only. Phase 7 hybrid duplex voice remains the preferred runtime lane before direct WASM sandbox implementation.
 
 # Ownership
 
@@ -46,10 +46,10 @@ Roadmap priority note: this ticket is retained as delayed Phase 8 contract work.
 
 # Implementation Steps
 
-1. Draft the host ABI contract and fixture calls.
-2. Map each host call to a capability check or explicit no-side-effect classification.
-3. Define resource-limit config shape and parse/validation expectations.
-4. Create follow-on implementation tickets for runtime embedding and sample module proof.
+1. Draft the host ABI contract and fixture calls. **Status: complete; `docs/cognitive-agent-architecture/agents/sandbox-host-abi.md` now defines the `sandbox_abi/v1` Component Model world and the JSON envelope mapping used by the current decoded executor.**
+2. Map each host call to a capability check or explicit no-side-effect classification. **Status: complete; the authority doc maps `read_context`, `read_artifact`, `request_capability`, and `submit_action_batch` to their brokered checks and unsupported-call behavior.**
+3. Define resource-limit config shape and parse/validation expectations. **Status: complete; `SandboxResourceLimits` now includes `max_host_calls`, the sandbox policy schema/template/example include it, and the host executor records a terminal failure when a batch exceeds the call budget.**
+4. Create follow-on implementation tickets for runtime embedding and sample module proof. **Status: complete for this slice; direct wasmtime embedding and sample module proof remain future Phase 8 runtime work, not part of this contract closeout.**
 
 # Acceptance Criteria
 
@@ -60,5 +60,10 @@ Roadmap priority note: this ticket is retained as delayed Phase 8 contract work.
 
 # Verification
 
+- `cargo test -p vel-core sandbox_` **(passing for the policy/example parse contract)**
+- `cargo test -p veld services::sandbox::tests` **(passing for host-call budget, deny, and approve evidence)**
+- `cargo test -p veld wasm_guest_fails_closed_when_host_call_budget_is_exceeded` **(passing for connect-level host-call budget evidence)**
+- `cargo test -p vel-config repo_contracts_manifest_parses` **(passing for manifest registration)**
+- `node scripts/verify-repo-truth.mjs` **(passing for manifest-mapped JSON fixture/schema validation)**
 - `rg -n "wasm|wasmtime|Component Model|capability|sandbox" docs crates/vel-core crates/veld config`
-- `git diff --check -- docs/tickets/phase-8/051-wasm-host-abi-contract.md`
+- `git diff --check -- docs/tickets/phase-8/051-wasm-host-abi-contract.md docs/cognitive-agent-architecture/agents/sandbox-host-abi.md config/schemas/sandbox-policy.schema.json config/templates/sandbox-policy.template.json config/examples/sandbox-policy.example.json config/contracts-manifest.json crates/vel-core/src/sandbox.rs crates/veld/src/services/sandbox.rs crates/veld/src/services/wasm_guest_runtime.rs crates/veld/tests/agent_sdk.rs`

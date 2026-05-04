@@ -180,6 +180,73 @@ async fn wasm_guest_denies_out_of_scope_capability_request() {
 }
 
 #[tokio::test]
+async fn wasm_guest_fails_closed_when_host_call_budget_is_exceeded() {
+    let state = test_state().await;
+    let storage = state.storage.clone();
+    let app = build_app_with_state(state);
+    let workspace = unique_dir("workspace");
+    let write_root = workspace.join("write_root");
+    fs::create_dir_all(&write_root).expect("write root");
+    let host_calls = (0..17)
+        .map(|index| json!({ "kind": "read_context", "query": format!("query_{index}") }))
+        .collect::<Vec<_>>();
+    let spec_path = write_guest_spec(
+        &workspace,
+        "guest_budget_exceeded.json",
+        json!({
+            "module_id": "guest_budget_exceeded",
+            "requested_writable_roots": [write_root],
+            "requested_hosts": [],
+            "host_calls": host_calls
+        }),
+    );
+
+    let response = app
+        .clone()
+        .oneshot(request(
+            "/v1/connect/instances",
+            json!({
+                "runtime_kind": "wasm_guest",
+                "actor_id": "guest_runner",
+                "command": [spec_path],
+                "working_dir": workspace,
+                "writable_roots": [write_root],
+                "capability_allowlist": [
+                    { "scope": "read:context", "resource": null, "action": "read" }
+                ]
+            }),
+        ))
+        .await
+        .expect("response");
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let connect_runs = storage.list_connect_runs(None).await.expect("connect runs");
+    let run_id = connect_runs
+        .first()
+        .expect("connect run should be persisted")
+        .id
+        .clone();
+    let run = storage
+        .get_run_by_id(&run_id)
+        .await
+        .expect("run lookup")
+        .expect("run should exist");
+    assert_eq!(run.status.to_string(), "failed");
+    let events = storage
+        .list_run_events(&run_id)
+        .await
+        .expect("run events should load");
+    assert!(events.iter().any(|event| {
+        event.event_type.to_string() == "sandbox_run_completed"
+            && event
+                .payload_json
+                .get("terminal_reason")
+                .and_then(|value| value.as_str())
+                == Some("host_call_budget_exceeded")
+    }));
+}
+
+#[tokio::test]
 async fn wasm_guest_rejects_write_scope_or_network_expansion() {
     let state = test_state().await;
     let app = build_app_with_state(state);

@@ -35,9 +35,10 @@
       "properties": {
         "max_fuel": { "type": "integer", "minimum": 1 },
         "max_memory_bytes": { "type": "integer", "minimum": 1 },
-        "wall_timeout_ms": { "type": "integer", "minimum": 1 }
+        "wall_timeout_ms": { "type": "integer", "minimum": 1 },
+        "max_host_calls": { "type": "integer", "minimum": 1 }
       },
-      "required": ["max_fuel", "max_memory_bytes", "wall_timeout_ms"],
+      "required": ["max_fuel", "max_memory_bytes", "wall_timeout_ms", "max_host_calls"],
       "additionalProperties": false
     },
     "review_gate": { "type": "string", "minLength": 1 }

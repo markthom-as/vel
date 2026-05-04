@@ -382,7 +382,7 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 ## Phase 8: Supervised External Runtime And SDK Closure
 **Current Status: [IN PROGRESS / CONTRACT BASELINE SHIPPED]**
 
-Phase 8 owns the delegated-runtime follow-through from re-scoped connect and SDK work. It must remain supervised, capability-mediated, traceable, and local-first by default. Hosted/cloud control-plane work remains future-only unless a separate local-first boundary decision schedules it. Direct WASM sandbox runtime work is deliberately delayed behind the duplex voice line and should not be treated as the next implementation priority.
+Phase 8 owns the delegated-runtime follow-through from re-scoped connect and SDK work. It must remain supervised, capability-mediated, traceable, and local-first by default. Hosted/cloud control-plane work remains future-only unless a separate local-first boundary decision schedules it. Direct WASM sandbox runtime embedding remains delayed behind the duplex voice line and should not be treated as the next implementation priority. The host ABI contract itself is now locked so future runtime work can wire wasmtime without widening host authority.
 
 Longer-term direction: Vel should be able to integrate with Idvisor as its supervised agent surface, likely through an embedded Zellij workspace presented in a browser surface. Idvisor remains a standalone system of record for that agent workspace; Vel may integrate with selected Idvisor crates, protocols, or surfaces when contracts are explicit, but Idvisor must not depend on Vel.
 
@@ -390,9 +390,9 @@ Longer-term direction: Vel should be able to integrate with Idvisor as its super
 *   *Ticket*: `050-connect-activation-contract.md`
 *   *Status*: baseline shipped — live operator-authenticated `/v1/connect/instances` routes cover launch, list, inspect, attach, event replay/streaming, stdin, heartbeat, lease expiry, and termination; broad `/v1/connect` and `/v1/connect/worker` reservations remain fail-closed, while SDK fixture expansion continues in `052`.
 
-### 8.2 WASM Host ABI Contract **[DELAYED]**
+### 8.2 WASM Host ABI Contract **[BASELINE SHIPPED]**
 *   *Ticket*: `051-wasm-host-abi-contract.md`
-*   *Status*: delayed — preserve as a future contract-shaping ticket, but do not prioritize over Phase 7 duplex voice.
+*   *Status*: baseline shipped — `sandbox_abi/v1` now defines the Component Model host world, JSON envelope mapping, allowed host calls, capability mediation, evidence records, and resource-limit shape including host-call budget; direct wasmtime runtime embedding remains future work behind Phase 7 duplex voice.
 
 ### 8.3 External SDK Protocol Fixtures **[BASELINE SHIPPED]**
 *   *Ticket*: `052-external-sdk-protocol-fixtures.md`

@@ -81,6 +81,57 @@ pub async fn execute_host_calls(
         )
         .await?;
 
+    if calls.len() as u64 > policy.resources.max_host_calls {
+        let reason = format!(
+            "host-call budget exceeded: {} calls > max_host_calls {}",
+            calls.len(),
+            policy.resources.max_host_calls
+        );
+        let decision = SandboxDecisionRecord {
+            abi_version: first.abi_version.clone(),
+            run_id: first.run_id.clone(),
+            trace_id: first.trace_id.clone(),
+            call_kind: "host_call_budget".to_string(),
+            status: SandboxDecisionStatus::Failed,
+            reason,
+        };
+        state
+            .storage
+            .update_run_status(
+                run_id.as_ref(),
+                RunStatus::Failed,
+                None,
+                Some(OffsetDateTime::now_utc().unix_timestamp()),
+                None,
+                Some(&serde_json::json!({
+                    "reason": decision.reason,
+                    "attempted_call_count": calls.len(),
+                    "max_host_calls": policy.resources.max_host_calls,
+                })),
+            )
+            .await?;
+        state
+            .storage
+            .append_run_event_auto(
+                run_id.as_ref(),
+                RunEventType::SandboxRunCompleted,
+                &serde_json::json!({
+                    "trace_id": first.trace_id,
+                    "status": "failed",
+                    "terminal_reason": "host_call_budget_exceeded",
+                    "reason": decision.reason,
+                    "attempted_call_count": calls.len(),
+                    "max_host_calls": policy.resources.max_host_calls,
+                }),
+            )
+            .await?;
+        return Ok(SandboxExecutionResult {
+            run_id,
+            decisions: vec![decision],
+            terminal_status: SandboxDecisionStatus::Failed,
+        });
+    }
+
     let broker = BrokerService::new(&state.storage);
     let mut decisions = Vec::new();
 
@@ -357,6 +408,7 @@ mod tests {
                 max_fuel: 10_000,
                 max_memory_bytes: 4 * 1024 * 1024,
                 wall_timeout_ms: 5_000,
+                max_host_calls: 16,
             },
             review_gate: "operator".to_string(),
         }
@@ -401,6 +453,57 @@ mod tests {
         assert!(events
             .iter()
             .any(|event| event.event_type == RunEventType::SandboxCallEvaluated));
+    }
+
+    #[tokio::test]
+    async fn sandbox_enforces_host_call_budget() {
+        let state = test_state().await;
+        let mut policy = base_policy();
+        policy.resources.max_host_calls = 1;
+        let result = execute_host_calls(
+            &state,
+            &policy,
+            &[CapabilityDescriptor {
+                scope: "read:context".to_string(),
+                resource: None,
+                action: "read".to_string(),
+            }],
+            &[
+                SandboxHostCallEnvelope {
+                    abi_version: "sandbox_abi/v1".to_string(),
+                    module_id: "mod_demo".to_string(),
+                    run_id: "run_sandbox_budget".to_string(),
+                    trace_id: "trace_sandbox_budget".to_string(),
+                    call: SandboxHostCall::ReadContext {
+                        query: "current_context".to_string(),
+                    },
+                },
+                SandboxHostCallEnvelope {
+                    abi_version: "sandbox_abi/v1".to_string(),
+                    module_id: "mod_demo".to_string(),
+                    run_id: "run_sandbox_budget".to_string(),
+                    trace_id: "trace_sandbox_budget".to_string(),
+                    call: SandboxHostCall::ReadContext {
+                        query: "commitments".to_string(),
+                    },
+                },
+            ],
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(result.terminal_status, SandboxDecisionStatus::Failed);
+        assert_eq!(result.decisions[0].call_kind, "host_call_budget");
+        assert!(result.decisions[0].reason.contains("max_host_calls 1"));
+
+        let events = state
+            .storage
+            .list_run_events("run_sandbox_budget")
+            .await
+            .unwrap();
+        assert!(events
+            .iter()
+            .any(|event| event.event_type == RunEventType::SandboxRunCompleted));
     }
 
     #[tokio::test]
