@@ -2592,12 +2592,42 @@ impl Storage {
         settings_repo::get_all_settings(self.pool()).await
     }
 
+    pub async fn get_setting(&self, key: &str) -> Result<Option<serde_json::Value>, StorageError> {
+        settings_repo::get_setting(self.pool(), key).await
+    }
+
     pub async fn set_setting(
         &self,
         key: &str,
         value: &serde_json::Value,
     ) -> Result<(), StorageError> {
         settings_repo::set_setting(self.pool(), key, value).await
+    }
+
+    pub async fn get_secret_setting(
+        &self,
+        key: &str,
+    ) -> Result<Option<serde_json::Value>, StorageError> {
+        settings_repo::get_secret_setting(self.pool(), key).await
+    }
+
+    pub async fn get_secret_settings_by_prefix(
+        &self,
+        prefix: &str,
+    ) -> Result<std::collections::HashMap<String, serde_json::Value>, StorageError> {
+        settings_repo::get_secret_settings_by_prefix(self.pool(), prefix).await
+    }
+
+    pub async fn list_secret_setting_keys(&self) -> Result<Vec<String>, StorageError> {
+        settings_repo::list_secret_setting_keys(self.pool()).await
+    }
+
+    pub async fn set_secret_setting(
+        &self,
+        key: &str,
+        value: &serde_json::Value,
+    ) -> Result<(), StorageError> {
+        settings_repo::set_secret_setting(self.pool(), key, value).await
     }
 
     pub async fn load_routine_planning_profile(
@@ -2937,5 +2967,34 @@ mod tests {
         assert_eq!(computed_at, 1_700_001_234);
         assert_eq!(context.mode, "shared_tx");
         assert_eq!(context.morning_state, "ready");
+    }
+
+    #[tokio::test]
+    async fn secret_settings_are_not_returned_by_generic_settings() {
+        let pool = test_pool().await;
+        settings_repo::set_setting(&pool, "timezone", &serde_json::json!("America/Denver"))
+            .await
+            .unwrap();
+        settings_repo::set_secret_setting(
+            &pool,
+            "integration_todoist_secrets",
+            &serde_json::json!({ "api_token": "todo-secret" }),
+        )
+        .await
+        .unwrap();
+
+        let all_settings = settings_repo::get_all_settings(&pool).await.unwrap();
+        assert!(all_settings.contains_key("timezone"));
+        assert!(!all_settings.contains_key("integration_todoist_secrets"));
+
+        let secret = settings_repo::get_secret_setting(&pool, "integration_todoist_secrets")
+            .await
+            .unwrap()
+            .expect("secret setting should exist");
+        assert_eq!(secret["api_token"], "todo-secret");
+        let secret_keys = settings_repo::list_secret_setting_keys(&pool)
+            .await
+            .unwrap();
+        assert_eq!(secret_keys, vec!["integration_todoist_secrets"]);
     }
 }

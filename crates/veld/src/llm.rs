@@ -215,10 +215,17 @@ pub async fn build_chat_router(
 ) -> (Option<Router>, Option<String>, Option<String>) {
     let models_dir =
         std::env::var("VEL_MODELS_DIR").unwrap_or_else(|_| DEFAULT_MODELS_DIR.to_string());
-    match storage.get_all_settings().await {
-        Ok(settings) => build_chat_router_from_models_dir(Path::new(&models_dir), Some(&settings)),
+    match storage
+        .get_secret_settings_by_prefix(
+            crate::services::llm_settings::OPENAI_API_SECRET_SETTINGS_PREFIX,
+        )
+        .await
+    {
+        Ok(secret_settings) => {
+            build_chat_router_from_models_dir(Path::new(&models_dir), Some(&secret_settings))
+        }
         Err(error) => {
-            tracing::warn!(error = %error, "failed to load settings for llm router");
+            tracing::warn!(error = %error, "failed to load llm secret settings for router");
             (None, None, None)
         }
     }
@@ -295,7 +302,11 @@ pub async fn profile_health(
         std::env::var("VEL_MODELS_DIR").unwrap_or_else(|_| DEFAULT_MODELS_DIR.to_string());
     let profiles = load_model_profiles(&models_dir)
         .map_err(|error| AppError::internal(format!("load llm profiles: {error}")))?;
-    let settings = storage.get_all_settings().await?;
+    let settings = storage
+        .get_secret_settings_by_prefix(
+            crate::services::llm_settings::OPENAI_API_SECRET_SETTINGS_PREFIX,
+        )
+        .await?;
     let profile = profiles
         .into_iter()
         .find(|candidate| candidate.id == profile_id)
@@ -556,7 +567,7 @@ mod tests {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
         storage
-            .set_setting(
+            .set_secret_setting(
                 &super::openai_api_secret_key("openai-api"),
                 &serde_json::json!({ "api_key": "sk-test" }),
             )
@@ -564,7 +575,12 @@ mod tests {
             .unwrap();
 
         let profiles = vel_config::load_model_profiles(&dir).unwrap();
-        let settings = storage.get_all_settings().await.unwrap();
+        let settings = storage
+            .get_secret_settings_by_prefix(
+                crate::services::llm_settings::OPENAI_API_SECRET_SETTINGS_PREFIX,
+            )
+            .await
+            .unwrap();
         let profile = profiles
             .into_iter()
             .find(|candidate| candidate.id == "openai-api")

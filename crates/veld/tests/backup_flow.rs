@@ -119,7 +119,7 @@ async fn seed_backup_fixture(state: &AppState) {
         .expect("public integration setting");
     state
         .storage
-        .set_setting(
+        .set_secret_setting(
             "integration_google_calendar_secrets",
             &json!({
                 "client_secret": "top-secret"
@@ -129,7 +129,7 @@ async fn seed_backup_fixture(state: &AppState) {
         .expect("secret setting");
     state
         .storage
-        .set_setting(
+        .set_secret_setting(
             "integration_todoist_secrets",
             &json!({
                 "api_token": "todoist-secret"

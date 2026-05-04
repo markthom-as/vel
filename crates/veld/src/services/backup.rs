@@ -886,7 +886,7 @@ async fn split_settings(
         .await
         .map_err(AppError::from)?;
     let mut public_settings = BTreeMap::new();
-    let mut omitted = Vec::new();
+    let mut omitted = state.storage.list_secret_setting_keys().await?;
 
     for (key, value) in settings {
         if is_secret_setting_key(&key) {

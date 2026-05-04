@@ -322,9 +322,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `059-semantic-source-doctor-check.md`
 *   *Status*: shipped — `vel doctor` now reports semantic-memory source-kind counts using the existing read-only storage grouping.
 
-### 6.21 Provider Secret Store Boundary **[PLANNED]**
+### 6.21 Provider Secret Store Boundary **[BASELINE SHIPPED]**
 *   *Ticket*: `066-provider-secret-store-boundary.md`
-*   *Status*: planned — provider credentials should move behind a narrow local secret-store repository boundary instead of ordinary generic settings reads.
+*   *Status*: shipped — provider credentials now persist through a local `secret_settings` boundary, and generic settings reads no longer return Todoist, Google Calendar, or OpenAI API secret records.
 
 ### 6.22 Now Command Service Transaction **[PLANNED]**
 *   *Ticket*: `067-now-command-service-transaction.md`

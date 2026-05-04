@@ -9479,7 +9479,7 @@ async fn evaluate_excludes_unchecked_google_calendar_events_from_current_context
         .await
         .unwrap();
     storage
-        .set_setting(
+        .set_secret_setting(
             "integration_google_calendar_secrets",
             &serde_json::json!({
                 "client_secret": "secret",
@@ -9984,9 +9984,12 @@ async fn integrations_google_calendar_settings_and_auth_start() {
     let google_public = settings
         .get("integration_google_calendar")
         .expect("google public settings should exist");
-    let google_secrets = settings
-        .get("integration_google_calendar_secrets")
+    let google_secrets = storage
+        .get_secret_setting("integration_google_calendar_secrets")
+        .await
+        .unwrap()
         .expect("google secrets should exist");
+    assert!(!settings.contains_key("integration_google_calendar_secrets"));
     assert!(google_public.get("pending_oauth_code_verifier").is_none());
     let verifier = google_secrets["pending_oauth_code_verifier"]
         .as_str()
@@ -10037,15 +10040,21 @@ async fn integrations_store_sensitive_tokens_separately_from_public_settings() {
     let google_public = settings
         .get("integration_google_calendar")
         .expect("google public settings should exist");
-    let google_secrets = settings
-        .get("integration_google_calendar_secrets")
+    let google_secrets = storage
+        .get_secret_setting("integration_google_calendar_secrets")
+        .await
+        .unwrap()
         .expect("google secrets should exist");
     let todoist_public = settings
         .get("integration_todoist")
         .expect("todoist public settings should exist");
-    let todoist_secrets = settings
-        .get("integration_todoist_secrets")
+    let todoist_secrets = storage
+        .get_secret_setting("integration_todoist_secrets")
+        .await
+        .unwrap()
         .expect("todoist secrets should exist");
+    assert!(!settings.contains_key("integration_google_calendar_secrets"));
+    assert!(!settings.contains_key("integration_todoist_secrets"));
 
     assert_eq!(google_public["client_id"], "gcal-client");
     assert!(
@@ -10136,7 +10145,7 @@ async fn integrations_google_calendar_selection_persists_and_disconnect_clears_c
             .await
             .unwrap();
     storage
-        .set_setting(
+        .set_secret_setting(
             "integration_google_calendar_secrets",
             &serde_json::json!({
                 "client_secret": "gcal-secret",
@@ -11856,7 +11865,7 @@ async fn now_endpoint_filters_out_old_calendar_events_and_reports_selection_empt
         .await
         .unwrap();
     storage
-        .set_setting(
+        .set_secret_setting(
             "integration_google_calendar_secrets",
             &serde_json::json!({
                 "client_secret": "secret",

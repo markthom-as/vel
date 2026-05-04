@@ -1680,7 +1680,7 @@ mod tests {
             .await
             .unwrap();
         storage
-            .set_setting(
+            .set_secret_setting(
                 integrations_todoist::TODOIST_SECRETS_KEY,
                 &json!({
                     "api_token": "test-token"

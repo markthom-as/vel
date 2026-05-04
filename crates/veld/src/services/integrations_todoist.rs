@@ -490,7 +490,7 @@ pub(crate) async fn record_sync_error(storage: &Storage, error: &str) -> Result<
 pub(crate) async fn load_todoist_settings(storage: &Storage) -> Result<TodoistSettings, AppError> {
     let public_settings: TodoistPublicSettings =
         load_settings(storage, TODOIST_SETTINGS_KEY).await?;
-    let secrets: TodoistSecrets = load_settings(storage, TODOIST_SECRETS_KEY).await?;
+    let secrets: TodoistSecrets = load_secret_settings(storage, TODOIST_SECRETS_KEY).await?;
     Ok(TodoistSettings {
         api_token: secrets.api_token,
         last_sync_at: public_settings.last_sync_at,
@@ -875,7 +875,7 @@ async fn save_todoist_settings(
         api_token: settings.api_token.clone(),
     };
     save_settings(storage, TODOIST_SETTINGS_KEY, &public_settings).await?;
-    save_settings(storage, TODOIST_SECRETS_KEY, &secrets).await
+    save_secret_settings(storage, TODOIST_SECRETS_KEY, &secrets).await
 }
 
 async fn save_settings<T>(storage: &Storage, key: &str, value: &T) -> Result<(), AppError>
@@ -886,6 +886,37 @@ where
         AppError::internal(format!("serialize integration settings: {}", error))
     })?;
     storage.set_setting(key, &value).await?;
+    Ok(())
+}
+
+async fn load_secret_settings<T>(storage: &Storage, key: &str) -> Result<T, AppError>
+where
+    T: for<'de> Deserialize<'de> + Default,
+{
+    Ok(storage
+        .get_secret_setting(key)
+        .await?
+        .map(|value| {
+            serde_json::from_value::<T>(value).unwrap_or_else(|err| {
+                tracing::warn!(
+                    key = %key,
+                    error = %err,
+                    "integration secret settings deserialization failed, using defaults"
+                );
+                T::default()
+            })
+        })
+        .unwrap_or_default())
+}
+
+async fn save_secret_settings<T>(storage: &Storage, key: &str, value: &T) -> Result<(), AppError>
+where
+    T: Serialize,
+{
+    let value = serde_json::to_value(value).map_err(|error| {
+        AppError::internal(format!("serialize integration secret settings: {}", error))
+    })?;
+    storage.set_secret_setting(key, &value).await?;
     Ok(())
 }
 
@@ -2632,7 +2663,7 @@ mod tests {
         let storage = Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
         storage
-            .set_setting(TODOIST_SECRETS_KEY, &json!({ "api_token": "todo-token" }))
+            .set_secret_setting(TODOIST_SECRETS_KEY, &json!({ "api_token": "todo-token" }))
             .await
             .unwrap();
         let _connection_id = ensure_todoist_connection(&storage).await.unwrap();
@@ -2717,7 +2748,7 @@ mod tests {
         let storage = Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
         storage
-            .set_setting(TODOIST_SECRETS_KEY, &json!({ "api_token": "todo-token" }))
+            .set_secret_setting(TODOIST_SECRETS_KEY, &json!({ "api_token": "todo-token" }))
             .await
             .unwrap();
         storage

@@ -1,6 +1,6 @@
 ---
 title: Provider Secret Store Boundary
-status: planned
+status: done
 surface: backend, storage, integrations
 ---
 
@@ -28,6 +28,10 @@ Vel's repository rules require credential indirection and narrow point-of-use ac
 
 ## Verification
 
-- `cargo test -p vel-storage secret`
-- `cargo test -p veld integrations_do_not_expose_provider_secrets`
+- `cargo test -p vel-storage secret_settings_are_not_returned_by_generic_settings`
+- `cargo test -p veld integrations_store_sensitive_tokens_separately_from_public_settings`
+- `cargo test -p veld --lib credentials`
+- `cargo test -p veld --lib token_persists`
+- `cargo test -p veld --lib openai_api`
+- `cargo test -p veld --test backup_flow backup_flow_omits_secret_bearing_settings_and_records_them_in_manifest`
 - `cargo fmt --all --check`

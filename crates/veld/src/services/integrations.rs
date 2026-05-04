@@ -1370,7 +1370,7 @@ fn local_guidance(
 async fn load_google_settings(storage: &Storage) -> Result<GoogleCalendarSettings, AppError> {
     let public_settings: GoogleCalendarPublicSettings =
         load_settings(storage, GOOGLE_SETTINGS_KEY).await?;
-    let secrets: GoogleCalendarSecrets = load_settings(storage, GOOGLE_SECRETS_KEY).await?;
+    let secrets: GoogleCalendarSecrets = load_secret_settings(storage, GOOGLE_SECRETS_KEY).await?;
     let mut calendars = public_settings.calendars;
     normalize_google_calendars(&mut calendars);
     Ok(GoogleCalendarSettings {
@@ -1414,7 +1414,7 @@ async fn save_google_settings(
         pending_oauth_code_verifier: settings.pending_oauth_code_verifier.clone(),
     };
     save_settings(storage, GOOGLE_SETTINGS_KEY, &public_settings).await?;
-    save_settings(storage, GOOGLE_SECRETS_KEY, &secrets).await
+    save_secret_settings(storage, GOOGLE_SECRETS_KEY, &secrets).await
 }
 
 fn normalize_google_calendars(calendars: &mut [StoredCalendar]) {
@@ -1467,6 +1467,37 @@ where
         AppError::internal(format!("serialize integration settings: {}", error))
     })?;
     storage.set_setting(key, &value).await?;
+    Ok(())
+}
+
+async fn load_secret_settings<T>(storage: &Storage, key: &str) -> Result<T, AppError>
+where
+    T: for<'de> Deserialize<'de> + Default,
+{
+    Ok(storage
+        .get_secret_setting(key)
+        .await?
+        .map(|value| {
+            serde_json::from_value::<T>(value).unwrap_or_else(|err| {
+                tracing::warn!(
+                    key = %key,
+                    error = %err,
+                    "integration secret settings deserialization failed, using defaults"
+                );
+                T::default()
+            })
+        })
+        .unwrap_or_default())
+}
+
+async fn save_secret_settings<T>(storage: &Storage, key: &str, value: &T) -> Result<(), AppError>
+where
+    T: Serialize,
+{
+    let value = serde_json::to_value(value).map_err(|error| {
+        AppError::internal(format!("serialize integration secret settings: {}", error))
+    })?;
+    storage.set_secret_setting(key, &value).await?;
     Ok(())
 }
 
@@ -1664,8 +1695,14 @@ mod tests {
                 .get(GOOGLE_SETTINGS_KEY)
                 .expect("google public settings should exist")
                 .clone();
-            let secret_settings = all_settings
-                .get(GOOGLE_SECRETS_KEY)
+            assert!(
+                !all_settings.contains_key(GOOGLE_SECRETS_KEY),
+                "generic settings must not include google secret settings"
+            );
+            let secret_settings = storage
+                .get_secret_setting(GOOGLE_SECRETS_KEY)
+                .await
+                .unwrap()
                 .expect("google secret settings should exist")
                 .clone();
 
@@ -1793,8 +1830,14 @@ mod tests {
                 .get(integrations_todoist::TODOIST_SETTINGS_KEY)
                 .expect("todoist public settings should exist")
                 .clone();
-            let secret_settings = all_settings
-                .get(integrations_todoist::TODOIST_SECRETS_KEY)
+            assert!(
+                !all_settings.contains_key(integrations_todoist::TODOIST_SECRETS_KEY),
+                "generic settings must not include todoist secret settings"
+            );
+            let secret_settings = storage
+                .get_secret_setting(integrations_todoist::TODOIST_SECRETS_KEY)
+                .await
+                .unwrap()
                 .expect("todoist secret settings should exist")
                 .clone();
 

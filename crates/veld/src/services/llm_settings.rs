@@ -295,7 +295,7 @@ async fn save_openai_api_secrets(
     })
     .map_err(|error| AppError::internal(format!("serialize openai api secrets: {error}")))?;
     storage
-        .set_setting(&openai_api_secret_settings_key(profile_id), &serialized)
+        .set_secret_setting(&openai_api_secret_settings_key(profile_id), &serialized)
         .await?;
     Ok(())
 }
@@ -524,8 +524,10 @@ fn load_llm_settings_from_map(
 pub async fn load_llm_settings(
     storage: &vel_storage::Storage,
 ) -> Result<LlmSettingsData, AppError> {
-    let settings = storage.get_all_settings().await?;
-    load_llm_settings_from_map(Some(&settings))
+    let secret_settings = storage
+        .get_secret_settings_by_prefix(OPENAI_API_SECRET_SETTINGS_PREFIX)
+        .await?;
+    load_llm_settings_from_map(Some(&secret_settings))
 }
 
 pub fn load_llm_settings_from_disk() -> Result<LlmSettingsData, AppError> {
@@ -804,10 +806,18 @@ mod tests {
         .await
         .unwrap();
 
-        let saved = storage.get_all_settings().await.unwrap();
+        let saved = storage
+            .get_secret_settings_by_prefix(OPENAI_API_SECRET_SETTINGS_PREFIX)
+            .await
+            .unwrap();
         assert_eq!(
             saved[&openai_api_secret_settings_key("openai-api")]["api_key"],
             "sk-test-secret"
+        );
+        let public_settings = storage.get_all_settings().await.unwrap();
+        assert!(
+            !public_settings.contains_key(&openai_api_secret_settings_key("openai-api")),
+            "generic settings must not include openai api secret settings"
         );
         let profile = settings
             .profiles
