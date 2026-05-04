@@ -914,6 +914,36 @@ impl Storage {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
+    pub async fn update_commitment_and_current_context(
+        &self,
+        id: &str,
+        text: Option<&str>,
+        status: Option<CommitmentStatus>,
+        due_at: Option<Option<OffsetDateTime>>,
+        project: Option<&str>,
+        commitment_kind: Option<&str>,
+        metadata_json: Option<&JsonValue>,
+        computed_at: i64,
+        context_json: &str,
+    ) -> Result<(), StorageError> {
+        let mut tx = self.pool().begin().await?;
+        commitments_repo::update_commitment_in_tx(
+            &mut tx,
+            id,
+            text,
+            status,
+            due_at,
+            project,
+            commitment_kind,
+            metadata_json,
+        )
+        .await?;
+        current_context_repo::set_current_context_in_tx(&mut tx, computed_at, context_json).await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
     pub async fn set_commitment_project(
         &self,
         id: &str,

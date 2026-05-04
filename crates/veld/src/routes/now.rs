@@ -2,8 +2,6 @@ use axum::extract::State;
 use axum::Json;
 use serde::Deserialize;
 use serde_json::Value as JsonValue;
-use time::OffsetDateTime;
-use tracing::warn;
 use vel_api_types::{
     ActionItemData, ApiResponse, CheckInCardData, CommitmentSchedulingProposalSummaryData,
     CommitmentSchedulingProposalSummaryItemData, CurrentContextReflowStatusData,
@@ -54,94 +52,15 @@ pub async fn update_now_task_lane(
     State(state): State<AppState>,
     Json(payload): Json<UpdateNowTaskLaneRequest>,
 ) -> Result<Json<ApiResponse<NowData>>, AppError> {
-    use vel_core::{CommitmentStatus, CurrentContextV1};
-
-    let commitment_id = payload.commitment_id.trim();
-    if commitment_id.is_empty() {
-        return Err(AppError::bad_request("commitment_id must not be empty"));
-    }
-    let lane = match payload.lane.trim() {
-        "active" | "next_up" | "if_time_allows" | "completed" => payload.lane.trim(),
-        _ => return Err(AppError::bad_request("invalid lane")),
-    };
-
-    let (_, mut context) = state
-        .storage
-        .get_current_context()
-        .await?
-        .unwrap_or((0, CurrentContextV1::default()));
-
-    let commitment = state
-        .storage
-        .get_commitment_by_id(commitment_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("commitment not found"))?;
-
-    remove_commitment_from_all_lanes(&mut context, commitment_id);
-
-    if lane == "completed" && commitment.status != CommitmentStatus::Done {
-        state
-            .storage
-            .update_commitment(
-                commitment_id,
-                None,
-                Some(CommitmentStatus::Done),
-                None,
-                None,
-                None,
-                None,
-            )
-            .await?;
-        if commitment.source_type == "todoist" {
-            try_todoist_lane_writeback(&state, commitment_id, TodoistLaneWriteback::Complete).await;
-        }
-    } else if lane != "completed" && commitment.status == CommitmentStatus::Done {
-        state
-            .storage
-            .update_commitment(
-                commitment_id,
-                None,
-                Some(CommitmentStatus::Open),
-                None,
-                None,
-                None,
-                None,
-            )
-            .await?;
-        if commitment.source_type == "todoist" {
-            try_todoist_lane_writeback(&state, commitment_id, TodoistLaneWriteback::Reopen).await;
-        }
-    }
-
-    if lane == "next_up" {
-        assign_commitment_to_current_day(&state, &commitment).await?;
-    }
-
-    let target = match lane {
-        "active" => &mut context.task_lanes.active_commitment_ids,
-        "next_up" => &mut context.task_lanes.next_up_commitment_ids,
-        "if_time_allows" => &mut context.task_lanes.if_time_allows_commitment_ids,
-        _ => &mut context.task_lanes.completed_commitment_ids,
-    };
-    let position = payload.position.unwrap_or(target.len()).min(target.len());
-    target.insert(position, commitment_id.to_string());
-    context.next_commitment_id = context
-        .task_lanes
-        .active_commitment_ids
-        .first()
-        .cloned()
-        .or_else(|| context.task_lanes.next_up_commitment_ids.first().cloned());
-    let context_json = serde_json::to_string(&context)
-        .map_err(|error| AppError::internal(format!("serialize current context: {error}")))?;
-    state
-        .storage
-        .set_current_context(
-            time::OffsetDateTime::now_utc().unix_timestamp(),
-            &context_json,
-        )
-        .await?;
-
-    let data = services::now::get_now_with_state(&state).await?;
+    let data = services::now::update_task_lane(
+        &state,
+        services::now::UpdateTaskLaneCommand {
+            commitment_id: payload.commitment_id,
+            lane: payload.lane,
+            position: payload.position,
+        },
+    )
+    .await?;
     Ok(response::success(data.into()))
 }
 
@@ -149,127 +68,22 @@ pub async fn update_now_task_due(
     State(state): State<AppState>,
     Json(payload): Json<UpdateNowTaskDueRequest>,
 ) -> Result<Json<ApiResponse<NowData>>, AppError> {
-    use vel_core::CurrentContextV1;
-
-    let commitment_id = payload.commitment_id.trim();
-    if commitment_id.is_empty() {
-        return Err(AppError::bad_request("commitment_id must not be empty"));
-    }
-    let due_at = parse_now_task_due_at(payload.due_at)?;
-
-    let (_, mut context) = state
-        .storage
-        .get_current_context()
-        .await?
-        .unwrap_or((0, CurrentContextV1::default()));
-
-    let commitment = state
-        .storage
-        .get_commitment_by_id(commitment_id)
-        .await?
-        .ok_or_else(|| AppError::not_found("commitment not found"))?;
-    let mut metadata = commitment.metadata_json.clone();
-    match due_at {
-        Some(value) => {
-            let timezone = crate::services::timezone::resolve_timezone(&state.storage).await?;
-            let scheduled_for =
-                crate::services::timezone::current_day_date_string(&timezone, value)?;
-            metadata["scheduled_for"] = serde_json::json!(scheduled_for);
-            metadata["has_due_time"] = serde_json::json!(false);
-            metadata["assigned_via_now_lane"] = serde_json::json!("manual_due_update");
-            state
-                .storage
-                .update_commitment(
-                    commitment_id,
-                    None,
-                    None,
-                    Some(Some(value)),
-                    None,
-                    None,
-                    Some(&metadata),
-                )
-                .await?;
-        }
-        None => {
-            metadata["scheduled_for"] = JsonValue::Null;
-            metadata["has_due_time"] = serde_json::json!(false);
-            metadata["assigned_via_now_lane"] = JsonValue::Null;
-            state
-                .storage
-                .update_commitment(
-                    commitment_id,
-                    None,
-                    None,
-                    Some(None),
-                    None,
-                    None,
-                    Some(&metadata),
-                )
-                .await?;
-        }
-    }
-
-    remove_commitment_from_all_lanes(&mut context, commitment_id);
-    context.next_commitment_id = context
-        .task_lanes
-        .active_commitment_ids
-        .first()
-        .cloned()
-        .or_else(|| context.task_lanes.next_up_commitment_ids.first().cloned());
-    if context.next_commitment_id.as_deref() == Some(commitment_id) {
-        context.next_commitment_id = None;
-    }
-    let context_json = serde_json::to_string(&context)
-        .map_err(|error| AppError::internal(format!("serialize current context: {error}")))?;
-    state
-        .storage
-        .set_current_context(
-            time::OffsetDateTime::now_utc().unix_timestamp(),
-            &context_json,
-        )
-        .await?;
-
-    let data = services::now::get_now_with_state(&state).await?;
+    let data = services::now::update_task_due(
+        &state,
+        services::now::UpdateTaskDueCommand {
+            commitment_id: payload.commitment_id,
+            due_at: payload.due_at,
+        },
+    )
+    .await?;
     Ok(response::success(data.into()))
-}
-
-fn parse_now_task_due_at(value: JsonValue) -> Result<Option<OffsetDateTime>, AppError> {
-    match value {
-        JsonValue::Null => Ok(None),
-        JsonValue::String(raw) => {
-            OffsetDateTime::parse(raw.trim(), &time::format_description::well_known::Rfc3339)
-                .map(Some)
-                .map_err(|_| AppError::bad_request("due_at must be RFC3339 or null"))
-        }
-        _ => Err(AppError::bad_request("due_at must be RFC3339 or null")),
-    }
 }
 
 pub async fn reschedule_now_tasks_to_today(
     State(state): State<AppState>,
     Json(payload): Json<RescheduleNowTasksToTodayRequest>,
 ) -> Result<Json<ApiResponse<NowData>>, AppError> {
-    let commitment_ids = payload
-        .commitment_ids
-        .into_iter()
-        .map(|id| id.trim().to_string())
-        .filter(|id| !id.is_empty())
-        .collect::<Vec<_>>();
-
-    if commitment_ids.is_empty() {
-        return Err(AppError::bad_request("commitment_ids must not be empty"));
-    }
-
-    for commitment_id in commitment_ids {
-        let commitment = state
-            .storage
-            .get_commitment_by_id(&commitment_id)
-            .await?
-            .ok_or_else(|| AppError::not_found("commitment not found"))?;
-        assign_commitment_to_current_day(&state, &commitment).await?;
-    }
-
-    let data = services::now::get_now_with_state(&state).await?;
+    let data = services::now::reschedule_tasks_to_today(&state, payload.commitment_ids).await?;
     Ok(response::success(data.into()))
 }
 
@@ -286,120 +100,6 @@ pub async fn reschedule_now_calendar_event(
     )
     .await?;
     Ok(response::success(data.into()))
-}
-
-fn remove_commitment_from_all_lanes(context: &mut vel_core::CurrentContextV1, commitment_id: &str) {
-    context
-        .task_lanes
-        .active_commitment_ids
-        .retain(|id| id != commitment_id);
-    context
-        .task_lanes
-        .next_up_commitment_ids
-        .retain(|id| id != commitment_id);
-    context
-        .task_lanes
-        .if_time_allows_commitment_ids
-        .retain(|id| id != commitment_id);
-    context
-        .task_lanes
-        .completed_commitment_ids
-        .retain(|id| id != commitment_id);
-}
-
-enum TodoistLaneWriteback {
-    Complete,
-    Reopen,
-}
-
-async fn try_todoist_lane_writeback(
-    state: &AppState,
-    commitment_id: &str,
-    action: TodoistLaneWriteback,
-) {
-    let result = match action {
-        TodoistLaneWriteback::Complete => {
-            services::writeback::todoist_complete_task(
-                &state.storage,
-                &state.config,
-                "vel-local",
-                commitment_id,
-            )
-            .await
-        }
-        TodoistLaneWriteback::Reopen => {
-            services::writeback::todoist_reopen_task(
-                &state.storage,
-                &state.config,
-                "vel-local",
-                commitment_id,
-            )
-            .await
-        }
-    };
-
-    if let Err(error) = result {
-        warn!(
-            commitment_id,
-            error = %error,
-            "todoist now task lane writeback failed; local lane state was preserved"
-        );
-    }
-}
-
-async fn assign_commitment_to_current_day(
-    state: &AppState,
-    commitment: &vel_core::Commitment,
-) -> Result<(), AppError> {
-    let timezone = crate::services::timezone::resolve_timezone(&state.storage).await?;
-    let current_day =
-        crate::services::timezone::current_day_window(&timezone, OffsetDateTime::now_utc())?;
-    let session_date = current_day.session_date.clone();
-    let due_at = OffsetDateTime::from_unix_timestamp(current_day.end_ts - 1)
-        .map_err(|error| AppError::internal(format!("compute current-day due_at: {error}")))?;
-    let mut metadata = commitment.metadata_json.clone();
-    metadata["assigned_via_now_lane"] = serde_json::json!("next_up");
-    metadata["scheduled_for"] = serde_json::json!(session_date.as_str());
-    metadata["has_due_time"] = serde_json::json!(false);
-    state
-        .storage
-        .update_commitment(
-            commitment.id.as_ref(),
-            None,
-            None,
-            Some(Some(due_at)),
-            None,
-            None,
-            Some(&metadata),
-        )
-        .await?;
-    if commitment.source_type == "todoist" {
-        if let Err(error) = services::writeback::todoist_update_task(
-            &state.storage,
-            &state.config,
-            "vel-local",
-            commitment.id.as_ref(),
-            crate::services::integrations_todoist::TodoistTaskMutation {
-                content: None,
-                project_id: None,
-                scheduled_for: Some(session_date),
-                priority: None,
-                waiting_on: None,
-                review_state: None,
-                tags: None,
-            },
-        )
-        .await
-        {
-            warn!(
-                error = %error,
-                commitment_id = %commitment.id,
-                source_type = %commitment.source_type,
-                "failed to write back rescheduled Todoist commitment"
-            );
-        }
-    }
-    Ok(())
 }
 
 impl From<services::now::NowOutput> for NowData {

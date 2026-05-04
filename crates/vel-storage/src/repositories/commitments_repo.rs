@@ -61,11 +61,21 @@ pub(crate) async fn get_commitment_by_id(
     pool: &SqlitePool,
     id: &str,
 ) -> Result<Option<Commitment>, StorageError> {
+    get_commitment_by_id_with_executor(pool, id).await
+}
+
+async fn get_commitment_by_id_with_executor<'e, E>(
+    executor: E,
+    id: &str,
+) -> Result<Option<Commitment>, StorageError>
+where
+    E: sqlx::Executor<'e, Database = Sqlite>,
+{
     let row = sqlx::query(
         r#"SELECT id, text, source_type, source_id, status, due_at, project, commitment_kind, created_at, resolved_at, metadata_json FROM commitments WHERE id = ?"#,
     )
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await?;
 
     match row {
@@ -121,11 +131,38 @@ pub(crate) async fn update_commitment(
     commitment_kind: Option<&str>,
     metadata_json: Option<&JsonValue>,
 ) -> Result<(), StorageError> {
+    let mut tx = pool.begin().await?;
+    update_commitment_in_tx(
+        &mut tx,
+        id,
+        text,
+        status,
+        due_at,
+        project,
+        commitment_kind,
+        metadata_json,
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn update_commitment_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    id: &str,
+    text: Option<&str>,
+    status: Option<CommitmentStatus>,
+    due_at: Option<Option<OffsetDateTime>>,
+    project: Option<&str>,
+    commitment_kind: Option<&str>,
+    metadata_json: Option<&JsonValue>,
+) -> Result<(), StorageError> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     let resolved = status.and_then(|s| {
         (s == CommitmentStatus::Done || s == CommitmentStatus::Cancelled).then_some(now)
     });
-    let current = get_commitment_by_id(pool, id).await?;
+    let current = get_commitment_by_id_with_executor(&mut **tx, id).await?;
     let Some(c) = current else {
         return Err(StorageError::Validation("commitment not found".to_string()));
     };
@@ -162,7 +199,7 @@ pub(crate) async fn update_commitment(
     .bind(new_resolved)
     .bind(&meta)
     .bind(id)
-    .execute(pool)
+    .execute(&mut **tx)
     .await?;
 
     Ok(())

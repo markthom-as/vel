@@ -1,6 +1,6 @@
 ---
 title: Now Command Service Transaction
-status: planned
+status: done
 surface: backend, now, storage
 ---
 
@@ -27,7 +27,9 @@ The `/v1/now/task-lane` and `/v1/now/task-due` route handlers currently perform 
 
 ## Verification
 
+- `cargo test -p vel-storage update_commitment`
 - `cargo test -p veld now_task_lane_patch_persists_lane_membership_and_completion_state`
-- `cargo test -p veld now_task_due_patch`
+- `cargo test -p veld --lib now_task_lane_patch_assigns_next_up_commitment_to_current_day`
+- `cargo test -p veld --lib now_task_due_patch`
 - `cargo test -p veld --test todoist_now_lane_writeback`
 - `cargo fmt --all --check`

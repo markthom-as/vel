@@ -326,9 +326,9 @@ Phase 6 owns the local-first follow-through from re-scoped Phase 2 and Phase 4 w
 *   *Ticket*: `066-provider-secret-store-boundary.md`
 *   *Status*: shipped — provider credentials now persist through a local `secret_settings` boundary, and generic settings reads no longer return Todoist, Google Calendar, or OpenAI API secret records.
 
-### 6.22 Now Command Service Transaction **[PLANNED]**
+### 6.22 Now Command Service Transaction **[BASELINE SHIPPED]**
 *   *Ticket*: `067-now-command-service-transaction.md`
-*   *Status*: planned — Now task mutation routes should delegate required local writes to service commands with transaction-aware storage boundaries.
+*   *Status*: shipped — Now task lane, due-date, and reschedule routes now delegate to service commands; required commitment/current-context writes use a storage transaction boundary.
 
 ### 6.23 Runtime Public Route Inventory **[PLANNED]**
 *   *Ticket*: `068-runtime-public-route-inventory.md`
