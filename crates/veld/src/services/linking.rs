@@ -1140,9 +1140,14 @@ mod tests {
 
     fn test_state(storage: vel_storage::Storage) -> AppState {
         let (broadcast_tx, _) = broadcast::channel(8);
+        let mut config = AppConfig::default();
+        config.node_id = Some("vel-test-authority".to_string());
+        config.node_display_name = Some("Vel Test Authority".to_string());
+        config.tailscale_base_url =
+            Some("http://vel-test-authority.tailnet.ts.net:4130".to_string());
         AppState::new(
             storage,
-            AppConfig::default(),
+            config,
             crate::policy_config::PolicyConfig::default(),
             broadcast_tx,
             None,
@@ -1438,6 +1443,124 @@ mod tests {
         assert!(enrollment.linked_node.scopes.read_context);
         assert!(!enrollment.linked_node.scopes.write_safe_actions);
         assert!(!enrollment.linked_node.scopes.execute_repo_tasks);
+    }
+
+    #[tokio::test]
+    async fn linking_service_revoked_companion_token_fails_closed_for_read_bootstrap() {
+        let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        let state = test_state(storage);
+        let issued_by_node_id = local_node_id(&state).await;
+
+        let token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id,
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+        let enrollment = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: token.token_code,
+                companion_node_id: "phone_iphone_7f3a9c2d".to_string(),
+                companion_display_name: "Jove's iPhone".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: None,
+            },
+        )
+        .await
+        .unwrap();
+
+        let authorized = authorize_companion_read_context(
+            &state,
+            "phone_iphone_7f3a9c2d",
+            &enrollment.companion_access_token,
+        )
+        .await
+        .expect("fresh companion token should authorize read bootstrap");
+        assert_eq!(authorized.status, LinkStatus::Linked);
+
+        let revoked = revoke_linked_node(&state, "phone_iphone_7f3a9c2d")
+            .await
+            .unwrap();
+        assert_eq!(revoked.status, LinkStatus::Revoked);
+
+        let error = authorize_companion_read_context(
+            &state,
+            "phone_iphone_7f3a9c2d",
+            &enrollment.companion_access_token,
+        )
+        .await
+        .expect_err("revoked companion token must fail closed");
+        assert_eq!(error.to_string(), "companion link is not active");
+
+        let nodes = list_linked_nodes(&state).await.unwrap();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].node_id, "phone_iphone_7f3a9c2d");
+        assert_eq!(nodes[0].status, LinkStatus::Revoked);
+
+        let repair_token = issue_pairing_token(
+            &state,
+            IssuePairingTokenInput {
+                issued_by_node_id: local_node_id(&state).await,
+                ttl_seconds: None,
+                scopes: LinkScopeData {
+                    read_context: true,
+                    write_safe_actions: true,
+                    execute_repo_tasks: false,
+                },
+                target_node_id: None,
+                target_node_display_name: None,
+                target_base_url: None,
+            },
+        )
+        .await
+        .unwrap();
+        let repaired = redeem_companion_pairing_token(
+            &state,
+            CompanionEnrollmentRedeemInput {
+                token_code: repair_token.token_code,
+                companion_node_id: "phone_iphone_7f3a9c2d".to_string(),
+                companion_display_name: "Jove's iPhone".to_string(),
+                companion_kind: LinkedNodeClassData::Phone,
+                requested_scopes: None,
+            },
+        )
+        .await
+        .expect("fresh pairing token should repair the revoked companion link");
+        assert_eq!(repaired.linked_node.status, LinkStatus::Linked.into());
+
+        let old_token_error = authorize_companion_read_context(
+            &state,
+            "phone_iphone_7f3a9c2d",
+            &enrollment.companion_access_token,
+        )
+        .await
+        .expect_err("repair must not revive the revoked companion token");
+        assert_eq!(
+            old_token_error.to_string(),
+            "invalid companion access token"
+        );
+
+        let repaired_record = authorize_companion_read_context(
+            &state,
+            "phone_iphone_7f3a9c2d",
+            &repaired.companion_access_token,
+        )
+        .await
+        .expect("fresh companion token should authorize after repair");
+        assert_eq!(repaired_record.status, LinkStatus::Linked);
     }
 
     #[tokio::test]

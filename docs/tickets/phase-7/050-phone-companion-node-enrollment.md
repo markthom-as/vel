@@ -1,6 +1,6 @@
 ---
 title: Phone Companion Node Enrollment
-status: implemented-pending-revoke-proof
+status: implemented-pending-manual-revoke-repair-proof
 owner: staff-eng
 type: architecture-plus-implementation
 priority: high
@@ -117,7 +117,7 @@ Canonical spec: [phone-companion-node-runtime.md](../../cognitive-agent-architec
 3. [x] Confirm desktop status shows the phone node ID.
 4. [x] Confirm phone status shows desktop authority trust.
 5. [x] Confirm unreachable state does not imply unpaired.
-6. Revoke and record fail-closed behavior.
+6. [x] Revoke and record fail-closed behavior at the backend companion authorization boundary. Manual iPhone UI revoke/repair proof remains a closeout caveat until a live device session is available.
 
 # Acceptance Criteria
 
@@ -142,7 +142,8 @@ Required before marking complete:
 - `swift test --package-path clients/apple/VelAPI`
 - `swift test --package-path clients/apple/Packages/VelAppleModules --filter NoopEmbeddedLinkingSettingsBridgeTests`
 - physical iPhone pairing proof against desktop `veld`
-- revoke/repair manual proof
+- `cargo test -p veld linking_service_revoked_companion_token_fails_closed_for_read_bootstrap`
+- revoke/repair manual iPhone UI proof
 - `git diff --check -- docs/cognitive-agent-architecture/devices/phone-companion-node-runtime.md docs/tickets/phase-7/050-phone-companion-node-enrollment.md`
 
 Current real-device evidence:
@@ -152,6 +153,7 @@ Current real-device evidence:
 - `xcrun devicectl device install app --device 00008150-001243922130401C /Users/jove/Library/Developer/Xcode/DerivedData/Vel-aioxrzplwysuckfabojsmdzczbpu/Build/Products/Debug-iphoneos/VeliOS.app` **(installed on the physical iPhone)**
 - `xcrun devicectl device process launch --device 00008150-001243922130401C --terminate-existing --console vel.VeliOS` **(confirmed refresh route order and live companion bootstrap: trusted LAN route `http://192.168.1.66:4130` was tried before Tailscale, health passed, and bootstrap loaded from the companion route)**
 - Xcode Devices screenshot `Screenshot 2026-04-29 at 1.29.18 AM.png` **(confirmed VeliOS shows `Live`, authority `vel-mbp`, active route `http://192.168.1.66:4130`, and hydrated Now current-state/thread/nudge data)**
+- `cargo test -p veld linking_service_revoked_companion_token_fails_closed_for_read_bootstrap` **(passing; proves a companion token authorizes before revoke, fails closed after revoke, a fresh pairing token repairs the companion link, and the old token remains invalid after repair)**
 
 # Notes For Implementers
 

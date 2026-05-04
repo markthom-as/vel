@@ -47,6 +47,6 @@ These follow-ons start from the fake-audio proof in `047`. They may be investiga
 
 ### Parallel Companion Enrollment
 
-1. `050-phone-companion-node-enrollment.md` - planned
+1. `050-phone-companion-node-enrollment.md` - implemented pending manual revoke/repair proof
 
 This ticket may run in parallel with the iOS/watch duplex proof tickets. It owns the phone-to-desktop pairing seam needed for a phone to act as a trusted companion runtime instead of redeeming desktop-issued pairing tokens as the desktop node itself.

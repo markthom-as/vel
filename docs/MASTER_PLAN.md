@@ -373,6 +373,10 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 *   *Ticket*: `049-watch-duplex-proxy-companion-proof.md`
 *   *Status*: in progress — VelWatch now emits bounded watch-proxy lifecycle events into the shared duplex event seam through `VelAPI`, and the watch simulator app target builds; paired-device or physical watch evidence remains before closeout.
 
+### 7.6 Phone Companion Node Enrollment **[IN PROGRESS]**
+*   *Ticket*: `050-phone-companion-node-enrollment.md`
+*   *Status*: implemented pending manual revoke/repair proof — phone-owned companion identity, scoped companion enrollment, companion read bootstrap, and physical iPhone pairing/refresh evidence are recorded; backend revoke/repair now has an automated fail-closed proof, while live iPhone UI revoke/repair evidence remains before closeout.
+
 ---
 
 ## Phase 8: Supervised External Runtime And SDK Closure

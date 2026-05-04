@@ -694,9 +694,17 @@ fn inferred_node_id_with_hostname(
     config: &vel_config::AppConfig,
     hostname: Option<&str>,
 ) -> String {
-    hostname
-        .map(normalize_node_id_fragment)
+    config
+        .node_id
+        .as_deref()
+        .map(str::trim)
         .filter(|value| !value.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| {
+            hostname
+                .map(normalize_node_id_fragment)
+                .filter(|value| !value.is_empty())
+        })
         .or_else(|| {
             [
                 config.tailscale_base_url.as_deref(),
@@ -706,14 +714,6 @@ fn inferred_node_id_with_hostname(
             .into_iter()
             .flatten()
             .find_map(node_id_from_base_url)
-        })
-        .or_else(|| {
-            config
-                .node_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|value| !value.is_empty())
-                .map(ToString::to_string)
         })
         .unwrap_or_else(|| "vel-node".to_string())
 }
@@ -2921,13 +2921,13 @@ mod tests {
     }
 
     #[test]
-    fn inferred_node_id_prefers_hostname_over_manual_node_id() {
+    fn inferred_node_id_prefers_manual_node_id_over_hostname() {
         let mut config = vel_config::AppConfig::default();
         config.node_id = Some("vel-node".to_string());
 
         assert_eq!(
             inferred_node_id_with_hostname(&config, Some("corvid")),
-            "corvid"
+            "vel-node"
         );
     }
 

@@ -67,6 +67,25 @@ fn test_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -
     build_app_with_exposure_policy(test_app_state(storage), exposure_policy)
 }
 
+fn test_linking_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -> Router {
+    let mut config = AppConfig::default();
+    config.node_id = Some("vel-test-authority".to_string());
+    config.node_display_name = Some("Vel Test Authority".to_string());
+    config.tailscale_base_url = Some("http://vel-test-authority.tailnet.ts.net:4130".to_string());
+    let (broadcast_tx, _) = tokio::sync::broadcast::channel(64);
+    build_app_with_exposure_policy(
+        AppState::new(
+            storage,
+            config,
+            test_policy_config(),
+            broadcast_tx,
+            None,
+            None,
+        ),
+        exposure_policy,
+    )
+}
+
 async fn local_node_id_for_test_app(app: Router) -> String {
     let response = app
         .oneshot(
@@ -12678,7 +12697,7 @@ async fn project_families_route_returns_stable_family_vocabulary() {
 async fn linking_routes_issue_redeem_and_revoke_tokens() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let app = test_app_with_policy(
+    let app = test_linking_app_with_policy(
         storage,
         HttpExposurePolicy {
             operator_api_token: Some("operator-secret".to_string()),
@@ -12840,7 +12859,7 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
         })
         .await
         .unwrap();
-    let app = test_app_with_policy(
+    let app = test_linking_app_with_policy(
         storage,
         HttpExposurePolicy {
             operator_api_token: Some("operator-secret".to_string()),
@@ -13126,7 +13145,7 @@ async fn linking_routes_redeem_phone_companion_token_without_operator_auth() {
 async fn linking_routes_targeted_issue_omits_self_suggested_targets() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let app = test_app_with_policy(
+    let app = test_linking_app_with_policy(
         storage,
         HttpExposurePolicy {
             operator_api_token: Some("operator-secret".to_string()),
@@ -13176,7 +13195,7 @@ async fn linking_routes_targeted_issue_omits_self_suggested_targets() {
 async fn linking_routes_fail_closed_for_out_of_scope_requests() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let app = test_app_with_policy(
+    let app = test_linking_app_with_policy(
         storage,
         HttpExposurePolicy {
             operator_api_token: Some("operator-secret".to_string()),
