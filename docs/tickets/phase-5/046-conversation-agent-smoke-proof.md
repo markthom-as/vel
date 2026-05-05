@@ -1,6 +1,6 @@
 ---
 title: Conversation Agent Smoke Proof
-status: planned
+status: complete
 owner: staff-eng
 type: implementation
 priority: high
@@ -82,3 +82,31 @@ This ticket creates a narrow, repeatable proof suite for the conversational agen
 - `npm --prefix clients/web test -- src/views/threads/ThreadView.test.tsx src/core/MessageComposer/MessageComposer.test.tsx`
 - `cargo fmt --all --check`
 - `git diff --check`
+
+# Evidence Notes
+
+Implemented a deterministic backend smoke test in `crates/veld/tests/conversation_agent_smoke.rs`.
+
+The fixture uses in-memory SQLite storage plus a scripted `vel_llm::LlmProvider`; it does not require OpenAI, Todoist, Google Calendar, or live network credentials. Seed data is disposable and local to the test:
+
+- one open Todoist-backed commitment surfaced through Now/tasks
+- one current calendar signal surfaced through Now schedule tools
+- one semantic note record for recall/provenance assertions
+- default SAFE MODE/writeback-disabled config for blocked Todoist create/complete assertions
+
+The smoke test calls `/api/assistant/entry` across one persisted conversation and covers:
+
+- "What should I do now?"
+- "What do you remember about `<seeded topic>`?"
+- "Show my open tasks."
+- "What is on my calendar?"
+- "Create a Todoist task ..." blocked by SAFE MODE
+- "Complete task `<id>`" blocked by SAFE MODE for an eligible Todoist-backed task fixture
+
+Verification run on 2026-05-05:
+
+- `cargo test -p veld conversation_agent_smoke --test conversation_agent_smoke -- --test-threads=1` - passed, 1 test
+- `cargo test -p veld chat --lib -- --test-threads=1` - passed, 43 tests
+- `npm --prefix clients/web test -- src/views/threads/ThreadView.test.tsx src/core/MessageComposer/MessageComposer.test.tsx` - passed, 44 tests across 2 files
+- `cargo fmt --all --check` - passed
+- `git diff --check` - passed
