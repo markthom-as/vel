@@ -5,7 +5,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT="$ROOT/clients/apple/Vel.xcodeproj"
 SCHEME="${APPLE_WATCH_SCHEME:-VelWatch}"
 CONFIGURATION="${APPLE_BUILD_CONFIGURATION:-Debug}"
-DERIVED_DATA_PATH="${APPLE_WATCH_DERIVED_DATA_PATH:-$ROOT/var/apple-device-build/watch}"
+DEVICE_ID="${APPLE_WATCH_DEVICE_ID:-}"
+if [[ -n "$DEVICE_ID" ]]; then
+  DEFAULT_DERIVED_DATA_PATH="$ROOT/var/apple-device-build/watch-physical"
+  DESTINATION="platform=watchOS,id=$DEVICE_ID"
+  DESTINATION_LABEL="watchOS device '$DEVICE_ID'"
+else
+  DEFAULT_DERIVED_DATA_PATH="$ROOT/var/apple-device-build/watch"
+  DESTINATION="generic/platform=watchOS"
+  DESTINATION_LABEL="generic watchOS device"
+fi
+DERIVED_DATA_PATH="${APPLE_WATCH_DERIVED_DATA_PATH:-$DEFAULT_DERIVED_DATA_PATH}"
 TEAM_ID="${APPLE_DEVELOPMENT_TEAM:-}"
 IOS_BUNDLE_ID="${APPLE_IOS_BUNDLE_ID:-vel.VeliOS}"
 BUNDLE_ID="${APPLE_WATCH_BUNDLE_ID:-${IOS_BUNDLE_ID}.watchkitapp}"
@@ -43,14 +53,14 @@ if [[ -z "$TEAM_ID" ]]; then
   echo "apple-build-watch-device: APPLE_DEVELOPMENT_TEAM is not set; using project default signing team" >&2
 fi
 
-echo "apple-build-watch-device: building scheme '$SCHEME' for generic watchOS device"
+echo "apple-build-watch-device: building scheme '$SCHEME' for $DESTINATION_LABEL"
 echo "apple-build-watch-device: watch bundle '$BUNDLE_ID' (companion: '$COMPANION_BUNDLE_ID')"
 
 BUILD_ARGS=(
   -project "$PROJECT"
   -scheme "$SCHEME"
   -configuration "$CONFIGURATION"
-  -destination "generic/platform=watchOS"
+  -destination "$DESTINATION"
   -derivedDataPath "$DERIVED_DATA_PATH"
   -allowProvisioningUpdates
 )

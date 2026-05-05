@@ -5,6 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LAST_APP_PATH_FILE="$ROOT/var/apple-device-build/last-watch-app-path.txt"
 DEVICE_ID="${APPLE_WATCH_DEVICE_ID:-}"
 APP_PATH="${APPLE_WATCH_APP_PATH:-}"
+PHYSICAL_DERIVED_DATA_PATH="${APPLE_WATCH_DERIVED_DATA_PATH:-$ROOT/var/apple-device-build/watch-physical}"
 
 if ! command -v xcrun >/dev/null 2>&1; then
   echo "apple-install-watch-device: xcrun is required" >&2
@@ -17,6 +18,11 @@ if [[ -z "$DEVICE_ID" ]]; then
 fi
 
 if [[ -z "$APP_PATH" && -f "$LAST_APP_PATH_FILE" ]]; then
+  APP_PATH="$(cat "$LAST_APP_PATH_FILE")"
+fi
+
+if [[ -z "${APPLE_WATCH_APP_PATH:-}" && -n "$DEVICE_ID" && "$APP_PATH" != "$PHYSICAL_DERIVED_DATA_PATH/"* ]]; then
+  "$ROOT/scripts/apple-build-watch-device.sh"
   APP_PATH="$(cat "$LAST_APP_PATH_FILE")"
 fi
 
