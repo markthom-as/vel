@@ -14,7 +14,7 @@
 | **Phase 2** | **[CLOSED / RE-SCOPED]** | Distributed swarm baseline shipped; unfinished sync ordering, guided onboarding, and external connect work moved to Phases 5, 6, and 8. |
 | **Phase 3** | **[COMPLETE]** | Deterministic verification, tracing, and reasoning eval closure. |
 | **Phase 4** | **[CLOSED / RE-SCOPED]** | Semantic/broker/protocol baselines shipped; unfinished graph expansion, direct WASM guest runtime, and external SDK transport work moved to Phases 6 and 8. |
-| **Phase 5** | **[COMPLETE]** | Local harness and operator runtime MVP (`vel run`, policy gates, artifacts, explainability). |
+| **Phase 5** | **[COMPLETE / FOLLOW-UPS PLANNED]** | Local harness and operator runtime MVP shipped; post-MVP conversational-agent usability hardening is queued. |
 
 Milestones `v0.2` and `v0.3` are now archived in [`.planning/milestones/v0.2-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.2-ROADMAP.md) and [`.planning/milestones/v0.3-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.3-ROADMAP.md). `0.4.x`, `0.5`, `0.5.1`, and `0.5.2` are now closed. `0.5.2` completed the operator-surface embodiment line on top of the frozen `0.5` backend and truthful `0.5.1` client boundary:
 
@@ -202,7 +202,7 @@ Phase 4 shipped contract and runtime baselines, but did not fully close the orig
 ---
 
 ## Phase 5: Local Harness & Operator Runtime MVP
-**Current Status: [COMPLETE]**
+**Current Status: [COMPLETE / POST-MVP FOLLOW-UPS PLANNED]**
 
 Phase 5 opens the local-first harness lane for a single-operator runtime baseline before distributed execution expansion. The first slice is a v0.1 ticket pack that prioritizes canonical run/event truth, policy-gated execution, explainability surfaces, and security/observability hardening.
 
@@ -234,6 +234,13 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 *   *Ticket*: `039-webui-ios-ipados-watch-plan.md`
 *   *Status*: baseline shipped — iOS/iPadOS responsive web work, reduced watch edge-client scope, and related checklist evidence are recorded in the Phase 5 ticket pack. Further platform expansion remains future scheduled work, not implicit active scope.
 *   *Follow-up*: `docs/tickets/apple/` — native iOS/iPadOS surface cleanup is now scheduled as a focused Apple ticket pack for web-parity information architecture, SwiftUI decomposition, keyboard ergonomics, pairing/System cleanup, and real-device screenshot verification.
+
+### 5.7 Conversational Agent Usability **[PLANNED]**
+*   *Ticket*: `045-chat-first-run-health-and-repair.md`
+*   *Ticket*: `046-conversation-agent-smoke-proof.md`
+*   *Ticket*: `047-assistant-turn-status-retry-and-cancel.md`
+*   *Ticket*: `048-assistant-capability-policy-surface.md`
+*   *Status*: planned — harden the existing local chat spine into a usable conversational agent by making model readiness repairable, proving daily-use chat behavior end-to-end, adding turn lifecycle/retry/cancel state, and exposing assistant capability boundaries.
 
 ---
 

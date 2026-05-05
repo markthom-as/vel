@@ -90,6 +90,13 @@ Execution order and v0.1 release gate: [phase-5/README.md](phase-5/README.md)
 - [039-webui-ios-ipados-watch-plan.md](phase-5/039-webui-ios-ipados-watch-plan.md) `[baseline shipped]` Responsive iOS/iPadOS web surface and reduced watch edge-client scope
 - [040-web-build-type-drift.md](phase-5/040-web-build-type-drift.md) `[complete]` Web TypeScript build drift repair
 - [041-llm-env-token-autodetect.md](phase-5/041-llm-env-token-autodetect.md) `[complete]` Daemon-held env-token autodetection for direct OpenAI API model profiles
+- [042-openai-chat-completions-token-budget.md](phase-5/042-openai-chat-completions-token-budget.md) `[complete]` Direct OpenAI API chat-completions token-budget compatibility
+- [043-host-openai-key-explicit-default.md](phase-5/043-host-openai-key-explicit-default.md) `[complete]` Host OpenAI key detection remains explicit opt-in for chat defaults
+- [044-openai-oauth-chat-completions-token-budget.md](phase-5/044-openai-oauth-chat-completions-token-budget.md) `[complete]` OpenAI OAuth chat-completions token-budget compatibility
+- [045-chat-first-run-health-and-repair.md](phase-5/045-chat-first-run-health-and-repair.md) `[planned]` Chat readiness and first-run repair actions for model/provider setup
+- [046-conversation-agent-smoke-proof.md](phase-5/046-conversation-agent-smoke-proof.md) `[planned]` Execution-backed smoke proof for daily-use conversational agent behavior
+- [047-assistant-turn-status-retry-and-cancel.md](phase-5/047-assistant-turn-status-retry-and-cancel.md) `[planned]` Assistant turn lifecycle, retry, and cancel UX for Threads
+- [048-assistant-capability-policy-surface.md](phase-5/048-assistant-capability-policy-surface.md) `[planned]` Visible assistant read/write capability and policy boundaries
 
 ## Native Apple Surface Cleanup
 

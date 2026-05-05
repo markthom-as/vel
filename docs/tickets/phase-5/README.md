@@ -45,6 +45,13 @@ This directory defines the v0.1 harness ticket pack for single-operator local-fi
 3. `043-host-openai-key-explicit-default.md` `[complete]`
 4. `044-openai-oauth-chat-completions-token-budget.md` `[complete]`
 
+### Wave 8: Conversational Agent Usability
+
+1. `045-chat-first-run-health-and-repair.md` `[planned]`
+2. `046-conversation-agent-smoke-proof.md` `[planned]`
+3. `047-assistant-turn-status-retry-and-cancel.md` `[planned]`
+4. `048-assistant-capability-policy-surface.md` `[planned]`
+
 ## Release Gate (v0.1)
 
 1. All ticket acceptance criteria pass.
