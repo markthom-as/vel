@@ -1381,6 +1381,19 @@ private struct CommitmentEditPatchBody: Encodable {
     let due_at: String?
     let project: String?
     let commitment_kind: String?
+
+    enum CodingKeys: String, CodingKey {
+        case due_at
+        case project
+        case commitment_kind
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(due_at, forKey: .due_at)
+        try container.encodeIfPresent(project, forKey: .project)
+        try container.encodeIfPresent(commitment_kind, forKey: .commitment_kind)
+    }
 }
 
 private struct NowTaskLanePatchBody: Encodable {

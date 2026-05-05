@@ -9237,7 +9237,7 @@ private struct TaskEditorSheetView: View {
         case .edit(let item):
             _text = State(initialValue: item.title ?? item.text)
             _project = State(initialValue: item.project ?? "")
-            _commitmentKind = State(initialValue: item.task_kind == .commitment ? "task" : "")
+            _commitmentKind = State(initialValue: "")
             _dueAt = State(initialValue: Self.date(from: item.due_at) ?? Date())
             _hasDueDate = State(initialValue: Self.date(from: item.due_at) != nil)
         }
