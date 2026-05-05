@@ -20,6 +20,7 @@ pub mod broker;
 pub mod calendar_explain;
 pub mod capability_resolver;
 pub mod chat;
+pub mod chat_readiness;
 pub mod check_in;
 pub mod client_sync;
 pub mod command_lang;

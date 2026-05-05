@@ -1,6 +1,6 @@
 ---
 title: Assistant Turn Status, Retry, And Cancel
-status: planned
+status: complete
 owner: staff-eng
 type: implementation
 priority: medium
@@ -81,3 +81,14 @@ This ticket adds an explicit assistant turn lifecycle so the operator can see pe
 - `npm --prefix clients/web test -- src/views/threads/ThreadView.test.tsx src/core/MessageComposer/MessageComposer.test.tsx`
 - `cargo fmt --all --check`
 - `git diff --check`
+
+# Evidence Notes
+
+- Completed on 2026-05-05.
+- Added a stable `assistant_turn` DTO on assistant-entry and conversation message responses.
+- Reused the existing chat event log to emit `assistant.turn.started`, `assistant.turn.completed`, and `assistant.turn.failed` around assistant generation.
+- Threads now renders an optimistic pending assistant row while the assistant turn is in flight.
+- MessageComposer now exposes retry for retryable failures and local cancel that removes optimistic pending state and ignores late responses.
+- Verification:
+  - `cargo test -p veld chat_turn_lifecycle --lib -- --test-threads=1`
+  - `npm --prefix clients/web test -- src/core/MessageComposer/MessageComposer.test.tsx src/views/threads/ThreadView.test.tsx src/types.test.ts --run`

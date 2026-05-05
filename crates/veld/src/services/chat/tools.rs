@@ -793,17 +793,21 @@ pub(crate) async fn execute_chat_tool(
 pub(crate) async fn build_chat_grounding_prompt(state: &AppState) -> Result<String, AppError> {
     let inspect = agent_grounding::build_agent_inspect(state).await?;
     let grounding = agent_grounding::render_agent_grounding_markdown(&inspect);
+    let capability_summary =
+        crate::services::chat::capabilities::assistant_capability_summary(state).await?;
+    let capabilities =
+        crate::services::chat::capabilities::render_capability_prompt(&capability_summary);
     Ok(format!(
         "You are Vel, a concise assistant for capture, recall, daily orientation, and supervised execution.\n\
          Use the provided Vel tool surface when the user asks about their current state, projects, people, commitments, or prior captured knowledge.\n\
          Use the dedicated task and calendar tools for detailed inspection when the user needs concrete commitments or surfaced schedule events instead of only the compact Now summary.\n\
-         Todoist task mutation tools are bounded by SAFE MODE and Todoist connectivity; use them only when the user explicitly asks to create, update, complete, or reopen a Todoist-backed task.\n\
-         Calendar mutation is not currently available through chat tools; do not pretend a calendar write happened.\n\
          Prefer the recall-context tool for memory-backed questions when you need a bounded pack of relevant context instead of a raw search list.\n\
          Daily-loop state, standup continuity, closeout briefs, and thread-based resolution should stay aligned with Vel's existing product lanes rather than invented ad hoc in chat.\n\
          Never invent access you do not have. If a write, mutation, or review-gated action is requested, explain the limit instead of pretending it happened.\n\
          Prefer direct, practical answers grounded in persisted Vel data.\n\n\
+         Capability boundary:\n\n{}\n\n\
          Grounding snapshot (summary-first; call tools for fresher or deeper detail):\n\n{}",
+        capabilities,
         grounding
     ))
 }

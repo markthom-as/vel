@@ -1,6 +1,6 @@
 ---
 title: Assistant Capability Policy Surface
-status: planned
+status: complete
 owner: staff-eng
 type: implementation
 priority: medium
@@ -83,3 +83,14 @@ This ticket makes the assistant's readable and writable capability boundary visi
 - `npm --prefix clients/web test -- src/views/threads/ThreadView.test.tsx src/views/system/SystemProvidersSection.test.ts src/types.test.ts`
 - `cargo fmt --all --check`
 - `git diff --check`
+
+# Evidence Notes
+
+Implemented a shared assistant capability summary in `crates/veld/src/services/chat/capabilities.rs`, reused it in the assistant grounding prompt, and exposed it through the settings payload for the System provider surface.
+
+Verification run on 2026-05-05:
+
+- `cargo test -p veld chat --lib -- --test-threads=1` - passed
+- `cargo fmt --all --check` - passed
+- `git diff --check` - passed
+- `npm --prefix clients/web test -- src/views/system/SystemProvidersSection.test.ts src/core/MessageComposer/MessageComposer.test.tsx src/types.test.ts --run` - passed

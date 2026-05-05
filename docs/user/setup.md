@@ -88,6 +88,15 @@ The Settings UI reports only whether a token is saved or detected from env; it n
 
 Local dev launchers load ignored env files before starting `veld`: `../.env`, `.env`, `.env.local`, `.env.development`, then `.env.development.local`. Already-exported shell variables take precedence over file values, and token values are not logged.
 
+First-run chat repair:
+
+- inspect readiness with `GET /api/llm/chat-readiness` or the System provider settings surface
+- if a host OpenAI token is detected, explicitly select `openai-api-env`; Vel never selects it automatically
+- if using the localhost OAuth profile, start it with `make dev-openai-oauth`
+- if using a local llama.cpp/OpenAI-compatible profile, run `make check-llm-setup` and start the missing local provider
+
+Assistant send failures now include the same readiness payload when chat cannot answer, so the operator should see the same repair actions instead of only a generic model-not-configured error.
+
 Handshake behavior:
 
 - handshake checks use provider metadata endpoints only, not a completion request

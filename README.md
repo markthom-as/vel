@@ -90,6 +90,8 @@ vel components list         # Inspect runtime component health
 
 If chat routing points at the checked-in `oauth-openai` profile, `make dev` now starts the localhost proxy via `npx openai-oauth@latest --host 127.0.0.1 --port 8014`. That proxy depends on a local Codex auth file; if startup reports it missing, run `npx @openai/codex login` and retry.
 
+For first-run chat setup, `GET /api/llm/chat-readiness` reports the daemon-owned readiness state and repair actions without exposing API keys or env-token values.
+
 ---
 
 ## Persistence & Data

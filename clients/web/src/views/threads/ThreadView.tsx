@@ -526,8 +526,19 @@ export function ThreadView({
                   created_at: Math.floor(Date.now() / 1000),
                   updated_at: null,
                 };
+                const pendingAssistantMessage: MessageData = {
+                  id: `${clientMessageId}_assistant_pending`,
+                  conversation_id: resolvedConversationId,
+                  role: 'assistant',
+                  kind: 'text',
+                  content: { text: 'Assistant is thinking...' },
+                  status: 'sending',
+                  importance: null,
+                  created_at: Math.floor(Date.now() / 1000),
+                  updated_at: null,
+                };
                 setQueryData<MessageData[]>(messagesKey, (prev = []) =>
-                  appendUniqueMessages(prev, [optimisticMessage]),
+                  appendUniqueMessages(prev, [optimisticMessage, pendingAssistantMessage]),
                 );
                 return clientMessageId;
               }
@@ -551,7 +562,7 @@ export function ThreadView({
           onSendFailed={(clientMessageId) => {
             if (resolvedConversationId && clientMessageId) {
               setQueryData<MessageData[]>(messagesKey, (prev = []) =>
-                prev.filter((message) => message.id !== clientMessageId),
+                prev.filter((message) => message.id !== clientMessageId && message.id !== `${clientMessageId}_assistant_pending`),
               );
             }
           }}

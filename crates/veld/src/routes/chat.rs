@@ -11,11 +11,12 @@ use serde::Deserialize;
 use uuid::Uuid;
 use vel_api_types::{
     ActionEvidenceRefData, ApiResponse, AssistantActionProposalData, AssistantEntryRequest,
-    AssistantEntryResponse, AssistantEntryRouteTargetData, ConversationContinuationData,
-    ConversationCreateRequest, ConversationData, ConversationUpdateRequest, CreateMessageResponse,
-    InboxItemData, InterventionActionData, LlmOpenAiOauthLaunchRequestData,
-    LlmProfileHandshakeRequestData, LlmProfileHealthData, MessageCreateRequest, MessageData,
-    PlanningProfileEditProposalData, ProvenanceData, ProvenanceEvent, WebSettingsData,
+    AssistantEntryResponse, AssistantEntryRouteTargetData, ChatReadinessData,
+    ConversationContinuationData, ConversationCreateRequest, ConversationData,
+    ConversationUpdateRequest, CreateMessageResponse, InboxItemData, InterventionActionData,
+    LlmOpenAiOauthLaunchRequestData, LlmProfileHandshakeRequestData, LlmProfileHealthData,
+    MessageCreateRequest, MessageData, PlanningProfileEditProposalData, ProvenanceData,
+    ProvenanceEvent, WebSettingsData,
 };
 
 use crate::services::chat::{
@@ -171,6 +172,8 @@ fn map_create_message_response(data: ChatMessageCreateResult) -> CreateMessageRe
         assistant_message: data.assistant_message.map(map_chat_message_data),
         assistant_error: data.assistant_error,
         assistant_error_retryable: data.assistant_error_retryable,
+        assistant_turn: data.assistant_turn,
+        chat_readiness: data.chat_readiness,
         assistant_context: data.assistant_context,
     }
 }
@@ -192,6 +195,8 @@ fn map_assistant_entry_response(data: AssistantEntryCreateResult) -> AssistantEn
         assistant_message: data.assistant_message.map(map_chat_message_data),
         assistant_error: data.assistant_error,
         assistant_error_retryable: data.assistant_error_retryable,
+        assistant_turn: data.assistant_turn,
+        chat_readiness: data.chat_readiness,
         assistant_context: data.assistant_context,
         conversation: data.conversation.map(map_conversation_data),
         proposal: data.proposal.map(AssistantActionProposalData::from),
@@ -560,6 +565,14 @@ pub async fn get_settings(
     State(state): State<AppState>,
 ) -> Result<Json<ApiResponse<serde_json::Value>>, AppError> {
     let data = settings_payload(&state).await?;
+    let request_id = format!("req_{}", Uuid::new_v4().simple());
+    Ok(Json(ApiResponse::success(data, request_id)))
+}
+
+pub async fn get_chat_readiness(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<ChatReadinessData>>, AppError> {
+    let data = crate::services::chat_readiness::chat_readiness_summary(&state).await?;
     let request_id = format!("req_{}", Uuid::new_v4().simple());
     Ok(Json(ApiResponse::success(data, request_id)))
 }
@@ -958,6 +971,7 @@ pub fn chat_routes() -> Router<AppState> {
         )
         .route("/api/messages/:id/provenance", get(get_message_provenance))
         .route("/api/settings", get(get_settings).patch(patch_settings))
+        .route("/api/llm/chat-readiness", get(get_chat_readiness))
         .route("/api/llm/handshake", post(post_llm_profile_handshake))
         .route(
             "/api/llm/openai-oauth/launch",

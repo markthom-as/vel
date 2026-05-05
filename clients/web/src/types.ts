@@ -184,11 +184,26 @@ export interface MessageData {
   updated_at: UnixSeconds | null;
 }
 
+export type AssistantTurnStatusData = 'started' | 'completed' | 'failed' | 'canceled';
+
+export interface AssistantTurnData {
+  id: string;
+  conversation_id: string;
+  user_message_id: string;
+  status: AssistantTurnStatusData;
+  retryable: boolean;
+  started_at: UnixSeconds;
+  completed_at?: UnixSeconds | null;
+  tool_call_count: number;
+}
+
 export interface CreateMessageResponse {
   user_message: MessageData;
   assistant_message?: MessageData | null;
   assistant_error?: string | null;
   assistant_error_retryable?: boolean;
+  assistant_turn?: AssistantTurnData | null;
+  chat_readiness?: ChatReadinessData | null;
   assistant_context?: AssistantContextData | null;
 }
 
@@ -240,6 +255,8 @@ export interface AssistantEntryResponse {
   assistant_message?: MessageData | null;
   assistant_error?: string | null;
   assistant_error_retryable?: boolean;
+  assistant_turn?: AssistantTurnData | null;
+  chat_readiness?: ChatReadinessData | null;
   assistant_context?: AssistantContextData | null;
   conversation: ConversationData;
   proposal?: AssistantActionProposalData | null;
@@ -597,6 +614,56 @@ export interface SettingsData {
   web_settings?: WebSettingsData;
   core_settings?: CoreSettingsData;
   core_setup_suggestions?: CoreSetupSuggestionsData;
+  assistant_capabilities?: AssistantCapabilitySummaryData;
+}
+
+export type ChatReadinessStatusData = 'ready' | 'degraded' | 'blocked';
+export type ChatReadinessCheckStatusData = 'ok' | 'warn' | 'blocked';
+
+export interface ChatReadinessRepairActionData {
+  kind: string;
+  label: string;
+  profile_id?: string | null;
+  target?: string | null;
+  command?: string | null;
+}
+
+export interface ChatReadinessCheckData {
+  code: string;
+  label: string;
+  status: ChatReadinessCheckStatusData;
+  message: string;
+  profile_id?: string | null;
+}
+
+export interface ChatReadinessData {
+  status: ChatReadinessStatusData;
+  summary: string;
+  checks: ChatReadinessCheckData[];
+  repair_actions: ChatReadinessRepairActionData[];
+}
+
+export interface AssistantUnsupportedActionData {
+  key: string;
+  label: string;
+  message: string;
+}
+
+export interface AssistantCapabilityGroupData {
+  key: string;
+  label: string;
+  mode: string;
+  available: boolean;
+  summary: string;
+  tools: string[];
+  blocked_reason?: string | null;
+}
+
+export interface AssistantCapabilitySummaryData {
+  status: string;
+  summary: string;
+  groups: AssistantCapabilityGroupData[];
+  unsupported_actions: AssistantUnsupportedActionData[];
 }
 
 export interface CoreSetupSuggestionsData {
@@ -655,6 +722,7 @@ export interface LlmSettingsData {
   default_chat_profile_id: string | null;
   fallback_chat_profile_id: string | null;
   openai_api_env_token_available?: boolean;
+  chat_readiness?: ChatReadinessData;
   profiles: LlmProfileSettingsData[];
 }
 
@@ -2520,10 +2588,39 @@ export function decodeCreateMessageResponse(value: unknown): CreateMessageRespon
       record.assistant_error_retryable === undefined
         ? undefined
         : expectBoolean(record.assistant_error_retryable, 'create message response.assistant_error_retryable'),
+    assistant_turn:
+      record.assistant_turn === undefined
+        ? undefined
+        : decodeNullable(record.assistant_turn, decodeAssistantTurnData),
+    chat_readiness:
+      record.chat_readiness === undefined
+        ? undefined
+        : decodeNullable(record.chat_readiness, decodeChatReadinessData),
     assistant_context:
       record.assistant_context === undefined
         ? undefined
         : decodeNullable(record.assistant_context, decodeAssistantContextData),
+  };
+}
+
+export function decodeAssistantTurnStatusData(value: unknown): AssistantTurnStatusData {
+  return expectEnumString(value, 'assistant turn status', ['started', 'completed', 'failed', 'canceled']);
+}
+
+export function decodeAssistantTurnData(value: unknown): AssistantTurnData {
+  const record = expectRecord(value, 'assistant turn');
+  return {
+    id: expectString(record.id, 'assistant turn.id'),
+    conversation_id: expectString(record.conversation_id, 'assistant turn.conversation_id'),
+    user_message_id: expectString(record.user_message_id, 'assistant turn.user_message_id'),
+    status: decodeAssistantTurnStatusData(record.status),
+    retryable: expectBoolean(record.retryable, 'assistant turn.retryable'),
+    started_at: expectUnixSeconds(record.started_at, 'assistant turn.started_at'),
+    completed_at:
+      record.completed_at === undefined
+        ? undefined
+        : expectNullableUnixSeconds(record.completed_at, 'assistant turn.completed_at'),
+    tool_call_count: expectNumber(record.tool_call_count, 'assistant turn.tool_call_count'),
   };
 }
 
@@ -2560,6 +2657,14 @@ export function decodeAssistantEntryResponse(value: unknown): AssistantEntryResp
       record.assistant_error_retryable === undefined
         ? undefined
         : expectBoolean(record.assistant_error_retryable, 'assistant entry response.assistant_error_retryable'),
+    assistant_turn:
+      record.assistant_turn === undefined
+        ? undefined
+        : decodeNullable(record.assistant_turn, decodeAssistantTurnData),
+    chat_readiness:
+      record.chat_readiness === undefined
+        ? undefined
+        : decodeNullable(record.chat_readiness, decodeChatReadinessData),
     assistant_context:
       record.assistant_context === undefined
         ? undefined
@@ -5381,6 +5486,50 @@ export function decodeLlmProfileHealthData(value: unknown): LlmProfileHealthData
   };
 }
 
+export function decodeChatReadinessRepairActionData(value: unknown): ChatReadinessRepairActionData {
+  const record = expectRecord(value, 'chat readiness repair action');
+  return {
+    kind: expectString(record.kind, 'chat readiness repair action.kind'),
+    label: expectString(record.label, 'chat readiness repair action.label'),
+    profile_id:
+      record.profile_id === undefined
+        ? undefined
+        : expectNullableString(record.profile_id, 'chat readiness repair action.profile_id'),
+    target:
+      record.target === undefined
+        ? undefined
+        : expectNullableString(record.target, 'chat readiness repair action.target'),
+    command:
+      record.command === undefined
+        ? undefined
+        : expectNullableString(record.command, 'chat readiness repair action.command'),
+  };
+}
+
+export function decodeChatReadinessCheckData(value: unknown): ChatReadinessCheckData {
+  const record = expectRecord(value, 'chat readiness check');
+  return {
+    code: expectString(record.code, 'chat readiness check.code'),
+    label: expectString(record.label, 'chat readiness check.label'),
+    status: expectEnumString(record.status, 'chat readiness check.status', ['ok', 'warn', 'blocked']),
+    message: expectString(record.message, 'chat readiness check.message'),
+    profile_id:
+      record.profile_id === undefined
+        ? undefined
+        : expectNullableString(record.profile_id, 'chat readiness check.profile_id'),
+  };
+}
+
+export function decodeChatReadinessData(value: unknown): ChatReadinessData {
+  const record = expectRecord(value, 'chat readiness');
+  return {
+    status: expectEnumString(record.status, 'chat readiness.status', ['ready', 'degraded', 'blocked']),
+    summary: expectString(record.summary, 'chat readiness.summary'),
+    checks: decodeArray(record.checks ?? [], decodeChatReadinessCheckData),
+    repair_actions: decodeArray(record.repair_actions ?? [], decodeChatReadinessRepairActionData),
+  };
+}
+
 export function decodeLlmSettingsData(value: unknown): LlmSettingsData {
   const record = expectRecord(value, 'llm settings');
   return {
@@ -5400,7 +5549,46 @@ export function decodeLlmSettingsData(value: unknown): LlmSettingsData {
             record.openai_api_env_token_available,
             'llm settings.openai_api_env_token_available',
           ),
+    chat_readiness:
+      record.chat_readiness === undefined
+        ? undefined
+        : decodeChatReadinessData(record.chat_readiness),
     profiles: decodeArray(record.profiles ?? [], decodeLlmProfileSettingsData),
+  };
+}
+
+export function decodeAssistantUnsupportedActionData(value: unknown): AssistantUnsupportedActionData {
+  const record = expectRecord(value, 'assistant unsupported action');
+  return {
+    key: expectString(record.key, 'assistant unsupported action.key'),
+    label: expectString(record.label, 'assistant unsupported action.label'),
+    message: expectString(record.message, 'assistant unsupported action.message'),
+  };
+}
+
+export function decodeAssistantCapabilityGroupData(value: unknown): AssistantCapabilityGroupData {
+  const record = expectRecord(value, 'assistant capability group');
+  return {
+    key: expectString(record.key, 'assistant capability group.key'),
+    label: expectString(record.label, 'assistant capability group.label'),
+    mode: expectString(record.mode, 'assistant capability group.mode'),
+    available: expectBoolean(record.available, 'assistant capability group.available'),
+    summary: expectString(record.summary, 'assistant capability group.summary'),
+    tools: decodeArray(record.tools ?? [], (item) => expectString(item, 'assistant capability group.tools[]')),
+    blocked_reason:
+      record.blocked_reason === undefined
+        ? undefined
+        : expectNullableString(record.blocked_reason, 'assistant capability group.blocked_reason'),
+  };
+}
+
+export function decodeAssistantCapabilitySummaryData(value: unknown): AssistantCapabilitySummaryData {
+  const record = expectRecord(value, 'assistant capability summary');
+  return {
+    status: expectString(record.status, 'assistant capability summary.status'),
+    summary: expectString(record.summary, 'assistant capability summary.summary'),
+    groups: decodeArray(record.groups ?? [], decodeAssistantCapabilityGroupData),
+    unsupported_actions: decodeArray(record.unsupported_actions ?? [], decodeAssistantUnsupportedActionData),
   };
 }
 
@@ -5544,6 +5732,10 @@ export function decodeSettingsData(value: unknown): SettingsData {
       record.core_setup_suggestions === undefined
         ? undefined
         : decodeCoreSetupSuggestionsData(record.core_setup_suggestions),
+    assistant_capabilities:
+      record.assistant_capabilities === undefined
+        ? undefined
+        : decodeAssistantCapabilitySummaryData(record.assistant_capabilities),
   };
 }
 

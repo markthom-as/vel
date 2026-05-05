@@ -71,6 +71,29 @@ pub struct MessageData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AssistantTurnStatusData {
+    Started,
+    Completed,
+    Failed,
+    Canceled,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssistantTurnData {
+    pub id: String,
+    pub conversation_id: String,
+    pub user_message_id: String,
+    pub status: AssistantTurnStatusData,
+    pub retryable: bool,
+    pub started_at: UnixSeconds,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub completed_at: Option<UnixSeconds>,
+    #[serde(default)]
+    pub tool_call_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateMessageResponse {
     pub user_message: MessageData,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -79,6 +102,10 @@ pub struct CreateMessageResponse {
     pub assistant_error: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub assistant_error_retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant_turn: Option<AssistantTurnData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_readiness: Option<ChatReadinessData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assistant_context: Option<AssistantContextData>,
 }
@@ -113,6 +140,38 @@ pub struct InboxItemData {
     pub available_actions: Vec<AvailableActionData>,
     #[serde(default)]
     pub evidence: Vec<ActionEvidenceRefData>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatReadinessData {
+    pub status: String,
+    pub summary: String,
+    #[serde(default)]
+    pub checks: Vec<ChatReadinessCheckData>,
+    #[serde(default)]
+    pub repair_actions: Vec<ChatReadinessRepairActionData>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatReadinessCheckData {
+    pub code: String,
+    pub label: String,
+    pub status: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatReadinessRepairActionData {
+    pub kind: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

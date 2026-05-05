@@ -70,7 +70,7 @@ export function reconcileConfirmedSend(
   assistantMessages: MessageData[],
 ): MessageData[] {
   let next = clientMessageId
-    ? existing.filter((message) => message.id !== clientMessageId)
+    ? existing.filter((message) => message.id !== clientMessageId && message.id !== `${clientMessageId}_assistant_pending`)
     : [...existing];
   next = reconcileIncomingMessage(next, userMessage);
   for (const assistantMessage of assistantMessages) {

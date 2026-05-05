@@ -44,6 +44,8 @@ pub(crate) struct ChatMessageCreateResult {
     pub assistant_message: Option<ChatMessage>,
     pub assistant_error: Option<String>,
     pub assistant_error_retryable: bool,
+    pub assistant_turn: Option<vel_api_types::AssistantTurnData>,
+    pub chat_readiness: Option<vel_api_types::ChatReadinessData>,
     pub assistant_context: Option<vel_api_types::AssistantContextData>,
 }
 
@@ -73,6 +75,8 @@ pub(crate) struct AssistantEntryCreateResult {
     pub assistant_message: Option<ChatMessage>,
     pub assistant_error: Option<String>,
     pub assistant_error_retryable: bool,
+    pub assistant_turn: Option<vel_api_types::AssistantTurnData>,
+    pub chat_readiness: Option<vel_api_types::ChatReadinessData>,
     pub assistant_context: Option<vel_api_types::AssistantContextData>,
     pub conversation: Option<crate::services::chat::mapping::ConversationServiceData>,
     pub proposal: Option<AssistantActionProposal>,
@@ -125,6 +129,56 @@ fn assistant_error_retryable(message: &str) -> bool {
         || lowered.starts_with("provider error: backend:")
         || lowered.starts_with("provider error: capability unsupported:")
         || lowered.starts_with("no provider registered for profile")
+}
+
+fn now_unix_seconds() -> i64 {
+    time::OffsetDateTime::now_utc().unix_timestamp()
+}
+
+fn assistant_turn_id(user_message_id: &str) -> String {
+    format!("turn_{user_message_id}")
+}
+
+fn assistant_turn_data(
+    turn_id: &str,
+    conversation_id: &str,
+    user_message_id: &str,
+    status: vel_api_types::AssistantTurnStatusData,
+    retryable: bool,
+    started_at: i64,
+    completed_at: Option<i64>,
+) -> vel_api_types::AssistantTurnData {
+    vel_api_types::AssistantTurnData {
+        id: turn_id.to_string(),
+        conversation_id: conversation_id.to_string(),
+        user_message_id: user_message_id.to_string(),
+        status,
+        retryable,
+        started_at,
+        completed_at,
+        tool_call_count: 0,
+    }
+}
+
+async fn emit_assistant_turn_event(
+    state: &AppState,
+    event_name: &str,
+    turn: &vel_api_types::AssistantTurnData,
+    assistant_message_id: Option<&str>,
+    error: Option<&str>,
+) {
+    emit_chat_event(
+        state,
+        event_name,
+        "assistant_turn",
+        &turn.id,
+        serde_json::json!({
+            "turn": turn,
+            "assistant_message_id": assistant_message_id,
+            "error": error,
+        }),
+    )
+    .await;
 }
 
 fn looks_like_thread_continuity_request(text: &str) -> bool {
@@ -924,6 +978,18 @@ pub(crate) async fn create_message_response(
 ) -> Result<ChatMessageCreateResult, AppError> {
     let conversation_id = conversation_id.trim();
     let user_message = create_user_message(state, conversation_id, payload).await?;
+    let turn_id = assistant_turn_id(&user_message.id);
+    let turn_started_at = now_unix_seconds();
+    let turn_started = assistant_turn_data(
+        &turn_id,
+        conversation_id,
+        &user_message.id,
+        vel_api_types::AssistantTurnStatusData::Started,
+        false,
+        turn_started_at,
+        None,
+    );
+    emit_assistant_turn_event(state, "assistant.turn.started", &turn_started, None, None).await;
 
     let (assistant_message, assistant_error, assistant_error_retryable) =
         if let (Some(router), Some(profile_id)) =
@@ -957,6 +1023,34 @@ pub(crate) async fn create_message_response(
         } else {
             (None, Some(chat_model_not_configured_error()), false)
         };
+    let assistant_turn_status = if assistant_error.is_some() {
+        vel_api_types::AssistantTurnStatusData::Failed
+    } else {
+        vel_api_types::AssistantTurnStatusData::Completed
+    };
+    let assistant_turn = assistant_turn_data(
+        &turn_id,
+        conversation_id,
+        &user_message.id,
+        assistant_turn_status,
+        assistant_error_retryable,
+        turn_started_at,
+        Some(now_unix_seconds()),
+    );
+    emit_assistant_turn_event(
+        state,
+        if assistant_error.is_some() {
+            "assistant.turn.failed"
+        } else {
+            "assistant.turn.completed"
+        },
+        &assistant_turn,
+        assistant_message
+            .as_ref()
+            .map(|message| message.id.as_str()),
+        assistant_error.as_deref(),
+    )
+    .await;
 
     let assistant_context = if assistant_message.is_some() {
         Some(
@@ -970,12 +1064,19 @@ pub(crate) async fn create_message_response(
     } else {
         None
     };
+    let chat_readiness = if assistant_error.is_some() {
+        Some(crate::services::chat_readiness::chat_readiness_summary(state).await?)
+    } else {
+        None
+    };
 
     Ok(ChatMessageCreateResult {
         user_message,
         assistant_message,
         assistant_error,
         assistant_error_retryable,
+        assistant_turn: Some(assistant_turn),
+        chat_readiness,
         assistant_context,
     })
 }
@@ -1123,6 +1224,8 @@ pub(crate) async fn create_assistant_entry_response(
             assistant_message,
             assistant_error: None,
             assistant_error_retryable: false,
+            assistant_turn: None,
+            chat_readiness: None,
             assistant_context: None,
             conversation,
             proposal: None,
@@ -1153,6 +1256,8 @@ pub(crate) async fn create_assistant_entry_response(
             assistant_message,
             assistant_error: None,
             assistant_error_retryable: false,
+            assistant_turn: None,
+            chat_readiness: None,
             assistant_context: None,
             conversation,
             proposal: None,
@@ -1192,6 +1297,8 @@ pub(crate) async fn create_assistant_entry_response(
             assistant_message: None,
             assistant_error: None,
             assistant_error_retryable: false,
+            assistant_turn: None,
+            chat_readiness: None,
             assistant_context: None,
             conversation,
             proposal: None,
@@ -1255,6 +1362,22 @@ pub(crate) async fn create_assistant_entry_response(
         });
     }
 
+    let turn_id = assistant_turn_id(&user_message.id);
+    let turn_started_at = now_unix_seconds();
+    let mut assistant_turn = None;
+    if route_target == AssistantEntryRouteTarget::Threads {
+        let turn_started = assistant_turn_data(
+            &turn_id,
+            &conversation_id,
+            &user_message.id,
+            vel_api_types::AssistantTurnStatusData::Started,
+            false,
+            turn_started_at,
+            None,
+        );
+        emit_assistant_turn_event(state, "assistant.turn.started", &turn_started, None, None).await;
+    }
+
     let (assistant_message, assistant_error, assistant_error_retryable) =
         if route_target == AssistantEntryRouteTarget::Threads {
             if let (Some(router), Some(profile_id)) =
@@ -1283,9 +1406,45 @@ pub(crate) async fn create_assistant_entry_response(
         } else {
             (None, None, false)
         };
+    if route_target == AssistantEntryRouteTarget::Threads {
+        let status = if assistant_error.is_some() {
+            vel_api_types::AssistantTurnStatusData::Failed
+        } else {
+            vel_api_types::AssistantTurnStatusData::Completed
+        };
+        let turn = assistant_turn_data(
+            &turn_id,
+            &conversation_id,
+            &user_message.id,
+            status,
+            assistant_error_retryable,
+            turn_started_at,
+            Some(now_unix_seconds()),
+        );
+        emit_assistant_turn_event(
+            state,
+            if assistant_error.is_some() {
+                "assistant.turn.failed"
+            } else {
+                "assistant.turn.completed"
+            },
+            &turn,
+            assistant_message
+                .as_ref()
+                .map(|message| message.id.as_str()),
+            assistant_error.as_deref(),
+        )
+        .await;
+        assistant_turn = Some(turn);
+    }
 
     let assistant_context = if assistant_message.is_some() {
         Some(crate::services::chat::tools::build_assistant_context(state, text, 5).await?)
+    } else {
+        None
+    };
+    let chat_readiness = if assistant_error.is_some() {
+        Some(crate::services::chat_readiness::chat_readiness_summary(state).await?)
     } else {
         None
     };
@@ -1309,6 +1468,8 @@ pub(crate) async fn create_assistant_entry_response(
         assistant_message,
         assistant_error,
         assistant_error_retryable,
+        assistant_turn,
+        chat_readiness,
         assistant_context,
         conversation,
         proposal,
@@ -1330,7 +1491,10 @@ fn extract_text_query(content: &serde_json::Value) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{assistant_entry_intent_with_override, assistant_error_retryable};
+    use super::{
+        assistant_entry_intent_with_override, assistant_error_retryable, assistant_turn_data,
+        assistant_turn_id,
+    };
 
     #[test]
     fn assistant_error_retryable_flags_retryable_provider_failures() {
@@ -1392,5 +1556,27 @@ mod tests {
             assistant_entry_intent_with_override("/home/jove/code/vel/README.md", None, None),
             "url"
         );
+    }
+
+    #[test]
+    fn chat_turn_lifecycle_uses_stable_user_message_identity() {
+        assert_eq!(assistant_turn_id("msg_user_123"), "turn_msg_user_123");
+
+        let turn = assistant_turn_data(
+            "turn_msg_user_123",
+            "conv_1",
+            "msg_user_123",
+            vel_api_types::AssistantTurnStatusData::Failed,
+            true,
+            10,
+            Some(12),
+        );
+
+        assert_eq!(turn.id, "turn_msg_user_123");
+        assert_eq!(turn.conversation_id, "conv_1");
+        assert_eq!(turn.user_message_id, "msg_user_123");
+        assert!(turn.retryable);
+        assert_eq!(turn.started_at, 10);
+        assert_eq!(turn.completed_at, Some(12));
     }
 }

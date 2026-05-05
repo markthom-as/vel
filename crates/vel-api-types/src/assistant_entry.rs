@@ -3,9 +3,9 @@ use serde_json::Value as JsonValue;
 use time::OffsetDateTime;
 
 use crate::{
-    AssistantActionProposalData, CommitmentData, ConversationData, DailyLoopSessionData,
-    EndOfDayData, MessageData, NowDockedInputIntentData, NowHeaderBucketKindData,
-    PlanningProfileEditProposalData, UnixSeconds,
+    AssistantActionProposalData, AssistantTurnData, ChatReadinessData, CommitmentData,
+    ConversationData, DailyLoopSessionData, EndOfDayData, MessageData, NowDockedInputIntentData,
+    NowHeaderBucketKindData, PlanningProfileEditProposalData, UnixSeconds,
 };
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -90,6 +90,10 @@ pub struct AssistantEntryResponse {
     pub assistant_error: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub assistant_error_retryable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant_turn: Option<AssistantTurnData>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_readiness: Option<ChatReadinessData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub assistant_context: Option<AssistantContextData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

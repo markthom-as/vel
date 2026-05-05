@@ -300,8 +300,13 @@ pub async fn profile_health(
 ) -> Result<vel_llm::ProviderHealth, AppError> {
     let models_dir =
         std::env::var("VEL_MODELS_DIR").unwrap_or_else(|_| DEFAULT_MODELS_DIR.to_string());
-    let profiles = load_model_profiles(&models_dir)
+    let mut profiles = load_model_profiles(&models_dir)
         .map_err(|error| AppError::internal(format!("load llm profiles: {error}")))?;
+    if let Some(profile) = crate::services::llm_settings::openai_api_env_profile() {
+        if !profiles.iter().any(|candidate| candidate.id == profile.id) {
+            profiles.push(profile);
+        }
+    }
     let settings = storage
         .get_secret_settings_by_prefix(
             crate::services::llm_settings::OPENAI_API_SECRET_SETTINGS_PREFIX,

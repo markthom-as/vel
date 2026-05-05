@@ -235,12 +235,12 @@ Phase 5 opens the local-first harness lane for a single-operator runtime baselin
 *   *Status*: baseline shipped — iOS/iPadOS responsive web work, reduced watch edge-client scope, and related checklist evidence are recorded in the Phase 5 ticket pack. Further platform expansion remains future scheduled work, not implicit active scope.
 *   *Follow-up*: `docs/tickets/apple/` — native iOS/iPadOS surface cleanup is now scheduled as a focused Apple ticket pack for web-parity information architecture, SwiftUI decomposition, keyboard ergonomics, pairing/System cleanup, and real-device screenshot verification.
 
-### 5.7 Conversational Agent Usability **[PLANNED]**
+### 5.7 Conversational Agent Usability **[COMPLETE]**
 *   *Ticket*: `045-chat-first-run-health-and-repair.md`
 *   *Ticket*: `046-conversation-agent-smoke-proof.md`
 *   *Ticket*: `047-assistant-turn-status-retry-and-cancel.md`
 *   *Ticket*: `048-assistant-capability-policy-surface.md`
-*   *Status*: planned — harden the existing local chat spine into a usable conversational agent by making model readiness repairable, proving daily-use chat behavior end-to-end, adding turn lifecycle/retry/cancel state, and exposing assistant capability boundaries.
+*   *Status*: complete — first-run model readiness, daily-use smoke proof, assistant turn lifecycle/retry/cancel state, and assistant capability policy surface are implemented and verified in the Wave 8 ticket pack.
 
 ---
 

@@ -254,6 +254,8 @@ export function IntegrationsProvidersDetail({
   const activeDefaultId = settings?.llm?.default_chat_profile_id ?? null;
   const activeFallbackId = settings?.llm?.fallback_chat_profile_id ?? null;
   const openAiApiEnvTokenAvailable = settings?.llm?.openai_api_env_token_available ?? false;
+  const chatReadiness = settings?.llm?.chat_readiness ?? null;
+  const assistantCapabilities = settings?.assistant_capabilities ?? null;
   const editableOpenAiCompatProfiles = useMemo(
     () => llmProfiles.filter((profile) => profile.provider === 'openai_oauth' && profile.editable),
     [llmProfiles],
@@ -878,6 +880,54 @@ export function IntegrationsProvidersDetail({
               <SystemDocumentMetaRow label="Fallback profile" value={activeFallbackId ?? 'Unset'} />
               <SystemDocumentMetaRow label="OpenAI env token" value={openAiApiEnvTokenAvailable ? 'Detected' : 'Not detected'} />
             </SystemDocumentStatsGrid>
+            {chatReadiness ? (
+              <div className="space-y-2 rounded-[18px] border border-[var(--vel-color-border)] bg-[var(--vel-color-panel)]/45 px-3 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <SystemDocumentSectionLabel>Chat readiness</SystemDocumentSectionLabel>
+                    <p className="mt-1 text-xs leading-5 text-[var(--vel-color-muted)]">{chatReadiness.summary}</p>
+                  </div>
+                  <SystemDocumentStatusChip tone={chatReadiness.status === 'ready' ? 'done' : chatReadiness.status === 'degraded' ? 'warning' : 'offline'}>
+                    {chatReadiness.status}
+                  </SystemDocumentStatusChip>
+                </div>
+                <div className="grid gap-2 md:grid-cols-2">
+                  {chatReadiness.checks.map((check) => (
+                    <div key={`${check.code}-${check.profile_id ?? 'global'}`} className="rounded-[14px] border border-[var(--vel-color-border)] bg-[var(--vel-color-panel-2)]/40 px-3 py-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-xs font-medium text-[var(--vel-color-text)]">{check.label}</p>
+                        <SystemDocumentStatusChip tone={check.status === 'ok' ? 'done' : check.status === 'warn' ? 'warning' : 'offline'}>
+                          {check.status}
+                        </SystemDocumentStatusChip>
+                      </div>
+                      <p className="mt-1 text-xs leading-5 text-[var(--vel-color-muted)]">{check.message}</p>
+                    </div>
+                  ))}
+                </div>
+                {chatReadiness.repair_actions.length > 0 ? (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {chatReadiness.repair_actions.map((action) => (
+                      <Button
+                        key={`${action.kind}-${action.profile_id ?? action.command ?? action.target ?? 'global'}`}
+                        variant={action.kind === 'select_default_profile' || action.kind === 'select_openai_api_env' ? 'secondary' : 'outline'}
+                        size="sm"
+                        disabled={(action.kind === 'select_default_profile' || action.kind === 'select_openai_api_env') && !action.profile_id}
+                        onClick={() => {
+                          if ((action.kind === 'select_default_profile' || action.kind === 'select_openai_api_env') && action.profile_id) {
+                            void persistLlmSettings({
+                              defaultChatProfileId: action.profile_id,
+                              fallbackChatProfileId: activeFallbackId === action.profile_id ? null : activeFallbackId,
+                            });
+                          }
+                        }}
+                      >
+                        {action.label}
+                      </Button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
             {llmProfiles.length === 0 ? (
               <PanelEmptyRow>No model profiles are available yet.</PanelEmptyRow>
             ) : (
@@ -1251,6 +1301,41 @@ export function IntegrationsProvidersDetail({
               </Button>
             </div>
           </>
+        </SystemDocumentItem>
+      ) : null}
+      {assistantCapabilities ? (
+        <SystemDocumentItem
+          id={systemChildAnchor(subsectionKey, 'assistant-capabilities')}
+          title="Assistant capabilities"
+          subtitle={assistantCapabilities.summary}
+          trailing={<SystemDocumentStatusChip tone={assistantCapabilities.status === 'writes_available' ? 'done' : 'warning'}>{assistantCapabilities.status}</SystemDocumentStatusChip>}
+        >
+          <div className="grid gap-2 md:grid-cols-2">
+            {assistantCapabilities.groups.map((group) => (
+              <div key={group.key} className="rounded-[16px] border border-[var(--vel-color-border)] bg-[var(--vel-color-panel)]/45 px-3 py-2">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-xs font-medium text-[var(--vel-color-text)]">{group.label}</p>
+                  <SystemDocumentStatusChip tone={group.available ? 'done' : 'warning'}>
+                    {group.available ? group.mode : 'blocked'}
+                  </SystemDocumentStatusChip>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-[var(--vel-color-muted)]">{group.summary}</p>
+                {group.blocked_reason ? (
+                  <p className="mt-1 text-xs leading-5 text-amber-200">{group.blocked_reason}</p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          {assistantCapabilities.unsupported_actions.length > 0 ? (
+            <div className="mt-3 space-y-1 rounded-[16px] border border-[var(--vel-color-border)] bg-[var(--vel-color-panel)]/35 px-3 py-2">
+              <SystemDocumentSectionLabel>Unsupported through chat</SystemDocumentSectionLabel>
+              {assistantCapabilities.unsupported_actions.map((action) => (
+                <p key={action.key} className="text-xs leading-5 text-[var(--vel-color-muted)]">
+                  <span className="font-medium text-[var(--vel-color-text)]">{action.label}:</span> {action.message}
+                </p>
+              ))}
+            </div>
+          ) : null}
         </SystemDocumentItem>
       ) : null}
     </SystemDocumentList>

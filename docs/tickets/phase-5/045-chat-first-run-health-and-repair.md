@@ -1,6 +1,6 @@
 ---
 title: Chat First-Run Health And Repair
-status: planned
+status: complete
 owner: staff-eng
 type: implementation
 priority: high
@@ -89,3 +89,18 @@ This ticket makes the default conversational-agent setup path boring and inspect
 - `npm --prefix clients/web test -- src/views/system/SystemProvidersSection.test.ts src/core/MessageComposer/MessageComposer.test.tsx src/types.test.ts`
 - `cargo fmt --all --check`
 - `git diff --check`
+
+# Evidence Notes
+
+Implemented chat readiness in the daemon-owned LLM/settings boundary and surfaced it through System provider settings, the explicit `/api/llm/chat-readiness` route, and assistant-entry error responses.
+
+Verification run on 2026-05-05:
+
+- `cargo test -p veld chat_readiness --lib -- --test-threads=1` - passed
+- `cargo test -p veld llm_settings --lib -- --test-threads=1` - passed
+- `cargo test -p veld llm::tests --lib -- --test-threads=1` - passed
+- `cargo test -p veld chat --lib -- --test-threads=1` - passed
+- `cargo check -p vel-api-types` - passed
+- `cargo fmt --all --check` - passed
+- `git diff --check` - passed
+- `npm --prefix clients/web test -- src/views/system/SystemProvidersSection.test.ts src/core/MessageComposer/MessageComposer.test.tsx src/types.test.ts --run` - passed

@@ -29,6 +29,19 @@ The web Settings surface only receives token presence/source metadata such as `S
 
 `make dev` and `make dev-api` load ignored local env files before starting `veld`: `../.env`, `.env`, `.env.local`, `.env.development`, then `.env.development.local`. Already-exported shell variables take precedence over file values.
 
+## Chat readiness and first-run repair
+
+Use `GET /api/llm/chat-readiness` to inspect the single daemon-owned chat setup state before sending an assistant message. The readiness payload reports whether a default or fallback chat profile is selected, whether the selected provider can complete a metadata handshake, whether a host OpenAI token is detected but unselected, and whether the localhost OAuth proxy or local OpenAI-compatible provider appears unavailable.
+
+The payload intentionally returns only status codes, profile ids, provider names, and repair labels. It does not include saved API keys, env-token values, bearer headers, prompt-visible credentials, or raw secret material.
+
+Stable repair actions currently include:
+
+- `open_model_settings` — open model settings and select or repair a chat profile.
+- `select_openai_api_env` — explicitly select the detected `openai-api-env` profile.
+- `start_openai_oauth_proxy` — start or repair the localhost OpenAI OAuth proxy.
+- `run_llm_setup_check` — run `make check-llm-setup` from the repo root.
+
 ## Local dev (make dev)
 
 Chat assistant replies use the profile in `routing.toml` under `chat` (e.g. `local-qwen3-coder`, port 8012). The fast utility profile uses `local-qwen25-fast` on port 8013. To run the LLM backend as part of `make dev`:

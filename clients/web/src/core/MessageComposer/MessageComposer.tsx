@@ -324,6 +324,7 @@ export function MessageComposer({
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryPayload, setRetryPayload] = useState<SubmittedAssistantEntryPayload | null>(null);
   const [commandMessage, setCommandMessage] = useState<string | null>(null);
   const [commandMessageError, setCommandMessageError] = useState(false);
   const [pendingVoice, setPendingVoice] = useState<AssistantEntryVoiceProvenanceData | null>(null);
@@ -350,6 +351,11 @@ export function MessageComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const activeRequestRef = useRef<{
+    canceled: boolean;
+    clientMessageId: string | undefined;
+    payload: SubmittedAssistantEntryPayload;
+  } | null>(null);
 
   const appendVoiceTranscript = useCallback((transcript: string) => {
     setText((prev) => (prev ? `${prev} ${transcript}` : transcript));
@@ -633,6 +639,7 @@ export function MessageComposer({
       return;
     }
     setError(null);
+    setRetryPayload(null);
     setCommandMessage(null);
     setCommandMessageError(false);
     setSending(true);
@@ -645,6 +652,12 @@ export function MessageComposer({
       voice: pendingVoiceRef.current,
       attachments: attachmentPayload,
     };
+    const activeRequest = {
+      canceled: false,
+      clientMessageId,
+      payload: submittedPayload,
+    };
+    activeRequestRef.current = activeRequest;
     try {
       const res = await submitAssistantEntry(
         sendText,
@@ -653,6 +666,9 @@ export function MessageComposer({
         intent,
         attachmentPayload,
       );
+      if (activeRequest.canceled || activeRequestRef.current !== activeRequest) {
+        return;
+      }
       if (res.ok && res.data) {
         onSent(clientMessageId, res.data, submittedPayload);
         if (normalizedCommand?.canonicalText) {
@@ -671,20 +687,31 @@ export function MessageComposer({
         pendingVoiceRef.current = null;
         setPendingVoice(null);
         if (res.data.assistant_error) {
-          setError(res.data.assistant_error);
+          const readiness = res.data.chat_readiness?.summary;
+          setError(readiness ? `${res.data.assistant_error} ${readiness}` : res.data.assistant_error);
+          setRetryPayload(res.data.assistant_error_retryable ? submittedPayload : null);
         }
       } else if (res.ok && !res.data) {
         onSendFailed?.(clientMessageId);
         setError("Server didn't return the message. Try again.");
+        setRetryPayload(submittedPayload);
       } else {
         onSendFailed?.(clientMessageId);
         setError(res.error?.message ?? 'Send failed');
+        setRetryPayload(submittedPayload);
       }
     } catch (err) {
+      if (activeRequest.canceled || activeRequestRef.current !== activeRequest) {
+        return;
+      }
       onSendFailed?.(clientMessageId);
       setError(err instanceof Error ? err.message : 'Send failed');
+      setRetryPayload(submittedPayload);
     } finally {
-      setSending(false);
+      if (activeRequestRef.current === activeRequest) {
+        activeRequestRef.current = null;
+        setSending(false);
+      }
     }
   }, [
     mergedMessage,
@@ -699,6 +726,31 @@ export function MessageComposer({
     onCommand,
     selectedIntent,
   ]);
+
+  const cancelActiveTurn = useCallback(() => {
+    const activeRequest = activeRequestRef.current;
+    if (!activeRequest) return;
+    activeRequest.canceled = true;
+    activeRequestRef.current = null;
+    onSendFailed?.(activeRequest.clientMessageId);
+    setRetryPayload(activeRequest.payload);
+    setSending(false);
+    setError('Assistant turn canceled. Late response ignored.');
+  }, [onSendFailed]);
+
+  const retryLastFailure = useCallback(() => {
+    if (!retryPayload || sending) return;
+    setText(retryPayload.text);
+    setSelectedIntent(retryPayload.intent);
+    pendingVoiceRef.current = retryPayload.voice;
+    setPendingVoice(retryPayload.voice);
+    setQueuedAttachments([]);
+    setRetryPayload(null);
+    setError('Retry loaded. Press Send to rerun the assistant turn.');
+    window.setTimeout(() => {
+      textareaRef.current?.focus();
+    }, 0);
+  }, [retryPayload, sending]);
 
   const enqueueAttachments = useCallback((files: FileList | null, kind: AttachmentDraft['kind']) => {
     if (!files || files.length === 0) return;
@@ -1321,17 +1373,39 @@ export function MessageComposer({
         style={containerStyle}
       >
       {(error ?? commandMessage) && (
-        <p
-          className={cn(
-            'mx-auto mb-1.5 max-w-2xl text-xs',
-            error || commandMessageError ? 'text-red-400' : 'text-[var(--vel-color-muted)]',
-          )}
-          role="alert"
-        >
-          {error ?? commandMessage}
-        </p>
+        <div className="mx-auto mb-1.5 flex max-w-2xl flex-wrap items-center gap-2 text-xs" role="alert">
+          <p
+            className={cn(
+              error || commandMessageError ? 'text-red-400' : 'text-[var(--vel-color-muted)]',
+            )}
+          >
+            {error ?? commandMessage}
+          </p>
+          {retryPayload ? (
+            <button
+              type="button"
+              onClick={retryLastFailure}
+              disabled={sending}
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--vel-color-border)] px-2 py-1 text-[11px] text-[var(--vel-color-text)] disabled:opacity-50"
+            >
+              <SyncIcon size={12} />
+              Retry
+            </button>
+          ) : null}
+        </div>
       )}
       <div className={cn('relative mx-auto flex gap-2', compactTui ? 'w-full max-w-none items-center' : 'max-w-2xl items-end', floating ? 'group w-full items-center' : null, floating && isMobileSurface ? 'max-w-none' : null)}>
+        {sending ? (
+          <button
+            type="button"
+            aria-label="Cancel assistant turn"
+            onClick={cancelActiveTurn}
+            className="absolute -top-9 right-0 z-20 inline-flex items-center gap-1 rounded-full border border-[var(--vel-color-border)] bg-[var(--vel-color-panel)] px-2 py-1 text-[11px] text-[var(--vel-color-muted)]"
+          >
+            <CloseIcon size={12} />
+            Cancel
+          </button>
+        ) : null}
         {disabled ? (
             <button
               type="button"

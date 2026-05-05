@@ -5,6 +5,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use vel_api_types::{ChatReadinessCheckData, ChatReadinessData, ChatReadinessRepairActionData};
 use vel_config::{load_routing, ModelProfile};
 
 use crate::errors::AppError;
@@ -42,6 +43,7 @@ pub struct LlmSettingsData {
     pub fallback_chat_profile_id: Option<String>,
     #[serde(default)]
     pub openai_api_env_token_available: bool,
+    pub chat_readiness: ChatReadinessData,
     pub profiles: Vec<LlmProfileSettingsData>,
 }
 
@@ -512,13 +514,198 @@ fn load_llm_settings_from_map(
         .collect::<Result<Vec<_>, AppError>>()?;
     profiles.sort_by(|left, right| left.id.cmp(&right.id));
 
-    Ok(LlmSettingsData {
+    let default_chat_profile_id = routing.profile_for_task("chat").map(ToString::to_string);
+    let fallback_chat_profile_id = routing.fallback_remote_profile().map(ToString::to_string);
+    let data = LlmSettingsData {
         models_dir: models_dir.to_string_lossy().to_string(),
-        default_chat_profile_id: routing.profile_for_task("chat").map(ToString::to_string),
-        fallback_chat_profile_id: routing.fallback_remote_profile().map(ToString::to_string),
+        default_chat_profile_id,
+        fallback_chat_profile_id,
         openai_api_env_token_available: openai_api_env_token_available(),
         profiles,
+        chat_readiness: ChatReadinessData {
+            status: "blocked".to_string(),
+            summary: String::new(),
+            checks: Vec::new(),
+            repair_actions: Vec::new(),
+        },
+    };
+    Ok(LlmSettingsData {
+        chat_readiness: build_chat_readiness(&data),
+        ..data
     })
+}
+
+fn build_chat_readiness(settings: &LlmSettingsData) -> ChatReadinessData {
+    let mut checks = Vec::new();
+    let mut repair_actions = Vec::new();
+
+    let default_profile = settings
+        .default_chat_profile_id
+        .as_deref()
+        .and_then(|id| settings.profiles.iter().find(|profile| profile.id == id));
+    let env_profile = settings
+        .profiles
+        .iter()
+        .find(|profile| profile.id == OPENAI_API_ENV_PROFILE_ID);
+
+    match settings.default_chat_profile_id.as_deref() {
+        Some(profile_id) if default_profile.is_some() => checks.push(ChatReadinessCheckData {
+            code: "default_profile_selected".to_string(),
+            label: "Default chat profile".to_string(),
+            status: "ok".to_string(),
+            message: format!("Chat routes to `{profile_id}`."),
+            profile_id: Some(profile_id.to_string()),
+        }),
+        Some(profile_id) => {
+            checks.push(ChatReadinessCheckData {
+                code: "default_profile_missing".to_string(),
+                label: "Default chat profile".to_string(),
+                status: "blocked".to_string(),
+                message: format!(
+                    "Routing selects `{profile_id}`, but that profile is not available."
+                ),
+                profile_id: Some(profile_id.to_string()),
+            });
+            repair_actions.push(ChatReadinessRepairActionData {
+                kind: "open_model_settings".to_string(),
+                label: "Open model settings".to_string(),
+                profile_id: None,
+                target: Some("system:providers:llm_routing".to_string()),
+                command: None,
+            });
+        }
+        None => {
+            checks.push(ChatReadinessCheckData {
+                code: "default_profile_not_selected".to_string(),
+                label: "Default chat profile".to_string(),
+                status: "blocked".to_string(),
+                message: "No default chat profile is selected.".to_string(),
+                profile_id: None,
+            });
+            repair_actions.push(ChatReadinessRepairActionData {
+                kind: "open_model_settings".to_string(),
+                label: "Open model settings".to_string(),
+                profile_id: None,
+                target: Some("system:providers:llm_routing".to_string()),
+                command: None,
+            });
+        }
+    }
+
+    if let Some(profile) = default_profile {
+        if !profile.enabled {
+            checks.push(ChatReadinessCheckData {
+                code: "default_profile_disabled".to_string(),
+                label: "Provider availability".to_string(),
+                status: "blocked".to_string(),
+                message: format!("`{}` is disabled.", profile.id),
+                profile_id: Some(profile.id.clone()),
+            });
+        } else if profile.provider == "openai_api" && !profile.has_api_key {
+            checks.push(ChatReadinessCheckData {
+                code: "openai_api_key_missing".to_string(),
+                label: "Provider credentials".to_string(),
+                status: "blocked".to_string(),
+                message: format!("`{}` needs a daemon-held OpenAI API key.", profile.id),
+                profile_id: Some(profile.id.clone()),
+            });
+        } else {
+            checks.push(ChatReadinessCheckData {
+                code: "provider_ready_for_handshake".to_string(),
+                label: "Provider readiness".to_string(),
+                status: "ok".to_string(),
+                message: format!(
+                    "`{}` has the local configuration needed for a handshake.",
+                    profile.id
+                ),
+                profile_id: Some(profile.id.clone()),
+            });
+        }
+
+        if profile.provider == "openai_oauth" {
+            repair_actions.push(ChatReadinessRepairActionData {
+                kind: "start_openai_oauth_proxy".to_string(),
+                label: "Start OpenAI OAuth proxy".to_string(),
+                profile_id: Some(profile.id.clone()),
+                target: None,
+                command: Some("make dev-openai-oauth".to_string()),
+            });
+        }
+    }
+
+    if settings.openai_api_env_token_available {
+        if settings.default_chat_profile_id.as_deref() == Some(OPENAI_API_ENV_PROFILE_ID) {
+            checks.push(ChatReadinessCheckData {
+                code: "host_openai_key_selected".to_string(),
+                label: "Host OpenAI key".to_string(),
+                status: "ok".to_string(),
+                message: "The daemon detected a host OpenAI key and the env-backed profile is explicitly selected.".to_string(),
+                profile_id: Some(OPENAI_API_ENV_PROFILE_ID.to_string()),
+            });
+        } else if env_profile.is_some() {
+            checks.push(ChatReadinessCheckData {
+                code: "host_openai_key_detected_unselected".to_string(),
+                label: "Host OpenAI key".to_string(),
+                status: "warn".to_string(),
+                message: "A host OpenAI key is available, but Vel will not use it until selected."
+                    .to_string(),
+                profile_id: Some(OPENAI_API_ENV_PROFILE_ID.to_string()),
+            });
+            repair_actions.push(ChatReadinessRepairActionData {
+                kind: "select_openai_api_env".to_string(),
+                label: "Use env-backed OpenAI profile".to_string(),
+                profile_id: Some(OPENAI_API_ENV_PROFILE_ID.to_string()),
+                target: None,
+                command: None,
+            });
+        }
+    }
+
+    if settings.fallback_chat_profile_id.is_some() {
+        checks.push(ChatReadinessCheckData {
+            code: "fallback_profile_selected".to_string(),
+            label: "Fallback chat profile".to_string(),
+            status: "ok".to_string(),
+            message: format!(
+                "Fallback profile `{}` is configured.",
+                settings
+                    .fallback_chat_profile_id
+                    .as_deref()
+                    .unwrap_or_default()
+            ),
+            profile_id: settings.fallback_chat_profile_id.clone(),
+        });
+    }
+
+    repair_actions.push(ChatReadinessRepairActionData {
+        kind: "run_llm_setup_check".to_string(),
+        label: "Run LLM setup check".to_string(),
+        profile_id: None,
+        target: None,
+        command: Some("make check-llm-setup".to_string()),
+    });
+
+    let blocked = checks.iter().any(|check| check.status == "blocked");
+    let warned = checks.iter().any(|check| check.status == "warn");
+    let status = if blocked {
+        "blocked"
+    } else if warned {
+        "degraded"
+    } else {
+        "ready"
+    };
+    let summary = match status {
+        "ready" => "Chat is configured for assistant replies.".to_string(),
+        "degraded" => "Chat can run, but setup has optional repair actions.".to_string(),
+        _ => "Chat needs model setup before assistant replies are reliable.".to_string(),
+    };
+
+    ChatReadinessData {
+        status: status.to_string(),
+        summary,
+        checks,
+        repair_actions,
+    }
 }
 
 pub async fn load_llm_settings(

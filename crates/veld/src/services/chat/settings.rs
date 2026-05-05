@@ -76,6 +76,13 @@ pub(crate) async fn settings_payload(state: &AppState) -> Result<serde_json::Val
         .map_err(|error| AppError::internal(error.to_string()))?,
     );
     map.insert(
+        "assistant_capabilities".to_string(),
+        serde_json::to_value(
+            crate::services::chat::capabilities::assistant_capability_summary(state).await?,
+        )
+        .map_err(|error| AppError::internal(error.to_string()))?,
+    );
+    map.insert(
         "web_settings".to_string(),
         serde_json::to_value(load_web_settings_from_map(&map)?)
             .map_err(|error| AppError::internal(error.to_string()))?,
