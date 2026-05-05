@@ -69,6 +69,10 @@ if [[ -n "$TEAM_ID" ]]; then
   BUILD_ARGS+=(DEVELOPMENT_TEAM="$TEAM_ID")
 fi
 
+if [[ -n "$DEVICE_ID" ]]; then
+  BUILD_ARGS+=(-allowProvisioningDeviceRegistration)
+fi
+
 BUILD_ARGS+=(PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID")
 BUILD_ARGS+=(INFOPLIST_KEY_WKCompanionAppBundleIdentifier="$COMPANION_BUNDLE_ID")
 
