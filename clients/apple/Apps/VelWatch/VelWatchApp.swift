@@ -325,6 +325,16 @@ final class VelWatchStore: ObservableObject {
         lastActionStatus = "Escalation queued for phone or Mac."
     }
 
+    func queueVoiceHandoffRequest(reason: String) async {
+        let body = [
+            "watch_voice_handoff_request:",
+            "handoff: iphone_voice",
+            "reason: \(reason)",
+        ].joined(separator: "\n")
+        await createCapture(text: body, type: "watch_voice_handoff", source: "apple_watch_voice")
+        lastActionStatus = "Voice handoff requested on iPhone."
+    }
+
     func emitSignal(_ kind: WatchSignalKind, note: String? = nil) async {
         let trimmedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
         do {

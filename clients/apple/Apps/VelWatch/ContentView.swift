@@ -234,11 +234,11 @@ struct ContentView: View {
                                 .foregroundStyle(voiceModel.isRecording ? Color.red : Color.orange)
                         }
 
-                        Text(voiceModel.isRecording ? "Listening" : "Voice capture")
+                        Text(voiceModel.isRecording ? "Listening" : voiceModel.primaryVoiceLabel)
                             .font(.headline)
                             .foregroundStyle(.primary)
 
-                        Text(voiceModel.isRecording ? "Tap to stop" : "Tap to talk")
+                        Text(voiceModel.isRecording ? "Tap to stop" : voiceModel.secondaryVoiceLabel)
                             .font(.caption2)
                             .foregroundStyle(.secondary)
                     }
@@ -440,6 +440,22 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var latestDuplexState: SpeechTurnStateData = .idle
 
+    var supportsLocalSpeechCapture: Bool {
+#if canImport(Speech)
+        return true
+#else
+        return false
+#endif
+    }
+
+    var primaryVoiceLabel: String {
+        supportsLocalSpeechCapture ? "Voice capture" : "Phone voice handoff"
+    }
+
+    var secondaryVoiceLabel: String {
+        supportsLocalSpeechCapture ? "Tap to talk" : "Continue on iPhone"
+    }
+
 #if canImport(Speech)
     private let speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "en_US"))
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -506,7 +522,7 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
 
 #if !canImport(Speech)
         speechPermission = .denied
-        errorMessage = "Speech recognition is unavailable for this watch build."
+        await requestPhoneVoiceHandoff(using: store, reason: "watch_local_speech_unavailable")
         return
 #else
         if speechPermission == .unknown || microphonePermission == .unknown {
@@ -578,6 +594,13 @@ private final class WatchVoiceCaptureModel: NSObject, ObservableObject {
             stopRecording(save: false)
         }
 #endif
+    }
+
+    private func requestPhoneVoiceHandoff(using store: VelWatchStore, reason: String) async {
+        appendDuplexEvent(.startListening(surface: .watchProxy, conversationID: currentDuplexConversationID()))
+        await submitDuplexEventsIfReachable(using: store)
+        await store.queueVoiceHandoffRequest(reason: reason)
+        errorMessage = "Watch-local speech is unavailable in this build. Continue voice on iPhone."
     }
 
     private func stopRecording(save: Bool) {
