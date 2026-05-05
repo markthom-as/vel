@@ -49,6 +49,14 @@ Evidence inspected:
 10. [010 - iOS System Native Settings Tree](010-ios-system-native-settings-tree.md)
 11. [011 - iOS Live Route State And Refresh Truth](011-ios-live-route-state-and-refresh-truth.md)
 
+# Wake And Sleep Integration Tickets
+
+These tickets capture the next bounded Apple wake/sleep work. They are intentionally framed around Vel-owned platform hooks and backend-owned current-day truth, not private or unsupported control of Apple Clock, Sleep Schedule, or Sleep Focus.
+
+1. [053 - iOS AlarmKit Wake Loop](053-ios-alarmkit-wake-loop.md)
+2. [054 - iOS Bedtime Wind Down Loop](054-ios-bedtime-wind-down-loop.md)
+3. [055 - Sleep Boundary Signal Contract](055-sleep-boundary-signal-contract.md)
+
 # Recommended Execution Order
 
 1. Use `006` as the current feedback audit and do not treat partial notes in `001` through `005` as completion.
