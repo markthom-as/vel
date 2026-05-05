@@ -1,6 +1,6 @@
 # Todoist Integration
 
-This guide covers the current shipped credential-backed Todoist path.
+This guide covers the current shipped credential-backed Todoist path. Todoist is optional: Vel's task loop is backed by local commitments and can run without this integration.
 
 ## What is implemented now
 
@@ -33,7 +33,7 @@ Usually healthy state means:
 - `last_sync_status` is successful,
 - `last_sync_at` updates after sync,
 - `last_item_count` reflects synced tasks,
-- Todoist-backed commitments appear in `Now` and commitment flows.
+- Todoist-backed commitments appear alongside local commitments in `Now` and commitment flows.
 
 ## Troubleshooting
 

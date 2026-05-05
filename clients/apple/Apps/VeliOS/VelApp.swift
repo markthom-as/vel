@@ -490,7 +490,7 @@ final class VelClientStore: ObservableObject {
 
     private func nowSurfaceSyncSources(from integrations: AppleIntegrationsData?) -> [String] {
         guard let integrations else {
-            return ["calendar", "todoist"]
+            return []
         }
 
         var sources: [String] = []

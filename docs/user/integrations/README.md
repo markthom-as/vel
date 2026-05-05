@@ -13,13 +13,15 @@ Vel currently uses a mix of:
 Start with:
 
 1. [Google Calendar](google-calendar.md) for OAuth-backed calendar sync.
-2. [Todoist](todoist.md) for API-token-backed task sync.
+2. [Todoist](todoist.md) for optional API-token-backed task sync and writeback.
 3. [Local sources](local-sources.md) for file and snapshot-backed inputs.
 4. [Apple and macOS local sources](apple-macos.md) for the current Apple-linked path.
 
 Use the guide that matches the shell problem you are actually seeing:
 
-- `Now` shows stale or missing Todoist-backed work:
+- `Now` shows stale or missing local tasks:
+  check the commitment/task flow first; Todoist setup is only required for Todoist-synced tasks.
+- `Now` shows stale or missing Todoist-synced work:
   open [Todoist](todoist.md).
 - `Settings` is asking you for a local path, notes root, snapshot file, or vault location:
   open [Local sources](local-sources.md).

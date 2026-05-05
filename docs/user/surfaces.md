@@ -80,7 +80,7 @@ Today it shows:
 
 - top-level summary cards for mode, phase, meds, and risk
 - upcoming events from persisted calendar signals
-- Todoist-backed task backlog
+- local commitment-backed tasks, including optional Todoist-synced tasks when that integration is connected
 - freshness status across the current state
 - direct recovery actions like `Re-run evaluate`, `Sync calendar`, `Sync Todoist`, `Sync activity`, and `Sync messaging` when appropriate
 
