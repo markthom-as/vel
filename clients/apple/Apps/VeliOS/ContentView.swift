@@ -2990,7 +2990,9 @@ private struct FloatingComposerDock: View {
                 .zIndex(1)
 
                 ComposerSurfaceStack(
-                    selectedSurface: $selectedSurface
+                    selectedSurface: $selectedSurface,
+                    namespace: glassNamespace,
+                    useGlass: useGlass
                 )
             }
 
@@ -3484,65 +3486,84 @@ private extension DateFormatter {
 
 private struct ComposerSurfaceStack: View {
     @Binding var selectedSurface: AppleSurface
+    let namespace: Namespace.ID
+    let useGlass: Bool
 
-    var body: some View {
-#if canImport(UIKit)
-        UIKitSurfaceSegmentedControl(selectedSurface: $selectedSurface)
-            .frame(width: 172, height: 36)
-            .accessibilityLabel("Surface")
-#else
-        EmptyView()
-#endif
-    }
-}
-
-#if canImport(UIKit)
-private struct UIKitSurfaceSegmentedControl: UIViewRepresentable {
-    @Binding var selectedSurface: AppleSurface
-
-    func makeUIView(context: Context) -> UISegmentedControl {
-        let control = UISegmentedControl(items: AppleSurface.allCases.map { surface in
-            UIImage(systemName: surface.systemImage) ?? UIImage()
-        })
-        control.selectedSegmentIndex = selectedIndex
-        control.selectedSegmentTintColor = UIColor.systemOrange.withAlphaComponent(0.54)
-        control.backgroundColor = UIColor.secondarySystemBackground.withAlphaComponent(0.72)
-        control.tintColor = .label
-        control.setTitleTextAttributes([.foregroundColor: UIColor.label], for: .selected)
-        control.setTitleTextAttributes([.foregroundColor: UIColor.secondaryLabel], for: .normal)
-        control.addTarget(context.coordinator, action: #selector(Coordinator.selectionChanged(_:)), for: .valueChanged)
-        return control
-    }
-
-    func updateUIView(_ control: UISegmentedControl, context: Context) {
-        let index = selectedIndex
-        if control.selectedSegmentIndex != index {
-            control.selectedSegmentIndex = index
-        }
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(selectedSurface: $selectedSurface)
-    }
+    private let orbSize: CGFloat = 34
 
     private var selectedIndex: Int {
         AppleSurface.allCases.firstIndex(of: selectedSurface) ?? 0
     }
 
-    final class Coordinator: NSObject {
-        private var selectedSurface: Binding<AppleSurface>
-
-        init(selectedSurface: Binding<AppleSurface>) {
-            self.selectedSurface = selectedSurface
+    var body: some View {
+        HStack(alignment: .center, spacing: -3) {
+            ForEach(AppleSurface.allCases) { surface in
+                surfaceOrb(surface)
+                    .zIndex(surface == selectedSurface ? 2 : 1)
+            }
         }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background {
+            if useGlass, #available(iOS 26.0, *) {
+                Capsule()
+                    .fill(Color(uiColor: .secondarySystemBackground).opacity(0.20))
+                    .glassEffectID("composer-surface-orb-rail", in: namespace)
+            } else {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay {
+                        Capsule()
+                            .fill(Color(uiColor: .secondarySystemBackground).opacity(0.32))
+                    }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Surface")
+        .gesture(
+            DragGesture(minimumDistance: 10)
+                .onEnded { value in
+                    selectSurfaceFromDrag(value.translation.width)
+                }
+        )
+    }
 
-        @objc func selectionChanged(_ sender: UISegmentedControl) {
-            guard AppleSurface.allCases.indices.contains(sender.selectedSegmentIndex) else { return }
-            selectedSurface.wrappedValue = AppleSurface.allCases[sender.selectedSegmentIndex]
+    private func surfaceOrb(_ surface: AppleSurface) -> some View {
+        let isActive = surface == selectedSurface
+        return Button {
+            withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+                selectedSurface = surface
+            }
+        } label: {
+            Image(systemName: surface.systemImage)
+                .font(.system(size: isActive ? 15 : 13, weight: .semibold))
+                .frame(width: isActive ? orbSize + 8 : orbSize, height: isActive ? orbSize + 8 : orbSize)
+                .foregroundStyle(isActive ? Color.orange : Color.secondary)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(surface.title)
+        .accessibilityAddTraits(isActive ? [.isSelected] : [])
+        .modifier(SurfaceOrbGlassModifier(
+            id: surface.id,
+            namespace: namespace,
+            isActive: isActive,
+            showsLabel: false,
+            useGlass: useGlass
+        ))
+        .animation(.spring(response: 0.24, dampingFraction: 0.82), value: selectedSurface)
+    }
+
+    private func selectSurfaceFromDrag(_ width: CGFloat) {
+        guard abs(width) >= 18 else { return }
+        let delta = width < 0 ? 1 : -1
+        let nextIndex = min(max(selectedIndex + delta, 0), AppleSurface.allCases.count - 1)
+        guard nextIndex != selectedIndex else { return }
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.82)) {
+            selectedSurface = AppleSurface.allCases[nextIndex]
         }
     }
 }
-#endif
 
 private struct FloatingComposerDockBackground: View {
     let namespace: Namespace.ID

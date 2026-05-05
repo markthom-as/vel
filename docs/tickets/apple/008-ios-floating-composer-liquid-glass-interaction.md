@@ -1,6 +1,6 @@
 ---
 title: iOS Floating Composer Liquid Glass Interaction
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -97,3 +97,23 @@ The web reference is `clients/web/src/core/MessageComposer/MessageComposer.tsx`,
 # Decisions
 
 - 2026-04-29: Hold duplex voice transport out of this dock-polish ticket, but reserve the microphone press-and-hold gesture for duplex. Tap should launch or reflect the existing voice path; hold should provide an obvious armed/pressed affordance where practical without implementing live turn-taking yet. Duplex voice should get its own later voice-specific ticket once the dock, routing truth, and Now/Threads/System surfaces are stable.
+
+# Implementation Notes
+
+## 2026-05-04 surface orb rail slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced the UIKit segmented surface switcher with fixed-order SwiftUI orbs for `Now`, `Threads`, and `System`.
+- Passed the composer glass namespace into the orb rail so iOS 26+ glass IDs live in the same dock interaction group.
+- Added tap selection, left/right drag switching, stable active sizing, orange active tint, and material fallback.
+- Preserved the existing plus/text/mic/send behavior and left duplex transport out of scope.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS docs/tickets/apple`
+
+Blocked verification:
+
+- `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build` and `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build` both stalled after build description/package setup and were interrupted before compile output.
