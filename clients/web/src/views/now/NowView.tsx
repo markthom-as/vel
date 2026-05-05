@@ -2,14 +2,16 @@ import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   contextQueryKeys,
+  createCommitment,
   loadNow,
   rescheduleNowTasksToToday,
+  updateCommitment,
   updateNowTaskLane,
 } from '../../data/context';
 import { invalidateQuery, setQueryData, useQuery } from '../../data/query';
 import type { NowData } from '../../types';
 import { ActionChipButton, FilterDenseTag, ProjectTag } from '../../core/FilterToggleTag';
-import { ArchiveIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, InboxIcon, OpenThreadIcon, SparkIcon } from '../../core/Icons';
+import { ArchiveIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, CloseIcon, InboxIcon, OpenThreadIcon, PencilIcon, PlusIcon, SparkIcon } from '../../core/Icons';
 import { cn } from '../../core/cn';
 import { ObjectRowFrame, ObjectRowLayout, ObjectRowTitleMetaBand } from '../../core/ObjectRow';
 import { SurfaceState } from '../../core/SurfaceState';
@@ -51,6 +53,36 @@ type TaskDisplay = {
 type SectionTasks = Record<TaskSectionKey, TaskDisplay[]>;
 
 type NextUpItem = NowData['next_up_items'][number];
+
+type TaskEditorMode = 'create' | 'edit';
+
+interface TaskEditorState {
+  mode: TaskEditorMode;
+  taskId: string | null;
+  text: string;
+  project: string;
+  dueAtLocal: string;
+  commitmentKind: string;
+}
+
+function blankTaskEditorState(): TaskEditorState {
+  return {
+    mode: 'create',
+    taskId: null,
+    text: '',
+    project: '',
+    dueAtLocal: '',
+    commitmentKind: '',
+  };
+}
+
+function localDateTimeToRfc3339(value: string): string | null {
+  if (!value.trim()) {
+    return null;
+  }
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
 
 function laneForSection(section: TaskSectionKey): 'active' | 'next_up' | 'if_time_allows' | 'completed' {
   switch (section) {
@@ -140,6 +172,9 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
   const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
   const [laneEdited, setLaneEdited] = useState(false);
   const [reschedulingOverdue, setReschedulingOverdue] = useState(false);
+  const [taskEditor, setTaskEditor] = useState<TaskEditorState | null>(null);
+  const [taskEditorBusy, setTaskEditorBusy] = useState(false);
+  const [taskEditorMessage, setTaskEditorMessage] = useState<CommitmentMessage | null>(null);
   const [backlogOpen, setBacklogOpen] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<TaskSectionKey, boolean>>({
     active: true,
@@ -407,6 +442,79 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     onOpenThread?.(threadId);
   };
 
+  const openCreateTaskEditor = () => {
+    setTaskEditor(blankTaskEditorState());
+    setTaskEditorMessage(null);
+  };
+
+  const openEditTaskEditor = (task: TaskDisplay) => {
+    setTaskEditor({
+      mode: 'edit',
+      taskId: task.id,
+      text: task.title,
+      project: task.project ?? '',
+      dueAtLocal: '',
+      commitmentKind: '',
+    });
+    setTaskEditorMessage(null);
+  };
+
+  const closeTaskEditor = () => {
+    if (taskEditorBusy) {
+      return;
+    }
+    setTaskEditor(null);
+    setTaskEditorMessage(null);
+  };
+
+  const submitTaskEditor = async () => {
+    if (!taskEditor || taskEditorBusy) {
+      return;
+    }
+    const text = taskEditor.text.trim();
+    if (taskEditor.mode === 'create' && !text) {
+      setTaskEditorMessage({ status: 'error', message: 'Task text is required.' });
+      return;
+    }
+    const dueAt = localDateTimeToRfc3339(taskEditor.dueAtLocal);
+    if (taskEditor.dueAtLocal.trim() && !dueAt) {
+      setTaskEditorMessage({ status: 'error', message: 'Use a valid due date and time.' });
+      return;
+    }
+
+    setTaskEditorBusy(true);
+    setTaskEditorMessage(null);
+    try {
+      const response = taskEditor.mode === 'create'
+        ? await createCommitment({
+            text,
+            source_type: 'web',
+            due_at: dueAt,
+            project: taskEditor.project.trim() || null,
+            commitment_kind: taskEditor.commitmentKind.trim() || null,
+          })
+        : await updateCommitment(taskEditor.taskId ?? '', {
+            due_at: dueAt === null ? null : dueAt,
+            project: taskEditor.project.trim() || null,
+            commitment_kind: taskEditor.commitmentKind.trim() || null,
+          });
+      if (!response.ok) {
+        throw new Error(response.error?.message ?? 'Task update failed');
+      }
+      await refetch();
+      invalidateQuery(commitmentsKey, { refetch: true });
+      setTaskEditor(null);
+      setTaskEditorMessage(null);
+    } catch (taskError) {
+      setTaskEditorMessage({
+        status: 'error',
+        message: taskError instanceof Error ? taskError.message : String(taskError),
+      });
+    } finally {
+      setTaskEditorBusy(false);
+    }
+  };
+
   const renderTaskRow = (task: TaskDisplay, section: TaskSectionKey) => {
     const isActive = section === 'active';
     const isLater = section === 'later';
@@ -494,6 +602,15 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                   >
                     <OpenThreadIcon size={15} className="shrink-0" aria-hidden />
                     <span>Open</span>
+                  </ActionChipButton>
+                ) : null}
+                {!isCompleted ? (
+                  <ActionChipButton
+                    onClick={() => openEditTaskEditor(task)}
+                    className={isMobileSurface ? '!min-h-10 !px-3' : undefined}
+                  >
+                    <PencilIcon size={15} className="shrink-0" aria-hidden />
+                    <span>Edit</span>
                   </ActionChipButton>
                 ) : null}
               </div>
@@ -686,6 +803,15 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                     ) : null}
                   </div>
                 </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ActionChipButton
+                      onClick={openCreateTaskEditor}
+                      className={isMobileSurface ? '!min-h-10 !px-3' : undefined}
+                    >
+                      <PlusIcon size={15} className="shrink-0" aria-hidden />
+                      <span>Add task</span>
+                    </ActionChipButton>
+                  </div>
                   <p className={`text-sm text-[var(--vel-color-muted)] ${uiFonts.mono}`}>{formatNowTimestamp(nowTs, data.timezone)}</p>
                   <p className="flex max-w-3xl items-center gap-2 text-sm leading-6 text-[var(--vel-color-muted)]">
                     <CalendarIcon size={14} className="shrink-0 text-[var(--vel-color-dim)]" />
@@ -753,6 +879,98 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                   void handleOverdueNudgeAction(bar, action);
                 }}
               />
+            ) : null}
+
+            {taskEditor ? (
+              <section
+                aria-label={taskEditor.mode === 'create' ? 'Add task' : 'Edit task'}
+                className="space-y-3 rounded-[0.55rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel)]/70 p-3"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="text-sm font-medium text-[var(--vel-color-text)]">
+                    {taskEditor.mode === 'create' ? 'Add task' : 'Edit task'}
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={closeTaskEditor}
+                    aria-label="Close task editor"
+                    className="inline-flex h-9 w-9 items-center justify-center rounded-[0.45rem] border border-[var(--vel-color-border)] text-[var(--vel-color-muted)] transition hover:text-[var(--vel-color-text)] disabled:opacity-50"
+                    disabled={taskEditorBusy}
+                  >
+                    <CloseIcon size={15} />
+                  </button>
+                </div>
+                <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(11rem,0.38fr)]">
+                  <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--vel-color-muted)]">
+                    Task
+                    <input
+                      value={taskEditor.text}
+                      disabled={taskEditor.mode === 'edit' || taskEditorBusy}
+                      onChange={(event) => setTaskEditor((current) => current ? { ...current, text: event.target.value } : current)}
+                      placeholder="Add the next concrete task"
+                      className="min-h-11 rounded-[0.45rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel-2)] px-3 text-sm text-[var(--vel-color-text)] outline-none transition placeholder:text-[var(--vel-color-dim)] focus:border-[var(--vel-color-accent-border)] disabled:opacity-60"
+                    />
+                  </label>
+                  <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--vel-color-muted)]">
+                    Due
+                    <input
+                      type="datetime-local"
+                      value={taskEditor.dueAtLocal}
+                      disabled={taskEditorBusy}
+                      onChange={(event) => setTaskEditor((current) => current ? { ...current, dueAtLocal: event.target.value } : current)}
+                      className="min-h-11 rounded-[0.45rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel-2)] px-3 text-sm text-[var(--vel-color-text)] outline-none transition focus:border-[var(--vel-color-accent-border)]"
+                    />
+                  </label>
+                  <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--vel-color-muted)]">
+                    Project
+                    <input
+                      value={taskEditor.project}
+                      disabled={taskEditorBusy}
+                      onChange={(event) => setTaskEditor((current) => current ? { ...current, project: event.target.value } : current)}
+                      placeholder="Optional project"
+                      className="min-h-11 rounded-[0.45rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel-2)] px-3 text-sm text-[var(--vel-color-text)] outline-none transition placeholder:text-[var(--vel-color-dim)] focus:border-[var(--vel-color-accent-border)]"
+                    />
+                  </label>
+                  <label className="flex min-w-0 flex-col gap-1 text-xs text-[var(--vel-color-muted)]">
+                    Kind
+                    <input
+                      value={taskEditor.commitmentKind}
+                      disabled={taskEditorBusy}
+                      onChange={(event) => setTaskEditor((current) => current ? { ...current, commitmentKind: event.target.value } : current)}
+                      placeholder="Optional kind"
+                      className="min-h-11 rounded-[0.45rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel-2)] px-3 text-sm text-[var(--vel-color-text)] outline-none transition placeholder:text-[var(--vel-color-dim)] focus:border-[var(--vel-color-accent-border)]"
+                    />
+                  </label>
+                </div>
+                {taskEditor.mode === 'edit' ? (
+                  <p className="text-xs leading-5 text-[var(--vel-color-muted)]">
+                    Text edits are disabled until the backend exposes task-title updates on the commitment contract.
+                  </p>
+                ) : null}
+                {taskEditorMessage ? (
+                  <p className={cn('text-xs', taskEditorMessage.status === 'error' ? 'text-[var(--vel-color-error)]' : 'text-[var(--vel-color-done)]')}>
+                    {taskEditorMessage.message}
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap justify-end gap-2">
+                  <ActionChipButton
+                    onClick={closeTaskEditor}
+                    disabled={taskEditorBusy}
+                    className={isMobileSurface ? '!min-h-10 !px-3' : undefined}
+                  >
+                    <CloseIcon size={15} className="shrink-0" aria-hidden />
+                    <span>Cancel</span>
+                  </ActionChipButton>
+                  <ActionChipButton
+                    onClick={() => void submitTaskEditor()}
+                    disabled={taskEditorBusy}
+                    className={isMobileSurface ? '!min-h-10 !px-3' : undefined}
+                  >
+                    <CheckCircleIcon size={15} className="shrink-0" aria-hidden />
+                    <span>{taskEditorBusy ? 'Saving' : 'Save task'}</span>
+                  </ActionChipButton>
+                </div>
+              </section>
             ) : null}
 
             {sectionTasks.completed.length ? (

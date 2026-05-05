@@ -67,6 +67,20 @@ private enum QuickEntrySurface: String, Identifiable {
     var id: String { rawValue }
 }
 
+private enum TaskEditorSheet: Identifiable {
+    case create
+    case edit(NowTaskLaneItemData)
+
+    var id: String {
+        switch self {
+        case .create:
+            return "create"
+        case .edit(let item):
+            return "edit-\(item.id)"
+        }
+    }
+}
+
 private enum SystemLaunchSection: String, Hashable, Identifiable {
     case overview
     case linking
@@ -652,6 +666,7 @@ private struct TodayTab: View {
     @State private var fadingCompletedTaskIDs: Set<String> = []
     @State private var locallyCompletedTaskItems: [String: NowTaskLaneItemData] = [:]
     @State private var locallyCompletedTaskOrder: [String] = []
+    @State private var taskEditorSheet: TaskEditorSheet?
 
     private var cachedNow: NowData? {
         store.now
@@ -765,6 +780,7 @@ private struct TodayTab: View {
 
             LazyVStack(alignment: .leading, spacing: 12) {
                 nowOverviewSection
+                taskQuickActionRow
                 nudgeSection
                 activeTaskSection
                 nextUpSection
@@ -783,6 +799,13 @@ private struct TodayTab: View {
         .scrollDismissesKeyboardIfAvailable()
         .refreshable { await store.refreshNowSurfaceSources() }
         .tint(.orange)
+        .sheet(item: $taskEditorSheet) { sheet in
+            TaskEditorSheetView(
+                mode: sheet,
+                store: store,
+                onComplete: { taskEditorSheet = nil }
+            )
+        }
         .modifier(ScrollEdgeContentMask(topHeight: showsHeaderFade ? 18 : 0, bottomHeight: 96))
         .onChange(of: taskLaneCompletionFingerprint) { _ in
             reconcileLocalCompletionState(with: store.now?.task_lane)
@@ -836,6 +859,24 @@ private struct TodayTab: View {
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
+    }
+
+    private var taskQuickActionRow: some View {
+        HStack {
+            Button {
+                taskEditorSheet = .create
+            } label: {
+                Label("Add task", systemImage: "plus")
+                    .frame(minHeight: AppleUILayout.minimumTouchTarget)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .tint(.orange)
+
+            Spacer(minLength: 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     private var separatorDot: some View {
@@ -1285,6 +1326,11 @@ private struct TodayTab: View {
                 }
                 Button(laneItemIsCompleted(item) ? "Reopen" : "Complete") {
                     Task { await toggleLaneItemCompletion(item) }
+                }
+                Button {
+                    taskEditorSheet = .edit(item)
+                } label: {
+                    Label("Edit task", systemImage: "pencil")
                 }
             }
         }
@@ -9156,6 +9202,162 @@ private func dismissKeyboard() {
 #if canImport(UIKit)
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 #endif
+}
+
+private struct TaskEditorSheetView: View {
+    let mode: TaskEditorSheet
+    @ObservedObject var store: VelClientStore
+    let onComplete: () -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var project: String
+    @State private var commitmentKind: String
+    @State private var dueAt: Date
+    @State private var hasDueDate: Bool
+    @State private var statusMessage: String?
+    @State private var isSaving = false
+
+    init(
+        mode: TaskEditorSheet,
+        store: VelClientStore,
+        onComplete: @escaping () -> Void
+    ) {
+        self.mode = mode
+        self.store = store
+        self.onComplete = onComplete
+
+        switch mode {
+        case .create:
+            _text = State(initialValue: "")
+            _project = State(initialValue: "")
+            _commitmentKind = State(initialValue: "")
+            _dueAt = State(initialValue: Date())
+            _hasDueDate = State(initialValue: false)
+        case .edit(let item):
+            _text = State(initialValue: item.title ?? item.text)
+            _project = State(initialValue: item.project ?? "")
+            _commitmentKind = State(initialValue: item.task_kind == .commitment ? "task" : "")
+            _dueAt = State(initialValue: Self.date(from: item.due_at) ?? Date())
+            _hasDueDate = State(initialValue: Self.date(from: item.due_at) != nil)
+        }
+    }
+
+    private var title: String {
+        switch mode {
+        case .create:
+            return "Add task"
+        case .edit:
+            return "Edit task"
+        }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Task", text: $text, axis: .vertical)
+                        .lineLimit(1...3)
+                        .disabled(isEditing)
+                    if isEditing {
+                        Text("Text edits are disabled until the backend exposes task-title updates on the commitment contract.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section {
+                    Toggle("Due date", isOn: $hasDueDate)
+                    if hasDueDate {
+                        DatePicker("Due", selection: $dueAt)
+                    }
+                    TextField("Project", text: $project)
+                    TextField("Kind", text: $commitmentKind)
+                }
+
+                if let statusMessage {
+                    Section {
+                        Text(statusMessage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        dismiss()
+                    }
+                    .disabled(isSaving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(isSaving ? "Saving" : "Save") {
+                        Task { await save() }
+                    }
+                    .disabled(isSaving)
+                }
+            }
+        }
+    }
+
+    private var isEditing: Bool {
+        if case .edit = mode {
+            return true
+        }
+        return false
+    }
+
+    @MainActor
+    private func save() async {
+        let cleanedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedProject = nilIfBlank(project)
+        let cleanedKind = nilIfBlank(commitmentKind)
+        let selectedDue = hasDueDate ? dueAt : nil
+
+        if !isEditing && cleanedText.isEmpty {
+            statusMessage = "Task text is required."
+            return
+        }
+
+        isSaving = true
+        defer { isSaving = false }
+
+        switch mode {
+        case .create:
+            await store.createCommitment(
+                text: cleanedText,
+                dueAt: selectedDue,
+                project: cleanedProject,
+                commitmentKind: cleanedKind
+            )
+            onComplete()
+            dismiss()
+        case .edit(let item):
+            let didUpdate = await store.updateCommitmentTask(
+                id: item.id,
+                dueAt: selectedDue,
+                project: cleanedProject,
+                commitmentKind: cleanedKind
+            )
+            if didUpdate {
+                onComplete()
+                dismiss()
+            } else {
+                statusMessage = store.errorMessage ?? "Could not edit task."
+            }
+        }
+    }
+
+    private func nilIfBlank(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func date(from value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        return ISO8601DateFormatter().date(from: value)
+    }
 }
 
 private var velSurfaceBackground: some View {

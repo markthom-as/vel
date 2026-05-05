@@ -630,7 +630,12 @@ final class VelClientStore: ObservableObject {
         }
     }
 
-    func createCommitment(text: String) async {
+    func createCommitment(
+        text: String,
+        dueAt: Date? = nil,
+        project: String? = nil,
+        commitmentKind: String? = nil
+    ) async {
         let preparedText = embeddedBridge.configuration.permits(.localQuickActionPreparation)
             ? embeddedBridge.quickActionBridge.prepareQuickCapture(text)
             : text
@@ -638,7 +643,12 @@ final class VelClientStore: ObservableObject {
         await performAction(
             queuedMessage: appShellFeedback(scenario: "queued_commitment_create") ?? "Queued commitment for sync.",
             remote: {
-                _ = try await client.createCommitment(text: preparedText)
+                _ = try await client.createCommitment(
+                    text: preparedText,
+                    dueAt: dueAt,
+                    project: project,
+                    commitmentKind: commitmentKind
+                )
             },
             queueFallback: {
                 enqueuePreparedQueuedAction(
@@ -652,6 +662,36 @@ final class VelClientStore: ObservableObject {
                 )
             }
         )
+    }
+
+    func updateCommitmentTask(
+        id: String,
+        dueAt: Date?,
+        project: String?,
+        commitmentKind: String?
+    ) async -> Bool {
+        guard isReachable else {
+            errorMessage = "Reconnect to Vel to edit this task."
+            return false
+        }
+
+        do {
+            _ = try await client.updateCommitment(
+                id: id,
+                dueAt: dueAt,
+                project: project,
+                commitmentKind: commitmentKind
+            )
+            await refresh()
+            errorMessage = nil
+            return true
+        } catch {
+            errorMessage = appShellFeedback(
+                scenario: "commitment_edit_failed",
+                detail: error.localizedDescription
+            ) ?? "Could not edit task. \(error.localizedDescription)"
+            return false
+        }
     }
 
     func createCapture(

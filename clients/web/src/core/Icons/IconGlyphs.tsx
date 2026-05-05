@@ -26,6 +26,7 @@ import {
   Minus,
   Monitor,
   Paperclip,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -126,6 +127,10 @@ export function SendArrowIcon({ size = defaults.size, strokeWidth = defaults.str
 
 export function PlusIcon({ size = defaults.size, strokeWidth = defaults.strokeWidth, ...props }: IconProps) {
   return <Plus aria-hidden size={size} strokeWidth={strokeWidth} {...props} />;
+}
+
+export function PencilIcon({ size = defaults.size, strokeWidth = defaults.strokeWidth, ...props }: IconProps) {
+  return <Pencil aria-hidden size={size} strokeWidth={strokeWidth} {...props} />;
 }
 
 export function AttachmentIcon({ size = defaults.size, strokeWidth = defaults.strokeWidth, ...props }: IconProps) {

@@ -311,16 +311,32 @@ public final class VelClient {
     public func createCommitment(
         text: String,
         sourceType: String = "apple",
+        dueAt: Date? = nil,
         project: String? = nil,
         commitmentKind: String? = nil
     ) async throws -> CommitmentData {
         let body = CommitmentCreateBody(
             text: text,
             source_type: sourceType,
+            due_at: dueAt.map(Self.rfc3339String),
             project: project,
             commitment_kind: commitmentKind
         )
         return try await post("/v1/commitments", body: body)
+    }
+
+    public func updateCommitment(
+        id: String,
+        dueAt: Date?,
+        project: String?,
+        commitmentKind: String?
+    ) async throws -> CommitmentData {
+        let body = CommitmentEditPatchBody(
+            due_at: dueAt.map(Self.rfc3339String),
+            project: project,
+            commitment_kind: commitmentKind
+        )
+        return try await patch("/v1/commitments/\(id)", body: body)
     }
 
     public func markCommitmentDone(id: String) async throws -> CommitmentData {
@@ -1352,12 +1368,19 @@ private struct CaptureCreateBody: Encodable {
 private struct CommitmentCreateBody: Encodable {
     let text: String
     let source_type: String
+    let due_at: String?
     let project: String?
     let commitment_kind: String?
 }
 
 private struct CommitmentPatchBody: Encodable {
     let status: String
+}
+
+private struct CommitmentEditPatchBody: Encodable {
+    let due_at: String?
+    let project: String?
+    let commitment_kind: String?
 }
 
 private struct NowTaskLanePatchBody: Encodable {

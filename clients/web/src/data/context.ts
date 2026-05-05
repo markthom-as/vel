@@ -173,6 +173,27 @@ export function loadCommitments(limit: number): Promise<ApiResponse<CommitmentDa
   );
 }
 
+export function createCommitment(payload: {
+  text: string;
+  source_type?: string;
+  due_at?: string | null;
+  project?: string | null;
+  commitment_kind?: string | null;
+}): Promise<ApiResponse<CommitmentData>> {
+  return canonicalPostMutation<CommitmentData>(
+    '/v1/commitments',
+    {
+      text: payload.text,
+      source_type: payload.source_type ?? 'web',
+      due_at: payload.due_at ?? null,
+      project: payload.project ?? null,
+      commitment_kind: payload.commitment_kind ?? null,
+      metadata: {},
+    },
+    (value) => decodeApiResponse(value, decodeCommitmentData),
+  );
+}
+
 export function updateCommitment(
   commitmentId: string,
   patch: Record<string, unknown>,

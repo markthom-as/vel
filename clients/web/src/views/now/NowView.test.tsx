@@ -10,6 +10,15 @@ vi.mock('../../api/client', () => ({
   apiPatch: vi.fn(),
 }))
 
+vi.mock('../../data/embeddedBridgeWorker', () => ({
+  normalizeTaskDisplayBatchInWorker: vi.fn(async (entries: Array<{ tags?: string[] | null; project?: string | null }>) =>
+    entries.map((entry) => ({
+      tags: entry.tags ?? [],
+      project: entry.project ?? null,
+    })),
+  ),
+}))
+
 function buildClusterBootstrapFixture() {
   return {
     node_id: 'vel-desktop',
@@ -1013,6 +1022,91 @@ describe('NowView', () => {
 
     await waitFor(() => {
       expect(screen.getAllByText('COMPLETED (1)').length).toBeGreaterThan(0)
+    })
+  })
+
+  it('creates a task from the Now surface', async () => {
+    setupApiMocks(buildNowData())
+    vi.mocked(api.apiPost).mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'commit_new_1',
+        text: 'Draft task from web',
+        source_type: 'web',
+        source_id: null,
+        status: 'open',
+        due_at: null,
+        project: 'Vel',
+        commitment_kind: 'follow_up',
+        created_at: '2026-03-09T15:00:00Z',
+        resolved_at: null,
+        scheduler_rules: {
+          block_target: null,
+          duration_minutes: null,
+          calendar_free: false,
+          fixed_start: false,
+          time_window: null,
+          local_urgency: false,
+          local_defer: false,
+        },
+        metadata: {},
+      },
+      meta: { request_id: 'req_create' },
+    } as never)
+
+    render(<NowView />)
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /add task/i })).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /add task/i }))
+    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Draft task from web' } })
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'Vel' } })
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'follow_up' } })
+    fireEvent.click(screen.getByRole('button', { name: /save task/i }))
+
+    await waitFor(() => {
+      expect(vi.mocked(api.apiPost)).toHaveBeenCalledWith(
+        '/v1/commitments',
+        {
+          text: 'Draft task from web',
+          source_type: 'web',
+          due_at: null,
+          project: 'Vel',
+          commitment_kind: 'follow_up',
+          metadata: {},
+        },
+        expect.any(Function),
+      )
+    })
+  })
+
+  it('edits supported task metadata from a commitment-backed row', async () => {
+    setupApiMocks(buildNowData())
+
+    render(<NowView />)
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /edit/i }).length).toBeGreaterThan(0)
+    })
+
+    fireEvent.click(screen.getAllByRole('button', { name: /edit/i })[0])
+    expect(screen.getByText(/text edits are disabled/i)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'Writing' } })
+    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'routine' } })
+    fireEvent.click(screen.getByRole('button', { name: /save task/i }))
+
+    await waitFor(() => {
+      expect(vi.mocked(api.apiPatch)).toHaveBeenCalledWith(
+        '/v1/commitments/commit_local_1',
+        {
+          due_at: null,
+          project: 'Writing',
+          commitment_kind: 'routine',
+        },
+        expect.any(Function),
+      )
     })
   })
 })
