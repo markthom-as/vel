@@ -238,10 +238,13 @@ Repo-local supervised workflow:
 ### `POST /v1/journal/mood`
 ### `POST /v1/journal/pain`
 ### `POST /v1/journal/watch-signal`
+### `POST /v1/journal/day-boundary-signal`
 
 - typed journal event creation
 - `POST /v1/journal/watch-signal` accepts bounded watch-originated operator signals such as `drifting`, `on_track`, `need_focus`, `wake`, `heart_rate`, and `motion`
 - the route persists a provenance-preserving capture plus a typed `watch_signal:*` event so watch/phone quick loops stay event-first instead of inventing Apple-only RPC state
+- `POST /v1/journal/day-boundary-signal` accepts typed `wake`, `bedtime_intent`, `alarm_dismissed`, `alarm_snoozed`, `sleep_sample_observed`, and `manual_boundary_correction` evidence with source device/API/reference metadata
+- day-boundary evidence persists as typed `day_boundary:*` signals; Apple clients submit platform facts there instead of computing operator-day rollover locally
 
 ## Commitments, risk, and suggestions
 
@@ -364,6 +367,7 @@ CLI fallback when the web shell is unavailable:
 - that current-day model is sleep-relative rather than midnight-bound: the backend keeps the same operator day active until the rollover boundary is crossed, so late-night unfinished work, remaining commitments, and relevant events can still belong to the same day
 - `next_event` is the next future relevant calendar event, not the current event and not routine/noise placeholders; all-day, free/transparent, declined, and cancelled calendar rows are filtered before the shell sees them
 - the unified today lane is commitment-first on the backend seam: `next_commitment` and `other_open` represent work already in play for the current sleep-relative day, while `todoist` remains the secondary pullable task lane
+- `GET /v1/now` includes `sleep_boundary` metadata with explicit active and fallback boundaries, source kind, last signal, confidence, and reasons so shells can render current-day truth without local inference
 - Apple surfaces should treat `GET /v1/now` as the schedule and quick-loop authority instead of synthesizing schedule answers locally
 - recent watch-originated signals may also appear in backend-owned `attention.reasons` and Apple behavior source activity inside `GET /v1/now`; shells should render those hints directly rather than deriving local watch heuristics
 - cross-surface continuity should stay equally bounded: `Now` may resurface one clearly ranked resumable thread, but shells should not widen that into a live thread inbox on the main surface

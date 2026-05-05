@@ -779,6 +779,34 @@ public struct WatchSignalCreateRequestData: Codable, Sendable {
     }
 }
 
+public struct DayBoundarySignalCreateRequestData: Codable, Sendable {
+    public let signal_kind: String
+    public let note: String?
+    public let observed_at: Int?
+    public let source_device: String?
+    public let source_api: String?
+    public let source_ref: String?
+    public let context: JSONValue?
+
+    public init(
+        signal_kind: String,
+        note: String? = nil,
+        observed_at: Int? = nil,
+        source_device: String? = nil,
+        source_api: String? = nil,
+        source_ref: String? = nil,
+        context: JSONValue? = nil
+    ) {
+        self.signal_kind = signal_kind
+        self.note = note
+        self.observed_at = observed_at
+        self.source_device = source_device
+        self.source_api = source_api
+        self.source_ref = source_ref
+        self.context = context
+    }
+}
+
 public struct DailyLoopPromptData: Codable, Sendable {
     public let prompt_id: String
     public let kind: DailyLoopPromptKindData
@@ -1309,6 +1337,21 @@ public struct NowDebugData: Codable, Sendable {
     public let risk_used: [String]
 }
 
+public struct SleepBoundaryData: Codable, Sendable {
+    public let session_date: String
+    public let active_start_ts: Int
+    public let active_end_ts: Int
+    public let fallback_start_ts: Int
+    public let fallback_end_ts: Int
+    public let source_kind: String
+    public let source_ref: String?
+    public let last_signal_kind: String?
+    public let last_signal_ts: Int?
+    public let confidence: String
+    public let fallback_used: Bool
+    public let reasons: [String]
+}
+
 public struct NowData: Codable, Sendable {
     public let computed_at: Int
     public let timezone: String
@@ -1326,6 +1369,7 @@ public struct NowData: Codable, Sendable {
     public let attention: NowAttentionData
     public let sources: NowSourcesData
     public let freshness: NowFreshnessData
+    public let sleep_boundary: SleepBoundaryData?
     public let planning_profile_summary: PlanningProfileProposalSummaryData?
     public let commitment_scheduling_summary: CommitmentSchedulingProposalSummaryData?
     public let action_items: [ActionItemData]

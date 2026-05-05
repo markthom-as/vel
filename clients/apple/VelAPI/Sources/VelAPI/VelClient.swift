@@ -505,6 +505,10 @@ public final class VelClient {
         try await post("/v1/journal/watch-signal", body: request)
     }
 
+    public func createDayBoundarySignal(_ request: DayBoundarySignalCreateRequestData) async throws -> CaptureData {
+        try await post("/v1/journal/day-boundary-signal", body: request)
+    }
+
     // MARK: - Private
 
     private func get<T: Decodable>(

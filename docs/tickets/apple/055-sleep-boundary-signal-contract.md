@@ -1,6 +1,6 @@
 ---
 title: Sleep Boundary Signal Contract
-status: planned
+status: completed
 owner: staff-eng
 type: implementation
 priority: high
@@ -21,7 +21,7 @@ This ticket defines the typed signal contract for day-boundary evidence. It shou
 
 # Scope
 
-1. Define a typed day-boundary signal model in the backend layer.
+1. Define a typed day-boundary signal model in the backend layer. **Status: complete.**
 2. Include at least these signal kinds:
    - `wake`
    - `bedtime_intent`
@@ -29,10 +29,10 @@ This ticket defines the typed signal contract for day-boundary evidence. It shou
    - `alarm_snoozed`
    - `sleep_sample_observed`
    - `manual_boundary_correction`
-3. Preserve provenance fields for platform, device, source API, source reference, and observed timestamp.
-4. Define precedence rules for explicit operator intent, AlarmKit action events, HealthKit sleep samples, fallback rollover hour, and future sunrise fallback.
-5. Expose the resulting current operator-day boundary through `GET /v1/now` or the existing current-context seam.
-6. Add focused tests for precedence and correction behavior.
+3. Preserve provenance fields for platform, device, source API, source reference, and observed timestamp. **Status: complete.**
+4. Define precedence rules for explicit operator intent, AlarmKit action events, HealthKit sleep samples, fallback rollover hour, and future sunrise fallback. **Status: complete for explicit wake/bedtime, sleep sample, manual correction, and fallback rollover; sunrise remains future-only metadata.**
+5. Expose the resulting current operator-day boundary through `GET /v1/now` or the existing current-context seam. **Status: complete through `Now.sleep_boundary`.**
+6. Add focused tests for precedence and correction behavior. **Status: complete.**
 
 # Non-Goals
 
@@ -52,17 +52,14 @@ This ticket defines the typed signal contract for day-boundary evidence. It shou
 
 # Acceptance Criteria
 
-1. Day-boundary signals are typed and persisted with provenance.
-2. Backend tests prove explicit bedtime and wake events can move the active operator-day boundary.
-3. Backend tests prove later HealthKit sleep evidence can support the boundary without silently overriding explicit user correction.
-4. `GET /v1/now` exposes enough boundary metadata for Apple and web shells to render current-day truth without local inference.
-5. Existing fallback rollover behavior remains available when no explicit or observed sleep-boundary signal exists.
-6. Documentation distinguishes shipped behavior from planned Apple platform integration.
+1. Day-boundary signals are typed and persisted with provenance. **Status: complete.**
+2. Backend tests prove explicit bedtime and wake events can move the active operator-day boundary. **Status: complete.**
+3. Backend tests prove later HealthKit sleep evidence can support the boundary without silently overriding explicit user correction. **Status: complete.**
+4. `GET /v1/now` exposes enough boundary metadata for Apple and web shells to render current-day truth without local inference. **Status: complete.**
+5. Existing fallback rollover behavior remains available when no explicit or observed sleep-boundary signal exists. **Status: complete.**
+6. Documentation distinguishes shipped behavior from planned Apple platform integration. **Status: complete.**
 
 # Verification
 
-- Run focused backend tests for day-boundary precedence.
-- Run transport DTO tests if API shapes change.
-- Run a narrow `GET /v1/now` API proof showing the boundary metadata.
-- Run `cargo fmt --all --check`.
-- Update `docs/api/runtime.md` and `clients/apple/README.md` if the wire contract changes.
+- `cargo test -p veld sleep_boundary --lib`
+- `cargo test -p vel-api-types --lib`

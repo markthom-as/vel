@@ -481,6 +481,13 @@ async fn get_now_internal(
         .unwrap_or(wall_now);
     let now_ts = now.unix_timestamp();
     let current_day = crate::services::timezone::current_day_window(&timezone, now)?;
+    let sleep_boundary = crate::services::sleep_boundary::current_sleep_boundary(
+        storage,
+        &timezone,
+        now,
+        &current_day,
+    )
+    .await?;
     let check_in = crate::services::check_in::get_current_check_in(storage, &timezone).await?;
     let apple_behavior_summary =
         crate::services::apple_behavior::get_summary(storage, config).await?;
@@ -811,6 +818,7 @@ async fn get_now_internal(
             ),
         },
         freshness,
+        sleep_boundary,
         trust_readiness,
         planning_profile_summary: (!planning_profile_summary.is_empty())
             .then_some(planning_profile_summary),

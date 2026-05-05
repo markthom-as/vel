@@ -48,6 +48,23 @@ pub struct WatchSignalCreateRequest {
     pub source_device: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DayBoundarySignalCreateRequest {
+    pub signal_kind: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub observed_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_device: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_api: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source_ref: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context: Option<JsonValue>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CaptureCreateResponse {
     pub capture_id: CaptureId,

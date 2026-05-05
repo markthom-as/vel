@@ -130,6 +130,10 @@ pub(super) fn operator_authenticated_routes() -> Router<AppState> {
             post(routes::journal::create_watch_signal_journal),
         )
         .route(
+            "/v1/journal/day-boundary-signal",
+            post(routes::journal::create_day_boundary_signal_journal),
+        )
+        .route(
             "/v1/commitments",
             get(routes::commitments::list_commitments).post(routes::commitments::create_commitment),
         )

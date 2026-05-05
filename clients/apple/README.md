@@ -28,6 +28,7 @@ Apple clients follow the same shell policy as web:
 
 - `Now` is the default compact execution lane for current context, immediate pressure, and quick entry.
 - Apple `Now` should inherit the same sleep-relative current-day truth as web and CLI. It should not roll to a new day at midnight if the backend still considers the operator inside the same day-between-sleeps window.
+- Apple wake, alarm-dismissal, snooze, bedtime, and sleep-sample observations should be submitted as backend day-boundary signals through `VelAPI.createDayBoundarySignal`; Swift shells should render the resulting `Now.sleep_boundary` state instead of applying Apple-local day rollover policy.
 - `Now` absorbs triage for urgent nudges, commitments, and other reviewable work; Apple does not ship `Inbox` as a first-class surface.
 - `Threads` is the continuity/history lane and should not become a second live queue.
 - `System` is the structural/setup lane for trust, linking, and deeper detail rather than first-contact operator education.

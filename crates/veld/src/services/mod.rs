@@ -81,6 +81,7 @@ pub mod retrieval;
 pub mod risk;
 pub mod sandbox;
 pub mod skill_invocation;
+pub mod sleep_boundary;
 pub mod speech_engine;
 pub mod suggestions;
 pub mod synthesis;

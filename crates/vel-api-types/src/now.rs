@@ -445,6 +445,45 @@ pub struct NowFreshnessData {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SleepBoundaryData {
+    pub session_date: String,
+    pub active_start_ts: UnixSeconds,
+    pub active_end_ts: UnixSeconds,
+    pub fallback_start_ts: UnixSeconds,
+    pub fallback_end_ts: UnixSeconds,
+    pub source_kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_signal_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_signal_ts: Option<UnixSeconds>,
+    pub confidence: String,
+    pub fallback_used: bool,
+    #[serde(default)]
+    pub reasons: Vec<String>,
+}
+
+impl Default for SleepBoundaryData {
+    fn default() -> Self {
+        Self {
+            session_date: String::new(),
+            active_start_ts: 0,
+            active_end_ts: 0,
+            fallback_start_ts: 0,
+            fallback_end_ts: 0,
+            source_kind: "unknown".to_string(),
+            source_ref: None,
+            last_signal_kind: None,
+            last_signal_ts: None,
+            confidence: "unknown".to_string(),
+            fallback_used: true,
+            reasons: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrustReadinessFacetData {
     pub level: String,
     pub label: String,
@@ -511,6 +550,8 @@ pub struct NowData {
     pub attention: NowAttentionData,
     pub sources: NowSourcesData,
     pub freshness: NowFreshnessData,
+    #[serde(default)]
+    pub sleep_boundary: SleepBoundaryData,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trust_readiness: Option<TrustReadinessData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -16,7 +16,7 @@ use vel_api_types::{
     NowScheduleData, NowSourceActivityData, NowSourcesData, NowStatusRowData, NowSummaryData,
     NowTaskData, NowTaskKindData, NowTaskLaneData, NowTaskLaneItemData, NowTasksData,
     NowThreadFilterTargetData, PlanningProfileProposalSummaryData,
-    PlanningProfileProposalSummaryItemData, ReflowCardData, TrustReadinessData,
+    PlanningProfileProposalSummaryItemData, ReflowCardData, SleepBoundaryData, TrustReadinessData,
     TrustReadinessFacetData, TrustReadinessReviewData,
 };
 
@@ -123,6 +123,7 @@ impl From<services::now::NowOutput> for NowData {
             attention: value.attention.into(),
             sources: value.sources.into(),
             freshness: value.freshness.into(),
+            sleep_boundary: value.sleep_boundary.into(),
             trust_readiness: Some(value.trust_readiness.into()),
             planning_profile_summary: value
                 .planning_profile_summary
@@ -723,6 +724,25 @@ impl From<services::now::NowFreshnessEntryOutput> for NowFreshnessEntryData {
     }
 }
 
+impl From<services::now::SleepBoundaryOutput> for SleepBoundaryData {
+    fn from(value: services::now::SleepBoundaryOutput) -> Self {
+        Self {
+            session_date: value.session_date,
+            active_start_ts: value.active_start_ts,
+            active_end_ts: value.active_end_ts,
+            fallback_start_ts: value.fallback_start_ts,
+            fallback_end_ts: value.fallback_end_ts,
+            source_kind: value.source_kind,
+            source_ref: value.source_ref,
+            last_signal_kind: value.last_signal_kind,
+            last_signal_ts: value.last_signal_ts,
+            confidence: value.confidence,
+            fallback_used: value.fallback_used,
+            reasons: value.reasons,
+        }
+    }
+}
+
 impl From<services::now::NowDebugOutput> for NowDebugData {
     fn from(value: services::now::NowDebugOutput) -> Self {
         Self {
@@ -999,6 +1019,20 @@ mod tests {
                     age_seconds: Some(10),
                     guidance: None,
                 }],
+            },
+            sleep_boundary: services::now::SleepBoundaryOutput {
+                session_date: "2026-03-21".to_string(),
+                active_start_ts: 1_700_000_000,
+                active_end_ts: 1_700_086_400,
+                fallback_start_ts: 1_700_000_000,
+                fallback_end_ts: 1_700_086_400,
+                source_kind: "fallback_rollover".to_string(),
+                source_ref: None,
+                last_signal_kind: None,
+                last_signal_ts: None,
+                confidence: "fallback".to_string(),
+                fallback_used: true,
+                reasons: vec!["Fallback current-day window is active.".to_string()],
             },
             trust_readiness: services::now::TrustReadinessOutput {
                 level: "warn".to_string(),
@@ -1489,6 +1523,20 @@ mod tests {
             freshness: services::now::NowFreshnessOutput {
                 overall_status: "ok".to_string(),
                 sources: Vec::new(),
+            },
+            sleep_boundary: services::now::SleepBoundaryOutput {
+                session_date: "2026-03-21".to_string(),
+                active_start_ts: 1_700_000_000,
+                active_end_ts: 1_700_086_400,
+                fallback_start_ts: 1_700_000_000,
+                fallback_end_ts: 1_700_086_400,
+                source_kind: "fallback_rollover".to_string(),
+                source_ref: None,
+                last_signal_kind: None,
+                last_signal_ts: None,
+                confidence: "fallback".to_string(),
+                fallback_used: true,
+                reasons: Vec::new(),
             },
             trust_readiness: services::now::TrustReadinessOutput {
                 level: "ok".to_string(),

@@ -25,6 +25,7 @@ pub struct NowOutput {
     pub attention: NowAttentionOutput,
     pub sources: NowSourcesOutput,
     pub freshness: NowFreshnessOutput,
+    pub sleep_boundary: SleepBoundaryOutput,
     pub trust_readiness: TrustReadinessOutput,
     pub planning_profile_summary:
         Option<crate::services::planning_profile::PlanningProfileProposalSummary>,
@@ -333,6 +334,8 @@ pub struct NowFreshnessOutput {
     pub overall_status: String,
     pub sources: Vec<NowFreshnessEntryOutput>,
 }
+
+pub use crate::services::sleep_boundary::SleepBoundaryOutput;
 
 #[derive(Debug, Clone)]
 pub struct TrustReadinessFacetOutput {
