@@ -2,7 +2,7 @@
 
 ## Status
 
-In progress
+Complete
 
 ## Objective
 
@@ -35,5 +35,12 @@ The UI must remain a thin shell over backend-owned commitment APIs. Do not intro
 
 - `npm --prefix clients/web test -- NowView`
 - `npm --prefix clients/web run build`
+- `make check-apple-swift`
+- `make apple-build`
+
+## Verification Results
+
+- `PATH=/Users/jove/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH /Users/jove/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node node_modules/vitest/vitest.mjs run src/views/now/NowView.test.tsx`
+- `PATH=/Users/jove/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin:$PATH /Users/jove/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node node_modules/vite/bin/vite.js build`
 - `make check-apple-swift`
 - `make apple-build`

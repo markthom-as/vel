@@ -745,7 +745,7 @@ describe('NowView', () => {
     render(<NowView />)
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'NEXT UP (2)' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'NEXT UP (1)' })).toBeInTheDocument()
     })
 
     expect(screen.getAllByText('1 INBOX').length).toBeGreaterThan(0)
@@ -848,8 +848,8 @@ describe('NowView', () => {
     await waitFor(() => {
       expect(screen.getAllByText('2 OVERDUE').length).toBeGreaterThan(0)
     })
-    expect(screen.getAllByText('2 overdue items are still unresolved').length).toBeGreaterThan(0)
-    expect(screen.getByRole('button', { name: 'NEXT UP (3)' })).toBeInTheDocument()
+    expect(screen.queryByText('2 overdue items are still unresolved')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NEXT UP (2)' })).toBeInTheDocument()
     expect(screen.getAllByText('Reply to overdue thread').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Finish delayed local task').length).toBeGreaterThan(0)
     expect(screen.getAllByLabelText('Overdue').length).toBeGreaterThan(0)
@@ -916,7 +916,7 @@ describe('NowView', () => {
       expect(screen.getAllByText('ACTIVE TASK (0)').length).toBeGreaterThan(0)
     })
 
-    expect(screen.getByRole('button', { name: 'NEXT UP (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'NEXT UP (1)' })).toBeInTheDocument()
     expect(screen.getAllByText('Draft follow-up').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Today').length).toBeGreaterThan(0)
     expect(screen.queryByText('Committed task')).not.toBeInTheDocument()
