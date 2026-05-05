@@ -10,7 +10,7 @@ use vel_core::{
     WritebackOperationKind, WritebackOperationRecord, WritebackRisk, WritebackStatus,
     WritebackTargetRef,
 };
-use vel_storage::Storage;
+use vel_storage::{CommitmentInsert, Storage};
 
 #[test]
 fn pending_medication_today_outranks_ordinary_task() {
@@ -250,6 +250,64 @@ async fn get_now_fallback_keeps_today_events_when_future_events_exceed_limit() {
     assert_eq!(
         now_output.schedule.upcoming_events[0].title,
         "block:workout"
+    );
+}
+
+#[tokio::test]
+async fn get_now_without_current_context_projects_local_commitments() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let due_at = OffsetDateTime::now_utc() + Duration::hours(1);
+    storage
+        .insert_commitment(CommitmentInsert {
+            text: "Run local-only task".to_string(),
+            source_type: "local".to_string(),
+            source_id: String::new(),
+            status: CommitmentStatus::Open,
+            due_at: Some(due_at),
+            project: Some("Vel".to_string()),
+            commitment_kind: Some("todo".to_string()),
+            metadata_json: Some(json!({ "has_due_time": true })),
+        })
+        .await
+        .unwrap();
+    let context_before = storage
+        .get_current_context()
+        .await
+        .unwrap()
+        .map(|(computed_at, context)| (computed_at, context.into_json()));
+
+    let now_output = get_now(&storage, &vel_config::AppConfig::default())
+        .await
+        .unwrap();
+    let context_after = storage
+        .get_current_context()
+        .await
+        .unwrap()
+        .map(|(computed_at, context)| (computed_at, context.into_json()));
+
+    assert_eq!(
+        context_after, context_before,
+        "fallback projection must not persist or mutate current context"
+    );
+    let task_lane = now_output.task_lane.expect("task lane should be present");
+    assert_eq!(
+        task_lane
+            .next_up
+            .iter()
+            .map(|task| task.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Run local-only task"]
+    );
+    assert_eq!(now_output.tasks.todoist.len(), 0);
+    assert_eq!(
+        now_output
+            .tasks
+            .other_open
+            .iter()
+            .map(|task| task.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Run local-only task"]
     );
 }
 

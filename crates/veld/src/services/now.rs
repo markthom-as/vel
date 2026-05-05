@@ -5,9 +5,9 @@ use time::OffsetDateTime;
 use tracing::warn;
 use vel_config::{AppConfig, NowCountDisplayMode, NowTitleMode};
 use vel_core::{
-    normalize_risk_level, ActionItem, ActionKind, AppleBehaviorSummary, CheckInCard, Commitment,
-    CommitmentStatus, CurrentContextReflowStatus, CurrentContextV1, ReflowCard, ReflowSeverity,
-    ReviewSnapshot, WritebackOperationKind, WritebackOperationRecord, WritebackStatus,
+    normalize_risk_level, ActionItem, ActionKind, CheckInCard, Commitment, CommitmentStatus,
+    CurrentContextReflowStatus, CurrentContextV1, ReflowCard, ReflowSeverity, ReviewSnapshot,
+    WritebackOperationKind, WritebackOperationRecord, WritebackStatus,
 };
 use vel_storage::{SignalRecord, Storage};
 
@@ -473,7 +473,11 @@ async fn get_now_internal(
     let stored_context = storage.get_current_context().await?;
     let now = stored_context
         .as_ref()
-        .and_then(|(computed_at, _)| OffsetDateTime::from_unix_timestamp(*computed_at).ok())
+        .and_then(|(computed_at, _)| {
+            (*computed_at > 0)
+                .then_some(*computed_at)
+                .and_then(|value| OffsetDateTime::from_unix_timestamp(value).ok())
+        })
         .unwrap_or(wall_now);
     let now_ts = now.unix_timestamp();
     let current_day = crate::services::timezone::current_day_window(&timezone, now)?;
@@ -503,18 +507,22 @@ async fn get_now_internal(
             storage,
         )
         .await?;
-    let Some((computed_at, context)) = stored_context else {
-        return Ok(empty_now(
+    let (computed_at, context) = match stored_context {
+        Some((computed_at, mut context)) if computed_at > 0 => {
+            context.computed_at = computed_at;
+            (computed_at, context)
+        }
+        Some((_, mut context)) => {
+            context.computed_at = now_ts;
+            (now_ts, context)
+        }
+        None => (
             now_ts,
-            &timezone.name,
-            config,
-            check_in,
-            &action_queue,
-            mesh_summary,
-            planning_profile_summary,
-            commitment_scheduling_summary,
-            apple_behavior_summary.as_ref(),
-        ));
+            CurrentContextV1 {
+                computed_at: now_ts,
+                ..CurrentContextV1::default()
+            },
+        ),
     };
 
     let commitments = storage

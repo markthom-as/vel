@@ -23,9 +23,8 @@ pub async fn load_daily_loop_inputs(
         .list_commitments(Some(CommitmentStatus::Open), None, None, 128)
         .await?;
 
-    let today_todoist = open_commitments
+    let today_tasks = open_commitments
         .iter()
-        .filter(|commitment| commitment.source_type == "todoist")
         .filter(|commitment| {
             commitment
                 .due_at
@@ -73,10 +72,10 @@ pub async fn load_daily_loop_inputs(
     } else {
         format!("Next 12 hours: {}.", calendar_events.join(", "))
     };
-    let task_sentence = if today_todoist.is_empty() {
-        "Todoist today/overdue is clear.".to_string()
+    let task_sentence = if today_tasks.is_empty() {
+        "Tasks due today/overdue are clear.".to_string()
     } else {
-        format!("Today and overdue Todoist: {}.", today_todoist.join(", "))
+        format!("Today and overdue tasks: {}.", today_tasks.join(", "))
     };
     let friction_sentence = if friction_callouts.is_empty() {
         "No major friction callouts are active right now.".to_string()
@@ -99,6 +98,39 @@ pub async fn load_daily_loop_inputs(
         summary,
         friction_callouts,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vel_storage::CommitmentInsert;
+
+    #[tokio::test]
+    async fn daily_loop_inputs_include_due_local_commitments() {
+        let storage = Storage::connect(":memory:").await.unwrap();
+        storage.migrate().await.unwrap();
+        storage
+            .insert_commitment(CommitmentInsert {
+                text: "Run local planning task".to_string(),
+                source_type: "local".to_string(),
+                source_id: String::new(),
+                status: CommitmentStatus::Open,
+                due_at: Some(OffsetDateTime::now_utc()),
+                project: Some("Vel".to_string()),
+                commitment_kind: Some("todo".to_string()),
+                metadata_json: Some(JsonValue::Object(Default::default())),
+            })
+            .await
+            .unwrap();
+
+        let snapshot = load_daily_loop_inputs(&storage, &AppConfig::default(), "2026-05-05")
+            .await
+            .unwrap();
+
+        assert!(snapshot
+            .summary
+            .contains("Today and overdue tasks: Run local planning task."));
+    }
 }
 
 #[derive(Debug, Clone)]
