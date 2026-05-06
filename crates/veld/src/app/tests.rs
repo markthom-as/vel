@@ -11111,6 +11111,108 @@ async fn now_endpoint_returns_consolidated_snapshot() {
 }
 
 #[tokio::test]
+async fn apple_voice_morning_briefing_reports_wake_snapshot() {
+    let storage = Storage::connect(":memory:").await.unwrap();
+    storage.migrate().await.unwrap();
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+
+    storage
+        .set_setting("timezone", &serde_json::json!("America/Denver"))
+        .await
+        .unwrap();
+    storage
+        .insert_signal(vel_storage::SignalInsert {
+            signal_type: "calendar_event".to_string(),
+            source: "google_calendar".to_string(),
+            source_ref: Some("calendar:design-review".to_string()),
+            timestamp: now + 3600,
+            payload_json: Some(serde_json::json!({
+                "title": "Design review",
+                "start": now + 3600,
+                "end": now + 5400,
+                "location": "Room 4B"
+            })),
+        })
+        .await
+        .unwrap();
+    storage
+        .insert_commitment(vel_storage::CommitmentInsert {
+            text: "Reply to Dimitri".to_string(),
+            source_type: "todoist".to_string(),
+            source_id: "todo_overdue".to_string(),
+            status: vel_core::CommitmentStatus::Open,
+            due_at: Some(OffsetDateTime::now_utc() - time::Duration::hours(2)),
+            project: None,
+            commitment_kind: Some("todo".to_string()),
+            metadata_json: Some(serde_json::json!({})),
+        })
+        .await
+        .unwrap();
+    storage
+        .set_current_context(
+            now,
+            &current_context_json(CurrentContextV1 {
+                computed_at: now,
+                mode: "morning_mode".to_string(),
+                morning_state: "awake_unstarted".to_string(),
+                attention_state: "on_task".to_string(),
+                ..CurrentContextV1::default()
+            }),
+        )
+        .await
+        .unwrap();
+
+    let app = build_app(
+        storage,
+        AppConfig::default(),
+        test_policy_config(),
+        None,
+        None,
+    );
+
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .method(Method::POST)
+                .uri("/v1/apple/voice/turn")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "transcript": "good morning",
+                        "surface": "ios_voice",
+                        "operation": "capture_and_query",
+                        "intents": ["morning_briefing"]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let summary = json["data"]["summary"].as_str().unwrap();
+    assert!(summary.contains("Good morning."));
+    assert!(summary.contains("one meeting today"));
+    assert!(summary.contains("Design review"));
+    assert!(summary.contains("one overdue item"));
+    assert!(summary.contains("Weather is not configured"));
+    let evidence = json["data"]["evidence"].as_array().unwrap();
+    assert!(evidence
+        .iter()
+        .any(|item| item["kind"].as_str() == Some("calendar_summary")));
+    assert!(evidence
+        .iter()
+        .any(|item| item["kind"].as_str() == Some("overdue_summary")));
+    assert!(evidence
+        .iter()
+        .any(|item| item["kind"].as_str() == Some("weather_summary")));
+}
+
+#[tokio::test]
 async fn now_endpoint_surfaces_same_day_reflow_outcomes() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();

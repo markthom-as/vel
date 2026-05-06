@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use time::OffsetDateTime;
 use uuid::Uuid;
 use vel_core::{
@@ -65,8 +67,23 @@ pub async fn apple_voice_turn(
             ))
         }
         AppleVoiceIntent::MorningBriefing => {
-            daily_loop_voice_response(state, request.operation, capture_id, thread_id, transcript)
-                .await
+            if transcript.to_ascii_lowercase().contains("standup") {
+                return daily_loop_voice_response(
+                    state,
+                    request.operation,
+                    capture_id,
+                    thread_id,
+                    transcript,
+                )
+                .await;
+            }
+            let now = now::get_now(&state.storage, &state.config).await?;
+            Ok(wake_briefing_response(
+                request.operation,
+                capture_id,
+                thread_id,
+                now,
+            ))
         }
         AppleVoiceIntent::ExplainWhy => {
             let now = now::get_now(&state.storage, &state.config).await?;
@@ -516,6 +533,73 @@ fn explain_response(
     }
 }
 
+fn wake_briefing_response(
+    operation: AppleRequestedOperation,
+    capture_id: vel_core::CaptureId,
+    thread_id: Option<String>,
+    now: now::NowOutput,
+) -> AppleVoiceTurnResponse {
+    let schedule = schedule_snapshot(&now);
+    let meeting_count = schedule.upcoming_events.len();
+    let overdue_count = overdue_task_count(&now);
+    let meeting_line = meeting_summary_line(&schedule);
+    let overdue_line = overdue_summary_line(overdue_count);
+    let weather_line = weather_summary_line(&now);
+
+    let summary = format!(
+        "Good morning. {} {} {}",
+        meeting_line, overdue_line, weather_line
+    );
+
+    let mut evidence = vec![
+        AppleResponseEvidence {
+            kind: "calendar_summary".to_string(),
+            label: "Meetings today".to_string(),
+            detail: format!("{} meeting(s) in backend Now.", meeting_count),
+            source_id: None,
+        },
+        AppleResponseEvidence {
+            kind: "overdue_summary".to_string(),
+            label: "Overdue items".to_string(),
+            detail: format!(
+                "{} overdue item(s) in backend Now task lanes.",
+                overdue_count
+            ),
+            source_id: None,
+        },
+        AppleResponseEvidence {
+            kind: "weather_summary".to_string(),
+            label: "Weather".to_string(),
+            detail: weather_line.clone(),
+            source_id: None,
+        },
+    ];
+    if let Some(event) = schedule.next_event.as_ref() {
+        evidence.push(AppleResponseEvidence {
+            kind: "calendar_event".to_string(),
+            label: event.title.clone(),
+            detail: describe_schedule_event(event),
+            source_id: Some(format!("calendar:{}:{}", event.title, event.start_ts)),
+        });
+    }
+
+    AppleVoiceTurnResponse {
+        operation,
+        mode: AppleResponseMode::SpokenSummary,
+        summary,
+        capture_id: Some(capture_id),
+        thread_id,
+        reasons: vec![
+            "Wake briefing is composed from backend /v1/now state.".to_string(),
+            "Weather is only spoken when a backend weather source exists.".to_string(),
+        ],
+        evidence,
+        queued_mutation: None,
+        schedule: Some(schedule),
+        behavior_summary: None,
+    }
+}
+
 fn next_commitment_response(
     operation: AppleRequestedOperation,
     capture_id: vel_core::CaptureId,
@@ -867,6 +951,49 @@ fn ambiguous_action_response(
         schedule: None,
         behavior_summary: None,
     }
+}
+
+fn meeting_summary_line(schedule: &AppleScheduleSnapshot) -> String {
+    match (schedule.upcoming_events.len(), schedule.next_event.as_ref()) {
+        (0, _) => "You have no meetings on the backend schedule today.".to_string(),
+        (1, Some(event)) => format!("You have one meeting today; next is {}.", event.title),
+        (count, Some(event)) => format!(
+            "You have {} meetings today; next is {}.",
+            count, event.title
+        ),
+        (count, None) => format!("You have {} meetings on the backend schedule today.", count),
+    }
+}
+
+fn overdue_summary_line(overdue_count: usize) -> String {
+    match overdue_count {
+        0 => "You have no overdue items in Now.".to_string(),
+        1 => "You have one overdue item.".to_string(),
+        count => format!("You have {} overdue items.", count),
+    }
+}
+
+fn weather_summary_line(_now: &now::NowOutput) -> String {
+    "Weather is not configured in Vel yet.".to_string()
+}
+
+fn overdue_task_count(now: &now::NowOutput) -> usize {
+    let Some(task_lane) = now.task_lane.as_ref() else {
+        return 0;
+    };
+    let mut seen = BTreeSet::new();
+    task_lane
+        .active
+        .iter()
+        .chain(task_lane.pending.iter())
+        .chain(task_lane.active_items.iter())
+        .chain(task_lane.next_up.iter())
+        .chain(task_lane.inbox.iter())
+        .chain(task_lane.if_time_allows.iter())
+        .chain(task_lane.completed.iter())
+        .chain(task_lane.recent_completed.iter())
+        .filter(|item| item.is_overdue && seen.insert(item.id.clone()))
+        .count()
 }
 
 fn schedule_snapshot(now: &now::NowOutput) -> AppleScheduleSnapshot {

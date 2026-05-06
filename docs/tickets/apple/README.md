@@ -56,6 +56,7 @@ These tickets capture the next bounded Apple wake/sleep work. They are intention
 1. [053 - iOS AlarmKit Wake Loop](053-ios-alarmkit-wake-loop.md)
 2. [054 - iOS Bedtime Wind Down Loop](054-ios-bedtime-wind-down-loop.md)
 3. [055 - Sleep Boundary Signal Contract](055-sleep-boundary-signal-contract.md)
+4. [056 - Wake Good Morning Briefing](056-wake-good-morning-briefing.md)
 
 # Recommended Execution Order
 

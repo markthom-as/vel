@@ -11,8 +11,7 @@ use vel_api_types::{
 };
 use vel_config::AppConfig;
 use vel_core::{
-    AppleClientSurface, AppleRequestedOperation, CurrentContextV1, DailyLoopPhase, DailyLoopStatus,
-    DailyLoopSurface,
+    AppleClientSurface, AppleRequestedOperation, CurrentContextV1, DailyLoopPhase, DailyLoopSurface,
 };
 use vel_storage::{CommitmentInsert, NudgeInsert, SignalInsert, Storage};
 use veld::{app::build_app, policy_config::PolicyConfig};
@@ -377,7 +376,7 @@ async fn apple_voice_low_risk_action_reuses_safe_backend_mutation_path() {
 }
 
 #[tokio::test]
-async fn apple_voice_morning_briefing_starts_shared_daily_loop_session() {
+async fn apple_voice_morning_briefing_returns_wake_snapshot() {
     let storage = test_storage().await;
     let app = build_app(
         storage.clone(),
@@ -407,15 +406,17 @@ async fn apple_voice_morning_briefing_starts_shared_daily_loop_session() {
     let data = payload.data.expect("voice response data");
 
     assert!(
-        data.summary.contains("Morning overview ready"),
-        "morning voice intent should route into the daily-loop engine"
+        data.summary.contains("Good morning."),
+        "morning voice intent should return a wake briefing"
     );
     assert!(
-        data.reasons
-            .iter()
-            .any(|reason| reason.contains("daily-loop")),
-        "voice response should explain that the backend daily-loop engine answered it"
+        data.reasons.iter().any(|reason| reason.contains("/v1/now")),
+        "voice response should explain that backend Now answered it"
     );
+    assert!(data
+        .evidence
+        .iter()
+        .any(|item| item.kind == "weather_summary"));
 
     let session_date = time::OffsetDateTime::now_utc().date();
     let session_date = format!(
@@ -427,12 +428,12 @@ async fn apple_voice_morning_briefing_starts_shared_daily_loop_session() {
     let record = storage
         .get_active_daily_session_for_date(&session_date, DailyLoopPhase::MorningOverview)
         .await
-        .unwrap()
-        .expect("active morning session");
+        .unwrap();
 
-    assert_eq!(record.session.phase, DailyLoopPhase::MorningOverview);
-    assert_eq!(record.session.status, DailyLoopStatus::WaitingForInput);
-    assert_eq!(record.session.start.surface, DailyLoopSurface::AppleVoice);
+    assert!(
+        record.is_none(),
+        "wake briefing should not start the interactive daily-loop session"
+    );
 }
 
 #[tokio::test]
