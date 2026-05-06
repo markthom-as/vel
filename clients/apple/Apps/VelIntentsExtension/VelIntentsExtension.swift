@@ -25,3 +25,23 @@ struct VelQuickCaptureIntent: AppIntent {
         return .result(dialog: .init(stringLiteral: message))
     }
 }
+
+struct VelOpenWakeLoopIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Vel Wake Loop"
+    static var description = IntentDescription("Open Vel so a wake-up can be recorded against backend Now.")
+    static var openAppWhenRun = true
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: "Opening Vel wake loop.")
+    }
+}
+
+struct VelOpenBedtimeLoopIntent: AppIntent {
+    static var title: LocalizedStringResource = "Open Vel Bedtime Loop"
+    static var description = IntentDescription("Open Vel so bedtime can be recorded as a backend day-boundary signal.")
+    static var openAppWhenRun = true
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        .result(dialog: "Opening Vel bedtime loop.")
+    }
+}

@@ -1,4 +1,7 @@
 import AVFoundation
+#if canImport(AlarmKit)
+import AlarmKit
+#endif
 import PhotosUI
 import Speech
 import SwiftUI
@@ -163,6 +166,7 @@ private enum AppleSystemSubsection: String, Hashable, CaseIterable, Identifiable
     case pairing
     case trust
     case horizon
+    case sleep
     case activity
     case recovery
     case providers
@@ -179,7 +183,7 @@ private enum AppleSystemSubsection: String, Hashable, CaseIterable, Identifiable
         switch self {
         case .coreSettings, .pairing:
             return .core
-        case .trust, .horizon:
+        case .trust, .horizon, .sleep:
             return .overview
         case .activity, .recovery:
             return .operations
@@ -202,6 +206,8 @@ private enum AppleSystemSubsection: String, Hashable, CaseIterable, Identifiable
             return "Status"
         case .horizon:
             return "Activity"
+        case .sleep:
+            return "Sleep"
         case .activity:
             return "Runtime activity"
         case .recovery:
@@ -233,6 +239,8 @@ private enum AppleSystemSubsection: String, Hashable, CaseIterable, Identifiable
             return "See whether Vel is healthy, reachable, and grounded."
         case .horizon:
             return "Review sync freshness, queued work, and planning continuity."
+        case .sleep:
+            return "Manage Vel-owned wake alarms and bedtime boundary signals."
         case .activity:
             return "Inspect embedded bridge state and supervised runtime streams."
         case .recovery:
@@ -4955,6 +4963,10 @@ private struct SettingsTab: View {
     @State private var integrationActionMessage: String?
     @State private var integrationActionBusyID: String?
     @State private var llmHealthMessages: [String: String] = [:]
+    @State private var wakeAlarmDate = VelWakeAlarmStore.defaultWakeDate()
+    @State private var wakeAlarmRecords: [VelWakeAlarmRecord] = VelWakeAlarmStore.load()
+    @State private var sleepActionMessage: String?
+    @State private var sleepActionBusy = false
 
     private var systemProjects: [ProjectRecordData] {
         if let clusterProjects = store.clusterBootstrap?.projects, !clusterProjects.isEmpty {
@@ -5260,6 +5272,9 @@ private struct SettingsTab: View {
             overviewStatusSection
         case .horizon:
             overviewHorizonSection
+        case .sleep:
+            sleepBoundarySection
+            wakeAlarmSection
         case .activity:
             embeddedBridgeSection
             connectRuntimeSection
@@ -5295,6 +5310,81 @@ private struct SettingsTab: View {
             ContextValueRow(label: "Signals cached", value: "\(store.signals.count)")
             ContextValueRow(label: "Linked nodes", value: "\(store.linkedNodes.count)")
             planningProfileSummary
+        }
+    }
+
+    private var sleepBoundarySection: some View {
+        Section("Sleep boundary") {
+            if let boundary = store.now?.sleep_boundary {
+                ContextValueRow(label: "Session", value: boundary.session_date.isEmpty ? "Unknown" : boundary.session_date)
+                ContextValueRow(label: "Source", value: boundary.source_kind)
+                ContextValueRow(label: "Confidence", value: boundary.confidence)
+                if let lastKind = boundary.last_signal_kind {
+                    ContextValueRow(label: "Last signal", value: lastKind)
+                }
+            } else {
+                Text("No boundary metadata is cached yet.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            HStack {
+                Button {
+                    Task { await submitSleepBoundary(kind: "wake", sourceAPI: "ios_manual_wake") }
+                } label: {
+                    Label("Wake", systemImage: "sun.max")
+                }
+                .disabled(sleepActionBusy)
+
+                Button {
+                    Task { await submitSleepBoundary(kind: "bedtime_intent", sourceAPI: "ios_manual_bedtime") }
+                } label: {
+                    Label("Bed", systemImage: "moon")
+                }
+                .disabled(sleepActionBusy)
+            }
+
+            if let sleepActionMessage {
+                Text(sleepActionMessage)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var wakeAlarmSection: some View {
+        Section("Vel wake alarms") {
+            DatePicker("Next wake", selection: $wakeAlarmDate, displayedComponents: [.date, .hourAndMinute])
+
+            Button {
+                Task { await scheduleWakeAlarm() }
+            } label: {
+                Label("Schedule Vel Alarm", systemImage: "alarm")
+            }
+            .disabled(sleepActionBusy)
+
+            if wakeAlarmRecords.isEmpty {
+                Text("No Vel-owned wake alarms are stored on this device.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(wakeAlarmRecords) { record in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(record.label)
+                                .font(.subheadline.weight(.semibold))
+                            Text(formatDate(record.scheduledAt))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Cancel") {
+                            Task { await cancelWakeAlarm(record) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
         }
     }
 
@@ -6516,6 +6606,57 @@ private struct SettingsTab: View {
         )?.message
     }
 
+    private func submitSleepBoundary(kind: String, sourceAPI: String) async {
+        guard store.isReachable else {
+            sleepActionMessage = "Reconnect to Vel before recording a sleep boundary."
+            return
+        }
+        sleepActionBusy = true
+        defer { sleepActionBusy = false }
+
+        do {
+            _ = try await store.client.createDayBoundarySignal(
+                DayBoundarySignalCreateRequestData(
+                    signal_kind: kind,
+                    observed_at: Int(Date().timeIntervalSince1970),
+                    source_device: "ios",
+                    source_api: sourceAPI,
+                    context: .object(["surface": .string("ios_system_sleep")])
+                )
+            )
+            await store.refresh()
+            sleepActionMessage = kind == "wake" ? "Wake signal recorded." : "Bedtime signal recorded."
+        } catch {
+            sleepActionMessage = "Could not record sleep boundary. \(error.localizedDescription)"
+        }
+    }
+
+    private func scheduleWakeAlarm() async {
+        sleepActionBusy = true
+        defer { sleepActionBusy = false }
+
+        do {
+            let record = try await VelWakeAlarmScheduler.schedule(date: wakeAlarmDate)
+            wakeAlarmRecords = VelWakeAlarmStore.upsert(record)
+            sleepActionMessage = "Vel wake alarm scheduled."
+        } catch {
+            sleepActionMessage = error.localizedDescription
+        }
+    }
+
+    private func cancelWakeAlarm(_ record: VelWakeAlarmRecord) async {
+        sleepActionBusy = true
+        defer { sleepActionBusy = false }
+
+        do {
+            try await VelWakeAlarmScheduler.cancel(id: record.id)
+            wakeAlarmRecords = VelWakeAlarmStore.remove(id: record.id)
+            sleepActionMessage = "Vel wake alarm canceled."
+        } catch {
+            sleepActionMessage = error.localizedDescription
+        }
+    }
+
     private enum LinkedScopeField {
         case readContext
         case writeSafeActions
@@ -6710,6 +6851,135 @@ private struct SettingsTab: View {
             }
     }
 }
+
+private struct VelWakeAlarmRecord: Codable, Identifiable, Equatable {
+    let id: UUID
+    let label: String
+    let scheduledAt: Date
+}
+
+private enum VelWakeAlarmStore {
+    private static let key = "vel_wake_alarm_records_v1"
+
+    static func defaultWakeDate(now: Date = Date()) -> Date {
+        let calendar = Calendar.current
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
+        return calendar.date(bySettingHour: 7, minute: 30, second: 0, of: tomorrow) ?? tomorrow
+    }
+
+    static func load() -> [VelWakeAlarmRecord] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let records = try? JSONDecoder().decode([VelWakeAlarmRecord].self, from: data)
+        else {
+            return []
+        }
+        return records.sorted { $0.scheduledAt < $1.scheduledAt }
+    }
+
+    static func upsert(_ record: VelWakeAlarmRecord) -> [VelWakeAlarmRecord] {
+        var records = load().filter { $0.id != record.id }
+        records.append(record)
+        save(records)
+        return load()
+    }
+
+    static func remove(id: UUID) -> [VelWakeAlarmRecord] {
+        save(load().filter { $0.id != id })
+        return load()
+    }
+
+    private static func save(_ records: [VelWakeAlarmRecord]) {
+        if let data = try? JSONEncoder().encode(records.sorted(by: { $0.scheduledAt < $1.scheduledAt })) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+private enum VelWakeAlarmScheduler {
+    static func schedule(date: Date) async throws -> VelWakeAlarmRecord {
+        guard date > Date() else {
+            throw VelWakeAlarmError.invalidDate
+        }
+
+#if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            return try await VelAlarmKitWakeScheduler.schedule(date: date)
+        }
+#endif
+        throw VelWakeAlarmError.unavailable
+    }
+
+    static func cancel(id: UUID) async throws {
+#if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            try VelAlarmKitWakeScheduler.cancel(id: id)
+            return
+        }
+#endif
+        throw VelWakeAlarmError.unavailable
+    }
+}
+
+private enum VelWakeAlarmError: LocalizedError {
+    case invalidDate
+    case unavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidDate:
+            return "Choose a future wake time."
+        case .unavailable:
+            return "AlarmKit is unavailable on this OS build; Vel cannot schedule prominent wake alarms here."
+        }
+    }
+}
+
+#if canImport(AlarmKit)
+@available(iOS 26.0, *)
+private struct VelAlarmMetadata: AlarmMetadata {}
+
+@available(iOS 26.0, *)
+private enum VelAlarmKitWakeScheduler {
+    static func schedule(date: Date) async throws -> VelWakeAlarmRecord {
+        let manager = AlarmManager.shared
+        let authorization = try await manager.requestAuthorization()
+        guard authorization == .authorized else {
+            throw VelWakeAlarmError.unavailable
+        }
+
+        let id = UUID()
+        let components = Calendar.current.dateComponents([.hour, .minute], from: date)
+        let hour = components.hour ?? 7
+        let minute = components.minute ?? 30
+        let alert = AlarmPresentation.Alert(
+            title: "Wake with Vel",
+            stopButton: AlarmButton(text: "Stop", textColor: .orange, systemImageName: "stop.circle"),
+            secondaryButton: AlarmButton(text: "Snooze", textColor: .orange, systemImageName: "repeat"),
+            secondaryButtonBehavior: .countdown
+        )
+        let presentation = AlarmPresentation(alert: alert)
+        let attributes = AlarmAttributes(
+            presentation: presentation,
+            metadata: VelAlarmMetadata(),
+            tintColor: Color.orange
+        )
+        let schedule = Alarm.Schedule.relative(.init(
+            time: .init(hour: hour, minute: minute),
+            repeats: .never
+        ))
+        let configuration = AlarmManager.AlarmConfiguration.alarm(
+            schedule: schedule,
+            attributes: attributes
+        )
+        _ = try await manager.schedule(id: id, configuration: configuration)
+        return VelWakeAlarmRecord(id: id, label: "Wake with Vel", scheduledAt: date)
+    }
+
+    static func cancel(id: UUID) throws {
+        try AlarmManager.shared.cancel(id: id)
+    }
+}
+#endif
 
 private struct ConnectionSummaryRow: View {
     @ObservedObject var store: VelClientStore

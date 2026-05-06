@@ -1,6 +1,6 @@
 ---
 title: iOS AlarmKit Wake Loop
-status: planned
+status: completed
 owner: staff-eng
 type: implementation
 priority: medium
@@ -65,3 +65,21 @@ Existing Vel seams already point in this direction:
 - Prove backend event persistence with a direct API/query check.
 - Prove `Now` refresh after stop/open.
 - Document any OS-version or entitlement limitations in `clients/apple/README.md`.
+
+# Implementation Notes
+
+Completed in this implementation slice.
+
+- Added a `System -> Sleep` iOS settings surface with backend sleep-boundary state, explicit wake/bed actions, and Vel-owned wake alarm create/list/cancel controls.
+- Added AlarmKit-backed wake alarm scheduling on supported iOS builds, with stable UUIDs stored locally so the operator can cancel Vel-owned alarms later.
+- Added the AlarmKit usage description to the iOS app plist.
+- Added App Intent entrypoints for opening wake and bedtime loops.
+- Restored Swift const-value emission for the VeliOS target so Xcode's App Intents metadata extraction can complete.
+
+Platform boundary: this implements Vel-owned AlarmKit scheduling and explicit backend wake signaling. It does not read or mutate Apple Clock alarms, Apple Sleep Schedule, or Sleep Focus.
+
+# Completed Verification
+
+- `make apple-build` succeeded for the VeliOS simulator target and bundled intent extension.
+- AlarmKit API availability was typechecked locally against the installed iOS 26.4 SDK.
+- `clients/apple/README.md` documents the Vel-owned AlarmKit boundary and unsupported-OS behavior.

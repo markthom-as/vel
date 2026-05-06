@@ -48,6 +48,8 @@
 			</dict>
 		</dict>
 	</dict>
+	<key>NSAlarmKitUsageDescription</key>
+	<string>Vel schedules wake alarms you create in the app so it can orient you into Now.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Vel discovers nearby local-first nodes on your network.</string>
 	<key>NSCameraUsageDescription</key>
