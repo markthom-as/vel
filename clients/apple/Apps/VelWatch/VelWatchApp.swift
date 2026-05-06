@@ -365,6 +365,29 @@ final class VelWatchStore: ObservableObject {
         }
     }
 
+    func emitDayBoundary(kind: String, sourceAPI: String) async {
+        do {
+            _ = try await client.createDayBoundarySignal(
+                DayBoundarySignalCreateRequestData(
+                    signal_kind: kind,
+                    observed_at: Int(Date().timeIntervalSince1970),
+                    source_device: "apple_watch",
+                    source_api: sourceAPI,
+                    context: .object(["surface": .string("watch")])
+                )
+            )
+            lastActionStatus = kind == "wake" ? "Wake signal sent." : "Bedtime signal sent."
+            await refresh()
+        } catch {
+            await createCapture(
+                text: "day_boundary: \(kind)\nsource_surface: watch",
+                type: "day_boundary_\(kind)",
+                source: "apple_watch_sleep"
+            )
+            lastActionStatus = kind == "wake" ? "Wake signal queued." : "Bedtime signal queued."
+        }
+    }
+
     func submitThreadText(_ text: String) async {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }

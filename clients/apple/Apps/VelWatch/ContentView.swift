@@ -79,6 +79,18 @@ struct ContentView: View {
                         .foregroundStyle(.yellow)
                 }
 
+                HStack {
+                    Button("Wake") {
+                        playHaptic(.success)
+                        Task { await store.emitDayBoundary(kind: "wake", sourceAPI: "watch_manual_wake") }
+                    }
+                    Button("Bed") {
+                        playHaptic(.directionDown)
+                        Task { await store.emitDayBoundary(kind: "bedtime_intent", sourceAPI: "watch_manual_bedtime") }
+                    }
+                }
+                .buttonStyle(.bordered)
+
                 Text(store.transportSummary)
                     .font(.caption2)
                     .foregroundStyle(.secondary)

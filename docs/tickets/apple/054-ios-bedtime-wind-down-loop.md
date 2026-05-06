@@ -1,6 +1,6 @@
 ---
 title: iOS Bedtime Wind Down Loop
-status: planned
+status: completed
 owner: staff-eng
 type: implementation
 priority: medium
@@ -59,3 +59,21 @@ This ticket must keep bedtime behavior distinct from direct control of Apple Sle
 - Exercise the watch bedtime action where watch build/run proof is available.
 - Run focused VelAPI mapper tests if typed event helpers are added.
 - Document platform caveats in `clients/apple/README.md`.
+
+# Implementation Notes
+
+Completed in this implementation slice.
+
+- Added explicit iOS wake and bedtime buttons that submit `wake` and `bedtime_intent` through `VelAPI.createDayBoundarySignal`, then refresh backend `Now`.
+- Added watch home quick actions for `Wake` and `Bed` so the watch stays focused on active task, nudges, voice input, and lightweight boundary capture.
+- Added watch fallback capture queuing when the direct day-boundary route is unavailable.
+- Reused backend `Now.sleep_boundary` as the rendered current-day truth instead of deriving bedtime state locally in Swift.
+- Added App Intent entrypoints that can open the app for wake or bedtime loop handling.
+
+Platform boundary: this implements explicit Vel bedtime intent. It does not control Apple Sleep Schedule or Sleep Focus. HealthKit sleep samples remain a later confirming signal through the backend day-boundary contract, not local Apple policy.
+
+# Completed Verification
+
+- `make apple-build` succeeded for the VeliOS simulator target and bundled intent extension.
+- `make apple-build-watch-sim` succeeded for the VelWatch simulator target.
+- `clients/apple/README.md` documents the explicit bedtime boundary and Apple Sleep Schedule caveat.
