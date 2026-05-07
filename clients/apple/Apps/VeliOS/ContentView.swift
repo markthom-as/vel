@@ -71,13 +71,10 @@ private enum QuickEntrySurface: String, Identifiable {
 }
 
 private enum TaskEditorSheet: Identifiable {
-    case create
     case edit(NowTaskLaneItemData)
 
     var id: String {
         switch self {
-        case .create:
-            return "create"
         case .edit(let item):
             return "edit-\(item.id)"
         }
@@ -644,7 +641,7 @@ struct ContentView: View {
         Task {
             switch targetSurface {
             case .now:
-                await store.createCapture(text: text, type: "dock_capture", source: "apple_ios_composer")
+                await store.createCommitment(text: text, commitmentKind: "todo")
             case .threads:
                 _ = await store.submitAssistantEntry(text: text)
             case .system:
@@ -788,7 +785,6 @@ private struct TodayTab: View {
 
             LazyVStack(alignment: .leading, spacing: 12) {
                 nowOverviewSection
-                taskQuickActionRow
                 nudgeSection
                 activeTaskSection
                 nextUpSection
@@ -867,24 +863,6 @@ private struct TodayTab: View {
         }
         .font(.caption2)
         .foregroundStyle(.secondary)
-    }
-
-    private var taskQuickActionRow: some View {
-        HStack {
-            Button {
-                taskEditorSheet = .create
-            } label: {
-                Label("Add task", systemImage: "plus")
-                    .frame(minHeight: AppleUILayout.minimumTouchTarget)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.small)
-            .tint(.orange)
-
-            Spacer(minLength: 8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
     }
 
     private var separatorDot: some View {
@@ -3198,7 +3176,7 @@ private struct FloatingComposerDock: View {
     private func submitStatusMessage(for surface: AppleSurface) -> String {
         switch surface {
         case .now:
-            return store.isReachable ? "Capture sent." : "Capture queued for sync."
+            return store.isReachable ? "Task added." : "Task queued for sync."
         case .threads:
             return store.isReachable ? "Sent to Threads." : "Thread note queued for sync."
         case .system:
@@ -9497,29 +9475,20 @@ private struct TaskEditorSheetView: View {
         self.store = store
         self.onComplete = onComplete
 
+        let item: NowTaskLaneItemData
         switch mode {
-        case .create:
-            _text = State(initialValue: "")
-            _project = State(initialValue: "")
-            _commitmentKind = State(initialValue: "")
-            _dueAt = State(initialValue: Date())
-            _hasDueDate = State(initialValue: false)
-        case .edit(let item):
-            _text = State(initialValue: item.title ?? item.text)
-            _project = State(initialValue: item.project ?? "")
-            _commitmentKind = State(initialValue: "")
-            _dueAt = State(initialValue: Self.date(from: item.due_at) ?? Date())
-            _hasDueDate = State(initialValue: Self.date(from: item.due_at) != nil)
+        case .edit(let selectedItem):
+            item = selectedItem
         }
+        _text = State(initialValue: item.title ?? item.text)
+        _project = State(initialValue: item.project ?? "")
+        _commitmentKind = State(initialValue: "")
+        _dueAt = State(initialValue: Self.date(from: item.due_at) ?? Date())
+        _hasDueDate = State(initialValue: Self.date(from: item.due_at) != nil)
     }
 
     private var title: String {
-        switch mode {
-        case .create:
-            return "Add task"
-        case .edit:
-            return "Edit task"
-        }
+        "Edit task"
     }
 
     var body: some View {
@@ -9528,12 +9497,10 @@ private struct TaskEditorSheetView: View {
                 Section {
                     TextField("Task", text: $text, axis: .vertical)
                         .lineLimit(1...3)
-                        .disabled(isEditing)
-                    if isEditing {
-                        Text("Text edits are disabled until the backend exposes task-title updates on the commitment contract.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
+                        .disabled(true)
+                    Text("Text edits are disabled until the backend exposes task-title updates on the commitment contract.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -9571,38 +9538,16 @@ private struct TaskEditorSheetView: View {
         }
     }
 
-    private var isEditing: Bool {
-        if case .edit = mode {
-            return true
-        }
-        return false
-    }
-
     @MainActor
     private func save() async {
-        let cleanedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanedProject = nilIfBlank(project)
         let cleanedKind = nilIfBlank(commitmentKind)
         let selectedDue = hasDueDate ? dueAt : nil
-
-        if !isEditing && cleanedText.isEmpty {
-            statusMessage = "Task text is required."
-            return
-        }
 
         isSaving = true
         defer { isSaving = false }
 
         switch mode {
-        case .create:
-            await store.createCommitment(
-                text: cleanedText,
-                dueAt: selectedDue,
-                project: cleanedProject,
-                commitmentKind: cleanedKind
-            )
-            onComplete()
-            dismiss()
         case .edit(let item):
             let didUpdate = await store.updateCommitmentTask(
                 id: item.id,

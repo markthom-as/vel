@@ -1025,61 +1025,16 @@ describe('NowView', () => {
     })
   })
 
-  it('creates a task from the Now surface', async () => {
+  it('does not expose a standalone task creation affordance in Now', async () => {
     setupApiMocks(buildNowData())
-    vi.mocked(api.apiPost).mockResolvedValue({
-      ok: true,
-      data: {
-        id: 'commit_new_1',
-        text: 'Draft task from web',
-        source_type: 'web',
-        source_id: null,
-        status: 'open',
-        due_at: null,
-        project: 'Vel',
-        commitment_kind: 'follow_up',
-        created_at: '2026-03-09T15:00:00Z',
-        resolved_at: null,
-        scheduler_rules: {
-          block_target: null,
-          duration_minutes: null,
-          calendar_free: false,
-          fixed_start: false,
-          time_window: null,
-          local_urgency: false,
-          local_defer: false,
-        },
-        metadata: {},
-      },
-      meta: { request_id: 'req_create' },
-    } as never)
 
     render(<NowView />)
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /add task/i })).toBeInTheDocument()
+      expect(screen.getAllByText('Write weekly review').length).toBeGreaterThan(0)
     })
-
-    fireEvent.click(screen.getByRole('button', { name: /add task/i }))
-    fireEvent.change(screen.getByLabelText('Task'), { target: { value: 'Draft task from web' } })
-    fireEvent.change(screen.getByLabelText('Project'), { target: { value: 'Vel' } })
-    fireEvent.change(screen.getByLabelText('Kind'), { target: { value: 'follow_up' } })
-    fireEvent.click(screen.getByRole('button', { name: /save task/i }))
-
-    await waitFor(() => {
-      expect(vi.mocked(api.apiPost)).toHaveBeenCalledWith(
-        '/v1/commitments',
-        {
-          text: 'Draft task from web',
-          source_type: 'web',
-          due_at: null,
-          project: 'Vel',
-          commitment_kind: 'follow_up',
-          metadata: {},
-        },
-        expect.any(Function),
-      )
-    })
+    expect(screen.queryByRole('button', { name: /add task/i })).not.toBeInTheDocument()
+    expect(vi.mocked(api.apiPost)).not.toHaveBeenCalled()
   })
 
   it('edits supported task metadata from a commitment-backed row', async () => {

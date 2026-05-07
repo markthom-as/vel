@@ -258,6 +258,9 @@ function FloatingMicPieRing({ progress, warn }: { progress: number; warn: boolea
 export interface MessageComposerProps {
   conversationId?: string | null;
   onOptimisticSend?: (text: string) => string | undefined;
+  onBeforeAssistantSubmit?: (
+    payload: SubmittedAssistantEntryPayload,
+  ) => Promise<MessageComposerSubmitOverrideResult | null> | MessageComposerSubmitOverrideResult | null;
   onSent: (
     clientMessageId: string | undefined,
     response: AssistantEntryResponse,
@@ -301,9 +304,15 @@ export interface SubmittedAssistantEntryPayload {
   attachments: AssistantEntryAttachmentData[] | null;
 }
 
+export interface MessageComposerSubmitOverrideResult {
+  handled: boolean;
+  error?: string | null;
+}
+
 export function MessageComposer({
   conversationId,
   onOptimisticSend,
+  onBeforeAssistantSubmit,
   onSent,
   onSendFailed,
   onVoiceUnavailable,
@@ -644,7 +653,6 @@ export function MessageComposer({
     setCommandMessageError(false);
     setSending(true);
     const intent = explicitCommandIntent ?? selectedIntent ?? inferImplicitIntent(sendText);
-    const clientMessageId = onOptimisticSend?.(sendText);
     const submittedPayload: SubmittedAssistantEntryPayload = {
       text: sendText,
       conversationId: conversationId ?? null,
@@ -652,6 +660,30 @@ export function MessageComposer({
       voice: pendingVoiceRef.current,
       attachments: attachmentPayload,
     };
+    let overrideResult: MessageComposerSubmitOverrideResult | null | undefined;
+    try {
+      overrideResult = await onBeforeAssistantSubmit?.(submittedPayload);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Send failed');
+      setRetryPayload(submittedPayload);
+      setSending(false);
+      return;
+    }
+    if (overrideResult?.handled) {
+      if (overrideResult.error) {
+        setError(overrideResult.error);
+        setRetryPayload(submittedPayload);
+      } else {
+        setText('');
+        setQueuedAttachments([]);
+        setSelectedIntent(null);
+        pendingVoiceRef.current = null;
+        setPendingVoice(null);
+      }
+      setSending(false);
+      return;
+    }
+    const clientMessageId = onOptimisticSend?.(sendText);
     const activeRequest = {
       canceled: false,
       clientMessageId,
@@ -719,6 +751,7 @@ export function MessageComposer({
     sending,
     attachmentPayload,
     onOptimisticSend,
+    onBeforeAssistantSubmit,
     onSent,
     onSendFailed,
     disabled,

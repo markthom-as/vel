@@ -2,7 +2,6 @@ import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   contextQueryKeys,
-  createCommitment,
   loadNow,
   rescheduleNowTasksToToday,
   updateCommitment,
@@ -11,7 +10,7 @@ import {
 import { invalidateQuery, setQueryData, useQuery } from '../../data/query';
 import type { NowData } from '../../types';
 import { ActionChipButton, FilterDenseTag, ProjectTag } from '../../core/FilterToggleTag';
-import { ArchiveIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, CloseIcon, InboxIcon, OpenThreadIcon, PencilIcon, PlusIcon, SparkIcon } from '../../core/Icons';
+import { ArchiveIcon, CalendarIcon, CheckCircleIcon, ChevronRightIcon, ClockIcon, CloseIcon, InboxIcon, OpenThreadIcon, PencilIcon, SparkIcon } from '../../core/Icons';
 import { cn } from '../../core/cn';
 import { ObjectRowFrame, ObjectRowLayout, ObjectRowTitleMetaBand } from '../../core/ObjectRow';
 import { SurfaceState } from '../../core/SurfaceState';
@@ -54,7 +53,7 @@ type SectionTasks = Record<TaskSectionKey, TaskDisplay[]>;
 
 type NextUpItem = NowData['next_up_items'][number];
 
-type TaskEditorMode = 'create' | 'edit';
+type TaskEditorMode = 'edit';
 
 interface TaskEditorState {
   mode: TaskEditorMode;
@@ -63,17 +62,6 @@ interface TaskEditorState {
   project: string;
   dueAtLocal: string;
   commitmentKind: string;
-}
-
-function blankTaskEditorState(): TaskEditorState {
-  return {
-    mode: 'create',
-    taskId: null,
-    text: '',
-    project: '',
-    dueAtLocal: '',
-    commitmentKind: '',
-  };
 }
 
 function localDateTimeToRfc3339(value: string): string | null {
@@ -442,11 +430,6 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     onOpenThread?.(threadId);
   };
 
-  const openCreateTaskEditor = () => {
-    setTaskEditor(blankTaskEditorState());
-    setTaskEditorMessage(null);
-  };
-
   const openEditTaskEditor = (task: TaskDisplay) => {
     setTaskEditor({
       mode: 'edit',
@@ -471,11 +454,6 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     if (!taskEditor || taskEditorBusy) {
       return;
     }
-    const text = taskEditor.text.trim();
-    if (taskEditor.mode === 'create' && !text) {
-      setTaskEditorMessage({ status: 'error', message: 'Task text is required.' });
-      return;
-    }
     const dueAt = localDateTimeToRfc3339(taskEditor.dueAtLocal);
     if (taskEditor.dueAtLocal.trim() && !dueAt) {
       setTaskEditorMessage({ status: 'error', message: 'Use a valid due date and time.' });
@@ -485,19 +463,11 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     setTaskEditorBusy(true);
     setTaskEditorMessage(null);
     try {
-      const response = taskEditor.mode === 'create'
-        ? await createCommitment({
-            text,
-            source_type: 'web',
-            due_at: dueAt,
-            project: taskEditor.project.trim() || null,
-            commitment_kind: taskEditor.commitmentKind.trim() || null,
-          })
-        : await updateCommitment(taskEditor.taskId ?? '', {
-            due_at: dueAt === null ? null : dueAt,
-            project: taskEditor.project.trim() || null,
-            commitment_kind: taskEditor.commitmentKind.trim() || null,
-          });
+      const response = await updateCommitment(taskEditor.taskId ?? '', {
+        due_at: dueAt === null ? null : dueAt,
+        project: taskEditor.project.trim() || null,
+        commitment_kind: taskEditor.commitmentKind.trim() || null,
+      });
       if (!response.ok) {
         throw new Error(response.error?.message ?? 'Task update failed');
       }
@@ -803,15 +773,6 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                     ) : null}
                   </div>
                 </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ActionChipButton
-                      onClick={openCreateTaskEditor}
-                      className={isMobileSurface ? '!min-h-10 !px-3' : undefined}
-                    >
-                      <PlusIcon size={15} className="shrink-0" aria-hidden />
-                      <span>Add task</span>
-                    </ActionChipButton>
-                  </div>
                   <p className={`text-sm text-[var(--vel-color-muted)] ${uiFonts.mono}`}>{formatNowTimestamp(nowTs, data.timezone)}</p>
                   <p className="flex max-w-3xl items-center gap-2 text-sm leading-6 text-[var(--vel-color-muted)]">
                     <CalendarIcon size={14} className="shrink-0 text-[var(--vel-color-dim)]" />
@@ -883,12 +844,12 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
 
             {taskEditor ? (
               <section
-                aria-label={taskEditor.mode === 'create' ? 'Add task' : 'Edit task'}
+                aria-label="Edit task"
                 className="space-y-3 rounded-[0.55rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel)]/70 p-3"
               >
                 <div className="flex items-center justify-between gap-3">
                   <h2 className="text-sm font-medium text-[var(--vel-color-text)]">
-                    {taskEditor.mode === 'create' ? 'Add task' : 'Edit task'}
+                    Edit task
                   </h2>
                   <button
                     type="button"
@@ -905,7 +866,7 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                     Task
                     <input
                       value={taskEditor.text}
-                      disabled={taskEditor.mode === 'edit' || taskEditorBusy}
+                      disabled
                       onChange={(event) => setTaskEditor((current) => current ? { ...current, text: event.target.value } : current)}
                       placeholder="Add the next concrete task"
                       className="min-h-11 rounded-[0.45rem] border border-[var(--vel-color-border)] bg-[color:var(--vel-color-panel-2)] px-3 text-sm text-[var(--vel-color-text)] outline-none transition placeholder:text-[var(--vel-color-dim)] focus:border-[var(--vel-color-accent-border)] disabled:opacity-60"
@@ -942,11 +903,9 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                     />
                   </label>
                 </div>
-                {taskEditor.mode === 'edit' ? (
-                  <p className="text-xs leading-5 text-[var(--vel-color-muted)]">
-                    Text edits are disabled until the backend exposes task-title updates on the commitment contract.
-                  </p>
-                ) : null}
+                <p className="text-xs leading-5 text-[var(--vel-color-muted)]">
+                  Text edits are disabled until the backend exposes task-title updates on the commitment contract.
+                </p>
                 {taskEditorMessage ? (
                   <p className={cn('text-xs', taskEditorMessage.status === 'error' ? 'text-[var(--vel-color-error)]' : 'text-[var(--vel-color-done)]')}>
                     {taskEditorMessage.message}

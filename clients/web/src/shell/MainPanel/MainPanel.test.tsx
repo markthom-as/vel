@@ -12,9 +12,11 @@ import type { AssistantEntryResponse } from '../../types'
 
 const loadSettings = vi.fn()
 const loadIntegrations = vi.fn()
+const createCommitment = vi.fn()
 let lastComposerProps: {
   onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: SubmittedAssistantEntryPayload) => void
   onOptimisticSend?: (text: string) => string | undefined
+  onBeforeAssistantSubmit?: (submitted: SubmittedAssistantEntryPayload) => Promise<{ handled: boolean; error?: string | null } | null> | { handled: boolean; error?: string | null } | null
   conversationId?: string | null
   disabled?: boolean
   disabledReason?: string | null
@@ -34,10 +36,19 @@ vi.mock('../../data/operator', async () => {
   }
 })
 
+vi.mock('../../data/context', async () => {
+  const actual = await vi.importActual<typeof import('../../data/context')>('../../data/context')
+  return {
+    ...actual,
+    createCommitment: (...args: unknown[]) => createCommitment(...args),
+  }
+})
+
 vi.mock('../../core/MessageComposer', () => ({
   MessageComposer: (props: {
     onSent?: (clientMessageId: string | undefined, response: AssistantEntryResponse, submitted: SubmittedAssistantEntryPayload) => void
     onOptimisticSend?: (text: string) => string | undefined
+    onBeforeAssistantSubmit?: (submitted: SubmittedAssistantEntryPayload) => Promise<{ handled: boolean; error?: string | null } | null> | { handled: boolean; error?: string | null } | null
     conversationId?: string | null
     disabled?: boolean
     disabledReason?: string | null
@@ -87,6 +98,33 @@ describe('MainPanel', () => {
     lastThreadProps = null
     loadSettings.mockReset()
     loadIntegrations.mockReset()
+    createCommitment.mockReset()
+    createCommitment.mockResolvedValue({
+      ok: true,
+      data: {
+        id: 'commit_new_1',
+        text: 'Draft task from composer',
+        source_type: 'web',
+        source_id: null,
+        status: 'open',
+        due_at: null,
+        project: null,
+        commitment_kind: 'todo',
+        created_at: '2026-03-09T15:00:00Z',
+        resolved_at: null,
+        scheduler_rules: {
+          block_target: null,
+          duration_minutes: null,
+          calendar_free: false,
+          fixed_start: false,
+          time_window: null,
+          local_urgency: false,
+          local_defer: false,
+        },
+        metadata: {},
+      },
+      meta: { request_id: 'req_create' },
+    })
     loadSettings.mockResolvedValue({
       ok: true,
       data: {
@@ -272,6 +310,39 @@ describe('MainPanel', () => {
       expect(lastComposerProps?.surface).toBe('mobile')
       expect(lastComposerProps?.conversationId).toBe('conv_latest')
       expect(lastComposerProps?.onOptimisticSend).toBeTypeOf('function')
+    })
+  })
+
+  it('creates Now tasks through the composer before assistant routing', async () => {
+    render(
+      <MainPanel
+        conversationId={null}
+        mainView="now"
+        onNavigate={() => {}}
+        onOpenThread={() => {}}
+        onOpenSystem={() => {}}
+        shellOwnsNowNudges
+        systemTarget={{ section: 'integrations' }}
+      />,
+    )
+
+    await waitFor(() => {
+      expect(lastComposerProps?.onBeforeAssistantSubmit).toBeTypeOf('function')
+    })
+
+    const result = await lastComposerProps?.onBeforeAssistantSubmit?.({
+      text: 'Draft task from composer',
+      conversationId: null,
+      intent: null,
+      voice: null,
+      attachments: null,
+    })
+
+    expect(result).toEqual({ handled: true })
+    expect(createCommitment).toHaveBeenCalledWith({
+      text: 'Draft task from composer',
+      source_type: 'web',
+      commitment_kind: 'todo',
     })
   })
 

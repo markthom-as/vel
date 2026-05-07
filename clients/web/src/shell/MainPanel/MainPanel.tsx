@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { chatQueryKeys } from '../../data/chat';
 import { appendUniqueMessages, reconcileConfirmedSend } from '../../data/chat-state';
-import { contextQueryKeys } from '../../data/context';
+import { contextQueryKeys, createCommitment } from '../../data/context';
 import { buildCoreSetupStatus, loadIntegrations, loadSettings, operatorQueryKeys } from '../../data/operator';
 import { invalidateQuery, setQueryData, useQuery } from '../../data/query';
 import { MessageComposer, type SubmittedAssistantEntryPayload } from '../../core/MessageComposer';
@@ -196,6 +196,7 @@ export function MainPanel({
 }: MainPanelProps) {
   void onOpenSystem;
   const nowKey = useMemo(() => contextQueryKeys.now(), []);
+  const commitmentsKey = useMemo(() => contextQueryKeys.commitments(25), []);
   const conversationsKey = useMemo(() => chatQueryKeys.conversations(), []);
   const settingsKey = useMemo(() => operatorQueryKeys.settings(), []);
   const integrationsKey = useMemo(() => operatorQueryKeys.integrations(), []);
@@ -434,6 +435,46 @@ export function MainPanel({
     }
   }, [handleAssistantEntry, pendingAssistantPayload, reclassifyingIntent]);
 
+  const handleNowComposerTaskSubmit = useCallback(
+    async (payload: SubmittedAssistantEntryPayload) => {
+      const taskText = payload.text.trim();
+      const shouldCreateTask = mainView === 'now'
+        && taskText.length > 0
+        && !payload.attachments?.length
+        && (payload.intent == null || payload.intent === 'task');
+      if (!shouldCreateTask) {
+        return { handled: false };
+      }
+
+      const response = await createCommitment({
+        text: taskText,
+        source_type: 'web',
+        commitment_kind: 'todo',
+      });
+      if (!response.ok) {
+        return {
+          handled: true,
+          error: response.error?.message ?? 'Failed to add task.',
+        };
+      }
+      invalidateQuery(nowKey, { refetch: true });
+      invalidateQuery(commitmentsKey, { refetch: true });
+      setAssistantEntryMessage({
+        status: 'success',
+        message: 'Task added.',
+      });
+      setAssistantInlineResponse(null);
+      setAssistantEntryThreadId(null);
+      setAssistantIntentOptions([]);
+      setSelectedIntent(null);
+      setPendingAssistantPayload(null);
+      setAssistantErrorRetryable(false);
+      setReclassifyingIntent(false);
+      return { handled: true };
+    },
+    [commitmentsKey, mainView, nowKey],
+  );
+
   let body: ReactNode;
   if (shellBootLoading) {
     body = <MainPanelLoadingState />;
@@ -527,6 +568,7 @@ export function MainPanel({
           }}
           onVoiceUnavailable={onVoiceUnavailable}
           conversationId={composerThreadId ?? undefined}
+          onBeforeAssistantSubmit={handleNowComposerTaskSubmit}
           onOptimisticSend={
             composerThreadId && threadMessagesKey
               ? (text) => {
