@@ -35,6 +35,12 @@ Idvisor remains standalone. Vel may later integrate with selected Idvisor crates
 
 Future tickets may consume the accepted `052` fixtures to expand SDK helpers or activate broader external routes. The narrow operator-authenticated `/v1/connect/instances` lifecycle is already live and documented; broad `/v1/connect` and `/v1/connect/worker` reservations remain fail-closed. WASM runtime embedding should wait until a future runtime ticket is explicitly prioritized after the duplex voice line.
 
+### Agent-Native CLI Surface
+
+1. `053-agent-native-cli-contract.md` - baseline shipped
+
+This slice adds `vel agent-context`, `vel feedback`, and static `vel-cli` vocabulary guardrails so agents can inspect the live CLI command graph and report friction without remote telemetry by default. Follow-on work remains for uniform `--json` coverage, future async `--wait` ledgers, profiles, and generic artifact delivery.
+
 ## Release Gate
 
 1. Connect, SDK, and sandbox ABI work have explicit fixtures/contracts before runtime behavior widens beyond the current operator-authenticated connect baseline.

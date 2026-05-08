@@ -3,7 +3,7 @@ mod command_lang;
 mod commands;
 
 use anyhow::Context;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use vel_config::AppConfig;
 
 #[derive(Debug, Parser)]
@@ -18,6 +18,23 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 #[allow(clippy::enum_variant_names)]
 enum Command {
+    #[command(
+        name = "agent-context",
+        about = "Print versioned machine-readable CLI context for agents"
+    )]
+    AgentContext,
+    #[command(about = "Record CLI friction feedback locally, with optional upstream delivery")]
+    Feedback {
+        message: String,
+        #[arg(long)]
+        command_context: Option<String>,
+        #[arg(long)]
+        output_path: Option<String>,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
     #[command(about = "Run advanced trust and runtime checks")]
     Doctor {
         #[arg(long)]
@@ -1161,6 +1178,14 @@ async fn main() -> anyhow::Result<()> {
     let client = client::ApiClient::new(base_url);
 
     match cli.command {
+        Command::AgentContext => commands::agent_context::run(Cli::command()),
+        Command::Feedback {
+            message,
+            command_context,
+            output_path,
+            endpoint,
+            json,
+        } => commands::feedback::run(message, command_context, output_path, endpoint, json).await,
         Command::Doctor { json } => commands::doctor::run(&client, json).await,
         Command::Docs { json } => commands::docs::run(json),
         Command::Health { json } => commands::health::run(&client, json).await,
@@ -2057,6 +2082,47 @@ mod tests {
     }
 
     #[test]
+    fn cli_parses_agent_context() {
+        let cli = Cli::try_parse_from(["vel", "agent-context"]).unwrap();
+        match cli.command {
+            Command::AgentContext => {}
+            other => panic!("unexpected command: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn cli_parses_feedback_json() {
+        let cli = Cli::try_parse_from([
+            "vel",
+            "feedback",
+            "invalid enum error omitted values",
+            "--command-context",
+            "vel project create",
+            "--output-path",
+            "var/feedback/test.jsonl",
+            "--json",
+        ])
+        .unwrap();
+
+        match cli.command {
+            Command::Feedback {
+                message,
+                command_context,
+                output_path,
+                endpoint,
+                json,
+            } => {
+                assert_eq!(message, "invalid enum error omitted values");
+                assert_eq!(command_context.as_deref(), Some("vel project create"));
+                assert_eq!(output_path.as_deref(), Some("var/feedback/test.jsonl"));
+                assert!(endpoint.is_none());
+                assert!(json);
+            }
+            other => panic!("unexpected command: {:?}", other),
+        }
+    }
+
+    #[test]
     fn cli_parses_backup_export() {
         let cli = Cli::try_parse_from([
             "vel",
@@ -2353,6 +2419,8 @@ mod tests {
     fn cli_help_uses_shell_taxonomy_framing() {
         let help = Cli::command().render_long_help().to_string();
         assert!(help.contains("Vel operator shell for now, setup, and threads"));
+        assert!(help.contains("Print versioned machine-readable CLI context for agents"));
+        assert!(help.contains("Record CLI friction feedback locally"));
         assert!(help.contains("Run advanced trust and runtime checks"));
         assert!(help.contains("Show published docs for daily use, setup, and deeper detail"));
         assert!(help.contains("Show the daily-use Now lane summary"));
@@ -2375,6 +2443,46 @@ mod tests {
         assert!(help.contains("crates/veld-evals/fixtures/sample-day-context.json"));
         assert!(help.contains("vel-sim"));
         assert!(help.contains("does not embed veld-evals"));
+    }
+
+    #[test]
+    fn cli_vocabulary_rejects_agent_hostile_names_and_flags() {
+        let root = Cli::command();
+        let mut violations = Vec::new();
+        collect_vocabulary_violations(&root, "vel".to_string(), &mut violations);
+
+        assert!(
+            violations.is_empty(),
+            "agent-hostile CLI vocabulary drift:\n{}",
+            violations.join("\n")
+        );
+    }
+
+    fn collect_vocabulary_violations(
+        command: &clap::Command,
+        path: String,
+        violations: &mut Vec<String>,
+    ) {
+        let banned_command_names = ["info", "ls"];
+        let banned_flags = ["skip-confirmations", "format-json", "output-json", "output"];
+
+        for subcommand in command.get_subcommands() {
+            let name = subcommand.get_name();
+            if banned_command_names.contains(&name) {
+                violations.push(format!("{path} {name}: use get/list/inspect instead"));
+            }
+            collect_vocabulary_violations(subcommand, format!("{path} {name}"), violations);
+        }
+
+        for arg in command.get_arguments() {
+            if let Some(long) = arg.get_long() {
+                if banned_flags.contains(&long) {
+                    violations.push(format!(
+                        "{path} --{long}: use --json, --force, or a specific path flag"
+                    ));
+                }
+            }
+        }
     }
 
     #[test]

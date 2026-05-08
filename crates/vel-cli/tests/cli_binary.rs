@@ -2043,3 +2043,63 @@ async fn thread_list_command_json_prints_thread_records() {
     assert_eq!(parsed[0]["id"], "thr_1");
     assert_eq!(parsed[0]["title"], "Finish coverage follow-through");
 }
+
+#[test]
+fn agent_context_command_prints_machine_readable_context() {
+    let (_dir, mut cmd) = isolated_command();
+
+    let output = cmd
+        .arg("agent-context")
+        .output()
+        .expect("agent-context command should run");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout).expect("agent-context output should be valid json");
+    assert_eq!(parsed["schema_version"], "1");
+    assert_eq!(parsed["conventions"]["json_flag"], "--json");
+    assert!(parsed["commands"]
+        .as_array()
+        .expect("commands array")
+        .iter()
+        .any(|command| command["name"] == "feedback"));
+}
+
+#[test]
+fn feedback_command_writes_local_jsonl() {
+    let (dir, mut cmd) = isolated_command();
+
+    let output = cmd
+        .arg("feedback")
+        .arg("invalid enum error omitted valid values")
+        .arg("--command-context")
+        .arg("vel project create")
+        .arg("--json")
+        .output()
+        .expect("feedback command should run");
+
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let parsed: serde_json::Value =
+        serde_json::from_str(&stdout).expect("feedback output should be valid json");
+    assert_eq!(parsed["record"]["source"], "vel-cli");
+    assert_eq!(
+        parsed["record"]["message"],
+        "invalid enum error omitted valid values"
+    );
+
+    let log_path = dir.path().join("var/feedback/cli-feedback.jsonl");
+    let content = fs::read_to_string(log_path).expect("feedback jsonl should exist");
+    let line: serde_json::Value =
+        serde_json::from_str(content.trim()).expect("feedback jsonl line should parse");
+    assert_eq!(line["command_context"], "vel project create");
+}

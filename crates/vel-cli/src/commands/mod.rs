@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod agent_context;
 pub mod artifact;
 pub mod backup;
 pub mod capture;
@@ -15,6 +16,7 @@ pub mod evaluate;
 pub mod exec;
 pub mod explain;
 pub mod export_;
+pub mod feedback;
 pub mod health;
 pub mod import_;
 pub mod inspect;

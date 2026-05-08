@@ -282,6 +282,7 @@ mod tests {
                         overall_status: "fresh".to_string(),
                         sources: Vec::new(),
                     },
+                    sleep_boundary: Default::default(),
                     planning_profile_summary: None,
                     commitment_scheduling_summary: None,
                     trust_readiness: Some(TrustReadinessData {
