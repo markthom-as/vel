@@ -117,3 +117,21 @@ Verified:
 Blocked verification:
 
 - `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'generic/platform=iOS' build` and `xcodebuild -project clients/apple/Vel.xcodeproj -scheme VeliOS -destination 'platform=iOS Simulator,name=iPhone 17 Pro Max' build` both stalled after build description/package setup and were interrupted before compile output.
+
+## 2026-07-07 mic hold affordance slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced the composer mic double-tap duplex shortcut with a touch-and-hold path that opens the existing voice sheet.
+- Kept single tap mapped to the current inline push-to-talk capture behavior.
+- Added a pressed/armed ring state while the long press is recognized, without adding new duplex transport.
+- Updated the accessibility hint from double-tap to touch-and-hold.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift clients/apple/Apps/VeliOS/VelApp.swift docs/tickets/apple`
+
+Blocked verification:
+
+- `make apple-build` and generic `xcodebuild` app-target builds fail before Swift compilation because this machine has iOS 26.4 simulator runtimes installed while Xcode reports only the iOS 26.5 SDK/destination requirement.

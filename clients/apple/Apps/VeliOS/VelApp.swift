@@ -1006,6 +1006,9 @@ final class VelClientStore: ObservableObject {
     }
 
     func handlePairingURL(_ url: URL) async {
+        if await handleRouteURL(url) {
+            return
+        }
         guard url.scheme == "vel", url.host == "pair" else {
             return
         }
@@ -1057,6 +1060,48 @@ final class VelClientStore: ObservableObject {
         } else {
             errorMessage = "Could not pair from the scanned link. No reachable pairing route was available."
         }
+    }
+
+    private func handleRouteURL(_ url: URL) async -> Bool {
+        guard url.scheme == "vel",
+              ["route", "configure-route", "endpoint"].contains(url.host ?? ""),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else {
+            return false
+        }
+
+        var routeURLs: [URL] = []
+        func append(_ value: String?) {
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let routeURL = URL(string: value),
+                  ["http", "https"].contains(routeURL.scheme?.lowercased() ?? ""),
+                  !routeURLs.contains(routeURL)
+            else { return }
+            routeURLs.append(routeURL)
+        }
+
+        for item in components.queryItems ?? [] {
+            switch item.name {
+            case "url", "base_url", "lan_url", "vel_lan_base_url", "route":
+                append(item.value)
+            default:
+                continue
+            }
+        }
+
+        guard let routeURL = routeURLs.first else {
+            errorMessage = "Route link did not include a valid Vel base URL."
+            return true
+        }
+
+        let defaults = UserDefaults.standard
+        defaults.set(routeURL.absoluteString, forKey: "vel_lan_base_url")
+        defaults.set(routeURL.absoluteString, forKey: "lan_base_url")
+        VelEndpointResolver.replaceDiscoveredBaseURLs(routeURLs)
+        client.baseURL = routeURL
+        errorMessage = "Configured Vel route: \(routeURL.absoluteString)"
+        await refresh()
+        return true
     }
 
     func userFacingErrorMessage(_ error: Error, context: String? = nil) -> String {

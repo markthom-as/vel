@@ -2,6 +2,9 @@ import AVFoundation
 #if canImport(AlarmKit)
 import AlarmKit
 #endif
+#if canImport(AppIntents)
+import AppIntents
+#endif
 import PhotosUI
 import Speech
 import SwiftUI
@@ -323,6 +326,7 @@ struct ContentView: View {
                 await store.refresh()
                 voiceModel.reconcileRecoveryState(using: store)
                 await voiceModel.ensurePermissionsKnown()
+                await handlePendingWakeBriefing()
             }
             .onChange(of: store.isReachable) { _ in
                 voiceModel.reconcileRecoveryState(using: store)
@@ -429,6 +433,7 @@ struct ContentView: View {
                 await store.refresh()
                 voiceModel.reconcileRecoveryState(using: store)
                 await voiceModel.ensurePermissionsKnown()
+                await handlePendingWakeBriefing()
             }
             .onChange(of: store.isReachable) { _ in
                 voiceModel.reconcileRecoveryState(using: store)
@@ -452,6 +457,15 @@ struct ContentView: View {
                 }
             }
         }
+    }
+
+    @MainActor
+    private func handlePendingWakeBriefing() async {
+        guard let response = VelWakeBriefingHandoff.consume() else { return }
+        selectedTab = .now
+        selectedPadSection = .now
+        voiceModel.setResponse(response)
+        await voiceModel.speakLatestResponse(using: store)
     }
 
     @ViewBuilder
@@ -643,12 +657,18 @@ struct ContentView: View {
             case .now:
                 await store.createCommitment(text: text, commitmentKind: "todo")
             case .threads:
-                _ = await store.submitAssistantEntry(text: text)
+                _ = await store.submitAssistantEntry(text: text, conversationID: selectedThreadConversationID())
             case .system:
                 await store.createCapture(text: text, type: "system_note", source: "apple_ios_system_composer")
             }
             dockComposerText = ""
         }
+    }
+
+    private func selectedThreadConversationID() -> String? {
+        let value = UserDefaults.standard.string(forKey: ThreadsTab.selectedConversationDefaultsKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (value?.isEmpty ?? true) ? nil : value
     }
 
 }
@@ -1942,6 +1962,8 @@ private struct TodayTab: View {
 }
 
 private struct ThreadsTab: View {
+    static let selectedConversationDefaultsKey = "vel_ios_threads_selected_conversation_id"
+
     @ObservedObject var store: VelClientStore
     @ObservedObject var voiceModel: VoiceCaptureModel
     let onOpenCapture: () -> Void
@@ -1958,9 +1980,17 @@ private struct ThreadsTab: View {
     @State private var threadsLoading = false
     @State private var messagesLoading = false
     @State private var threadsError: String?
+    @State private var searchText = ""
+    @State private var conversationFilter: ThreadConversationFilter = .active
 
     private var recentSignals: [SignalData] {
         Array(store.signals.prefix(24))
+    }
+
+    private var filteredConversations: [AppleConversationData] {
+        conversations.filter { conversation in
+            conversationMatchesFilter(conversation) && conversationMatchesSearch(conversation)
+        }
     }
 
     private var selectedConversation: AppleConversationData? {
@@ -1989,6 +2019,12 @@ private struct ThreadsTab: View {
         }
         .task {
             await refreshThreads()
+        }
+        .onChange(of: conversationFilter) { _ in
+            reconcileSelectedConversation()
+        }
+        .onChange(of: searchText) { _ in
+            reconcileSelectedConversation()
         }
     }
 
@@ -2039,6 +2075,9 @@ private struct ThreadsTab: View {
                 }
             }
 
+            threadSearchField
+            threadFilterControl
+
             VStack(alignment: .leading, spacing: 6) {
                 if let lastStatus, !lastStatus.isEmpty {
                     statusCaption(lastStatus)
@@ -2046,13 +2085,13 @@ private struct ThreadsTab: View {
 
                 if threadsLoading && conversations.isEmpty {
                     ProgressView()
-                } else if let threadsError, !threadsError.isEmpty, conversations.isEmpty {
+                } else if let threadsError, !threadsError.isEmpty, filteredConversations.isEmpty {
                     statusCaption(threadsError)
-                } else if conversations.isEmpty {
+                } else if filteredConversations.isEmpty {
                     emptyThreadHint
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(conversations.prefix(6))) { conversation in
+                        ForEach(Array(filteredConversations.prefix(10))) { conversation in
                             conversationRow(conversation)
                         }
                     }
@@ -2089,6 +2128,7 @@ private struct ThreadsTab: View {
     private func conversationRow(_ conversation: AppleConversationData) -> some View {
         Button {
             conversationID = conversation.id
+            persistSelectedConversationID(conversation.id)
             Task { await loadMessages(for: conversation.id) }
         } label: {
             HStack(alignment: .center, spacing: 9) {
@@ -2159,6 +2199,42 @@ private struct ThreadsTab: View {
         }
     }
 
+    private var threadSearchField: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "magnifyingglass")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            TextField("Search threads", text: $searchText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .font(.callout)
+            if !searchText.isEmpty {
+                Button {
+                    searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear thread search")
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(uiColor: .tertiarySystemGroupedBackground).opacity(0.78), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private var threadFilterControl: some View {
+        Picker("Thread filter", selection: $conversationFilter) {
+            ForEach(ThreadConversationFilter.allCases) { filter in
+                Text(filter.title).tag(filter)
+            }
+        }
+        .pickerStyle(.segmented)
+        .accessibilityLabel("Thread filter")
+    }
+
     @ViewBuilder
     private func activeThreadSummary(_ conversation: AppleConversationData) -> some View {
         VStack(alignment: .leading, spacing: 5) {
@@ -2200,7 +2276,7 @@ private struct ThreadsTab: View {
             } else if conversationMessages.isEmpty {
                 statusCaption(conversationID == nil ? "No thread selected" : "No messages")
             } else {
-                ForEach(Array(conversationMessages.suffix(5))) { message in
+                ForEach(conversationMessages) { message in
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(message.role.capitalized)
@@ -2356,6 +2432,7 @@ private struct ThreadsTab: View {
 
     private func useThreadHint(_ hint: ThreadHint) {
         conversationID = hint.threadID
+        persistSelectedConversationID(hint.threadID)
         routeTarget = "threads"
         lastStatus = "Conversation locked to \(hint.label)."
         conversationHistory.append(
@@ -2370,11 +2447,12 @@ private struct ThreadsTab: View {
 
         do {
             let loadedConversations = try await store.listConversations()
-            conversations = loadedConversations.filter { !$0.archived }
+            conversations = loadedConversations
 
-            let preferredID = resolveConversationID(in: conversations)
+            let preferredID = resolveConversationID(in: filteredConversations)
             if preferredID != conversationID {
                 conversationID = preferredID
+                persistSelectedConversationID(preferredID)
             }
 
             if let preferredID {
@@ -2388,6 +2466,19 @@ private struct ThreadsTab: View {
             threadsError = store.userFacingErrorMessage(error, context: "Could not load thread list.")
             conversations = []
             conversationMessages = []
+        }
+    }
+
+    private func reconcileSelectedConversation() {
+        let preferredID = resolveConversationID(in: filteredConversations)
+        if preferredID != conversationID {
+            conversationID = preferredID
+            persistSelectedConversationID(preferredID)
+            if let preferredID {
+                Task { await loadMessages(for: preferredID) }
+            } else {
+                conversationMessages = []
+            }
         }
     }
 
@@ -2432,6 +2523,11 @@ private struct ThreadsTab: View {
     }
 
     private func resolveConversationID(in conversations: [AppleConversationData]) -> String? {
+        if let persisted = persistedSelectedConversationID(),
+           conversations.contains(where: { $0.id == persisted }) {
+            return persisted
+        }
+
         if let conversationID,
            conversations.contains(where: { $0.id == conversationID }) {
             return conversationID
@@ -2443,6 +2539,47 @@ private struct ThreadsTab: View {
         }
 
         return conversations.first?.id
+    }
+
+    private func persistedSelectedConversationID() -> String? {
+        let value = UserDefaults.standard.string(forKey: Self.selectedConversationDefaultsKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (value?.isEmpty ?? true) ? nil : value
+    }
+
+    private func persistSelectedConversationID(_ conversationID: String?) {
+        if let conversationID = conversationID?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !conversationID.isEmpty {
+            UserDefaults.standard.set(conversationID, forKey: Self.selectedConversationDefaultsKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.selectedConversationDefaultsKey)
+        }
+    }
+
+    private func conversationMatchesFilter(_ conversation: AppleConversationData) -> Bool {
+        switch conversationFilter {
+        case .active:
+            return !conversation.archived
+        case .needsReview:
+            return conversation.continuation != nil
+        case .archived:
+            return conversation.archived
+        case .all:
+            return true
+        }
+    }
+
+    private func conversationMatchesSearch(_ conversation: AppleConversationData) -> Bool {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        let haystack = [
+            threadTitle(conversation),
+            conversationPreview(conversation) ?? "",
+            conversation.kind,
+            conversation.project_label ?? "",
+            conversation.id,
+        ].joined(separator: " ").lowercased()
+        return haystack.contains(query.lowercased())
     }
 
     private func threadTitle(_ conversation: AppleConversationData) -> String {
@@ -2523,6 +2660,28 @@ private struct ThreadsTab: View {
         case user
         case assistant
         case system
+    }
+
+    private enum ThreadConversationFilter: String, CaseIterable, Identifiable {
+        case active
+        case needsReview
+        case archived
+        case all
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .active:
+                return "Active"
+            case .needsReview:
+                return "Review"
+            case .archived:
+                return "Archived"
+            case .all:
+                return "All"
+            }
+        }
     }
 
     private struct ChatHistoryRow: Identifiable {
@@ -3002,7 +3161,7 @@ private struct FloatingComposerDock: View {
                             namespace: glassNamespace,
                             id: "voice",
                             action: toggleInlineVoiceCapture,
-                            doubleTapAction: openDuplexVoice
+                            longPressAction: openDuplexVoice
                         )
                     } else {
                         ComposerUnavailableVoiceButton(
@@ -3689,19 +3848,19 @@ private struct ComposerVoiceButton: View {
     let namespace: Namespace.ID
     let id: String
     let action: () -> Void
-    let doubleTapAction: () -> Void
+    let longPressAction: () -> Void
 
-    @State private var pendingSingleTap: DispatchWorkItem?
     @State private var pulseExpanded = false
+    @State private var longPressArmed = false
 
     var body: some View {
         ZStack {
-            if isRecording {
+            if isRecording || longPressArmed {
                 Circle()
-                    .stroke(Color.orange.opacity(0.34), lineWidth: 2)
+                    .stroke(Color.orange.opacity(longPressArmed ? 0.48 : 0.34), lineWidth: 2)
                     .frame(width: size + 10, height: size + 10)
-                    .scaleEffect(pulseExpanded ? 1.14 : 0.94)
-                    .opacity(pulseExpanded ? 0.78 : 0.38)
+                    .scaleEffect(longPressArmed ? 1.04 : (pulseExpanded ? 1.14 : 0.94))
+                    .opacity(longPressArmed ? 0.88 : (pulseExpanded ? 0.78 : 0.38))
                     .animation(
                         .easeInOut(duration: 0.86).repeatForever(autoreverses: true),
                         value: pulseExpanded
@@ -3716,26 +3875,27 @@ private struct ComposerVoiceButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
-        .accessibilityHint("Double tap to open duplex voice.")
+        .accessibilityHint("Touch and hold to open voice.")
         .modifier(ComposerActionGlassModifier(
             id: id,
             namespace: namespace,
             tint: tint,
             useGlass: useGlass
         ))
-        .onTapGesture(count: 2) {
-            pendingSingleTap?.cancel()
-            pendingSingleTap = nil
-            doubleTapAction()
-        }
-        .onTapGesture(count: 1) {
-            let item = DispatchWorkItem {
-                action()
+        .onTapGesture(perform: action)
+        .onLongPressGesture(
+            minimumDuration: 0.45,
+            maximumDistance: 24,
+            perform: {
+                longPressAction()
+                longPressArmed = false
+            },
+            onPressingChanged: { pressing in
+                withAnimation(.easeOut(duration: 0.12)) {
+                    longPressArmed = pressing
+                }
             }
-            pendingSingleTap?.cancel()
-            pendingSingleTap = item
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.30, execute: item)
-        }
+        )
         .onAppear {
             pulseExpanded = isRecording
         }
@@ -4953,6 +5113,11 @@ private struct SettingsTab: View {
         return store.projects
     }
 
+    private var pendingUnpairNode: LinkedNodeData? {
+        guard let confirmUnpairNodeID else { return nil }
+        return store.linkedNodes.first(where: { $0.node_id == confirmUnpairNodeID })
+    }
+
     private var advertisedCapabilities: [String] {
         (store.clusterBootstrap?.capabilities ?? [])
             .filter { !$0.isEmpty }
@@ -5003,6 +5168,9 @@ private struct SettingsTab: View {
                 selectedDiscoveredNodeID = store.discoveredWorkers.first?.node_id
             }
         }
+        .task {
+            await reconcileWakeAlarmRecords()
+        }
         .onChange(of: initialSection) { _ in
             syncSelectionFromInitialSection()
         }
@@ -5020,6 +5188,30 @@ private struct SettingsTab: View {
             connectStreamTask?.cancel()
             connectStreamTask = nil
             connectStreaming = false
+        }
+        .confirmationDialog(
+            "Unpair linked node?",
+            isPresented: Binding(
+                get: { confirmUnpairNodeID != nil },
+                set: { isPresented in
+                    if !isPresented {
+                        confirmUnpairNodeID = nil
+                    }
+                }
+            ),
+            titleVisibility: .visible
+        ) {
+            if let node = pendingUnpairNode {
+                Button("Unpair \(node.node_display_name)", role: .destructive) {
+                    Task { await unpair(node) }
+                }
+                .disabled(unpairingNodeID == node.node_id)
+            }
+            Button("Cancel", role: .cancel) {
+                confirmUnpairNodeID = nil
+            }
+        } message: {
+            Text("This removes the companion trust link. Reconnecting will require pairing again.")
         }
     }
 
@@ -5181,8 +5373,26 @@ private struct SettingsTab: View {
 
     private var systemCompactNavigationSection: some View {
         Section {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
+            Picker("System group", selection: $selectedSystemSection) {
+                ForEach(AppleSystemSection.allCases) { section in
+                    Label(section.title, systemImage: section.systemImage)
+                        .tag(section)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityLabel("System group")
+
+            Picker("System section", selection: $selectedSystemSubsection) {
+                ForEach(selectedSystemSection.subsections) { subsection in
+                    Text(subsection.title)
+                        .tag(subsection)
+                }
+            }
+            .pickerStyle(.menu)
+            .accessibilityLabel("System section")
+
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(AppleSystemSection.allCases) { section in
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {
@@ -5190,50 +5400,70 @@ private struct SettingsTab: View {
                                 selectedSystemSubsection = section.subsections.first ?? selectedSystemSubsection
                             }
                         } label: {
-                            Label(section.title, systemImage: section.systemImage)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(selectedSystemSection == section ? Color.orange : .secondary)
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 7)
-                                .background(
-                                    selectedSystemSection == section
-                                        ? Color.orange.opacity(0.10)
-                                        : Color.primary.opacity(0.055),
-                                    in: Capsule()
-                                )
+                            systemNavigationRow(
+                                title: section.title,
+                                systemImage: section.systemImage,
+                                isSelected: selectedSystemSection == section
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.vertical, 2)
+            } label: {
+                Label("All groups", systemImage: "sidebar.left")
+                    .font(.caption.weight(.semibold))
             }
 
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 7) {
+            DisclosureGroup {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(selectedSystemSection.subsections) { subsection in
                         Button {
                             withAnimation(.easeInOut(duration: 0.18)) {
                                 selectedSystemSubsection = subsection
                             }
                         } label: {
-                            Text(subsection.title)
-                                .font(.caption2.weight(selectedSystemSubsection == subsection ? .semibold : .medium))
-                                .foregroundStyle(selectedSystemSubsection == subsection ? Color.orange : .secondary)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 6)
-                                .background(
-                                    selectedSystemSubsection == subsection
-                                        ? Color.orange.opacity(0.10)
-                                        : Color.primary.opacity(0.045),
-                                    in: Capsule()
-                                )
+                            systemNavigationRow(
+                                title: subsection.title,
+                                systemImage: nil,
+                                isSelected: selectedSystemSubsection == subsection
+                            )
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 .padding(.vertical, 2)
+            } label: {
+                Label("Sections", systemImage: "list.bullet")
+                    .font(.caption.weight(.semibold))
             }
         }
+    }
+
+    private func systemNavigationRow(title: String, systemImage: String?, isSelected: Bool) -> some View {
+        HStack(spacing: 8) {
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.caption.weight(.semibold))
+                    .frame(width: 18)
+            }
+            Text(title)
+                .font(.subheadline.weight(isSelected ? .semibold : .regular))
+            Spacer()
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.orange)
+            }
+        }
+        .foregroundStyle(isSelected ? Color.orange : .primary)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            isSelected ? Color.orange.opacity(0.10) : Color.primary.opacity(0.045),
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
     }
 
     @ViewBuilder
@@ -5356,10 +5586,13 @@ private struct SettingsTab: View {
                                 .foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button("Cancel") {
+                        Button(role: .destructive) {
                             Task { await cancelWakeAlarm(record) }
+                        } label: {
+                            Label("Cancel", systemImage: "trash")
                         }
                         .buttonStyle(.bordered)
+                        .disabled(sleepActionBusy)
                     }
                 }
             }
@@ -5925,25 +6158,11 @@ private struct SettingsTab: View {
             }
             .velActionButtonStyle()
 
-            if confirmUnpairNodeID == node.node_id {
-                HStack {
-                    Button(unpairingNodeID == node.node_id ? "Unpairing..." : "Confirm unpair") {
-                        Task { await unpair(node) }
-                    }
-                    .velProminentActionButtonStyle()
-                    .disabled(unpairingNodeID == node.node_id)
-
-                    Button("Cancel") {
-                        confirmUnpairNodeID = nil
-                    }
-                    .velActionButtonStyle()
-                }
-            } else {
-                Button("Unpair") {
-                    confirmUnpairNodeID = node.node_id
-                }
-                .velActionButtonStyle()
+            Button(unpairingNodeID == node.node_id ? "Unpairing..." : "Unpair", role: .destructive) {
+                confirmUnpairNodeID = node.node_id
             }
+            .velActionButtonStyle()
+            .disabled(unpairingNodeID == node.node_id)
         }
     }
 
@@ -6616,6 +6835,7 @@ private struct SettingsTab: View {
         do {
             let record = try await VelWakeAlarmScheduler.schedule(date: wakeAlarmDate)
             wakeAlarmRecords = VelWakeAlarmStore.upsert(record)
+            await reconcileWakeAlarmRecords()
             sleepActionMessage = "Vel wake alarm scheduled."
         } catch {
             sleepActionMessage = error.localizedDescription
@@ -6626,12 +6846,37 @@ private struct SettingsTab: View {
         sleepActionBusy = true
         defer { sleepActionBusy = false }
 
+        let wasActive = VelWakeAlarmScheduler.isActive(id: record.id)
+        if wasActive == false {
+            wakeAlarmRecords = VelWakeAlarmStore.remove(id: record.id)
+            sleepActionMessage = "Removed stale Vel wake alarm. AlarmKit no longer has that alarm."
+            return
+        }
+
         do {
             try await VelWakeAlarmScheduler.cancel(id: record.id)
-            wakeAlarmRecords = VelWakeAlarmStore.remove(id: record.id)
-            sleepActionMessage = "Vel wake alarm canceled."
+            if VelWakeAlarmScheduler.isActive(id: record.id) == true {
+                sleepActionMessage = "AlarmKit accepted cancel, but the alarm is still listed. Try cancel again."
+            } else {
+                wakeAlarmRecords = VelWakeAlarmStore.remove(id: record.id)
+                sleepActionMessage = "Vel wake alarm canceled."
+            }
         } catch {
-            sleepActionMessage = error.localizedDescription
+            if VelWakeAlarmScheduler.isActive(id: record.id) == true {
+                sleepActionMessage = "AlarmKit could not cancel this alarm. \(error.localizedDescription)"
+            } else {
+                wakeAlarmRecords = VelWakeAlarmStore.remove(id: record.id)
+                sleepActionMessage = "Removed stale Vel wake alarm. AlarmKit reported: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private func reconcileWakeAlarmRecords() async {
+        let before = wakeAlarmRecords
+        let reconciled = VelWakeAlarmStore.reconcile(activeIDs: VelWakeAlarmScheduler.activeAlarmIDs())
+        wakeAlarmRecords = reconciled
+        if before.count > reconciled.count {
+            sleepActionMessage = "Removed stale Vel wake alarm records no longer present in AlarmKit."
         }
     }
 
@@ -6866,6 +7111,14 @@ private enum VelWakeAlarmStore {
         return load()
     }
 
+    static func reconcile(activeIDs: Set<UUID>?) -> [VelWakeAlarmRecord] {
+        guard let activeIDs else {
+            return load()
+        }
+        save(load().filter { activeIDs.contains($0.id) })
+        return load()
+    }
+
     private static func save(_ records: [VelWakeAlarmRecord]) {
         if let data = try? JSONEncoder().encode(records.sorted(by: { $0.scheduledAt < $1.scheduledAt })) {
             UserDefaults.standard.set(data, forKey: key)
@@ -6896,6 +7149,19 @@ private enum VelWakeAlarmScheduler {
 #endif
         throw VelWakeAlarmError.unavailable
     }
+
+    static func activeAlarmIDs() -> Set<UUID>? {
+#if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            return VelAlarmKitWakeScheduler.activeAlarmIDs()
+        }
+#endif
+        return nil
+    }
+
+    static func isActive(id: UUID) -> Bool? {
+        activeAlarmIDs()?.contains(id)
+    }
 }
 
 private enum VelWakeAlarmError: LocalizedError {
@@ -6915,6 +7181,130 @@ private enum VelWakeAlarmError: LocalizedError {
 #if canImport(AlarmKit)
 @available(iOS 26.0, *)
 private struct VelAlarmMetadata: AlarmMetadata {}
+
+#if canImport(AppIntents)
+@available(iOS 26.0, *)
+private struct VelWakeAlarmStopIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Stop Vel Wake Alarm"
+    static var description = IntentDescription("Record wake and prepare the Vel morning briefing.")
+    static var openAppWhenRun = true
+
+    @Parameter(title: "Alarm ID")
+    var alarmID: String
+
+    init() {
+        alarmID = ""
+    }
+
+    init(alarmID: String) {
+        self.alarmID = alarmID
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await VelWakeAlarmActionHandler.handle(
+            alarmID: alarmID,
+            signalKind: "wake",
+            sourceAPI: "alarmkit_stop_intent",
+            shouldPrepareBriefing: true
+        )
+        return .result(dialog: "Good morning. Opening Vel.")
+    }
+}
+
+@available(iOS 26.0, *)
+private struct VelWakeAlarmSnoozeIntent: LiveActivityIntent {
+    static var title: LocalizedStringResource = "Snooze Vel Wake Alarm"
+    static var description = IntentDescription("Record that a Vel wake alarm was snoozed.")
+    static var openAppWhenRun = false
+
+    @Parameter(title: "Alarm ID")
+    var alarmID: String
+
+    init() {
+        alarmID = ""
+    }
+
+    init(alarmID: String) {
+        self.alarmID = alarmID
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await VelWakeAlarmActionHandler.handle(
+            alarmID: alarmID,
+            signalKind: "alarm_snoozed",
+            sourceAPI: "alarmkit_snooze_intent",
+            shouldPrepareBriefing: false
+        )
+        return .result(dialog: "Vel wake alarm snoozed.")
+    }
+}
+
+@available(iOS 26.0, *)
+private enum VelWakeAlarmActionHandler {
+    static func handle(
+        alarmID: String,
+        signalKind: String,
+        sourceAPI: String,
+        shouldPrepareBriefing: Bool
+    ) async {
+        if signalKind == "wake", let uuid = UUID(uuidString: alarmID) {
+            try? AlarmManager.shared.stop(id: uuid)
+        }
+
+        for baseURL in VelEndpointResolver.candidateBaseURLs() {
+            let client = VelClient(baseURL: baseURL, configuration: .shared())
+            do {
+                _ = try await client.createDayBoundarySignal(
+                    DayBoundarySignalCreateRequestData(
+                        signal_kind: signalKind,
+                        observed_at: Int(Date().timeIntervalSince1970),
+                        source_device: "ios",
+                        source_api: sourceAPI,
+                        source_ref: alarmID.isEmpty ? nil : alarmID,
+                        context: .object(["surface": .string("alarmkit")])
+                    )
+                )
+                if shouldPrepareBriefing {
+                    let response = try await client.appleVoiceTurn(
+                        AppleVoiceTurnRequestData(
+                            transcript: "good morning",
+                            surface: .iosVoice,
+                            operation: .captureAndQuery,
+                            intents: [.morningBriefing],
+                            provenance: AppleTurnProvenanceData(
+                                source_device: "ios",
+                                locale: Locale.current.identifier,
+                                transcript_origin: "alarmkit_intent",
+                                recorded_at: nil,
+                                offline_captured_at: nil,
+                                queued_at: nil
+                            )
+                        )
+                    )
+                    let detail = response.evidence
+                        .prefix(3)
+                        .map { "\($0.label): \($0.detail)" }
+                        .joined(separator: " ")
+                    VelWakeBriefingHandoff.save(
+                        summary: response.summary,
+                        detail: detail.isEmpty ? nil : detail
+                    )
+                }
+                return
+            } catch {
+                continue
+            }
+        }
+
+        if shouldPrepareBriefing {
+            VelWakeBriefingHandoff.save(
+                summary: "Good morning. Vel could not reach the backend for the full briefing.",
+                detail: "Open Vel after reconnecting to refresh Now."
+            )
+        }
+    }
+}
+#endif
 
 @available(iOS 26.0, *)
 private enum VelAlarmKitWakeScheduler {
@@ -6947,7 +7337,9 @@ private enum VelAlarmKitWakeScheduler {
         ))
         let configuration = AlarmManager.AlarmConfiguration.alarm(
             schedule: schedule,
-            attributes: attributes
+            attributes: attributes,
+            stopIntent: VelWakeAlarmStopIntent(alarmID: id.uuidString),
+            secondaryIntent: VelWakeAlarmSnoozeIntent(alarmID: id.uuidString)
         )
         _ = try await manager.schedule(id: id, configuration: configuration)
         return VelWakeAlarmRecord(id: id, label: "Wake with Vel", scheduledAt: date)
@@ -6955,6 +7347,14 @@ private enum VelAlarmKitWakeScheduler {
 
     static func cancel(id: UUID) throws {
         try AlarmManager.shared.cancel(id: id)
+    }
+
+    static func activeAlarmIDs() -> Set<UUID>? {
+        do {
+            return Set(try AlarmManager.shared.alarms.map(\.id))
+        } catch {
+            return nil
+        }
     }
 }
 #endif
@@ -7853,6 +8253,42 @@ private struct VoiceResponse {
     let detail: String?
 }
 
+private enum VelWakeBriefingHandoff {
+    private static let summaryKey = "vel_pending_wake_briefing_summary"
+    private static let detailKey = "vel_pending_wake_briefing_detail"
+    private static let createdAtKey = "vel_pending_wake_briefing_created_at"
+
+    static func save(summary: String, detail: String?) {
+        let trimmedSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedSummary.isEmpty else { return }
+        UserDefaults.standard.set(trimmedSummary, forKey: summaryKey)
+        if let detail = detail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty {
+            UserDefaults.standard.set(detail, forKey: detailKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: detailKey)
+        }
+        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: createdAtKey)
+    }
+
+    static func consume() -> VoiceResponse? {
+        guard let summary = UserDefaults.standard.string(forKey: summaryKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+            !summary.isEmpty
+        else {
+            return nil
+        }
+        let detail = UserDefaults.standard.string(forKey: detailKey)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.removeObject(forKey: summaryKey)
+        UserDefaults.standard.removeObject(forKey: detailKey)
+        UserDefaults.standard.removeObject(forKey: createdAtKey)
+        return VoiceResponse(
+            summary: summary,
+            detail: (detail?.isEmpty ?? true) ? nil : detail
+        )
+    }
+}
+
 private struct VoiceContinuitySummary {
     let headline: String
     let detail: String?
@@ -8232,11 +8668,11 @@ private final class VoiceCaptureModel: NSObject, ObservableObject {
         return isReachable ? "submitted" : "queued"
     }
 
-    private func setResponse(_ response: VoiceResponse) {
+    func setResponse(_ response: VoiceResponse) {
         setResponse(summary: response.summary, detail: response.detail)
     }
 
-    private func setResponse(summary: String, detail: String?) {
+    func setResponse(summary: String, detail: String?) {
         let cleanSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleanSummary.isEmpty else {
             latestResponse = nil

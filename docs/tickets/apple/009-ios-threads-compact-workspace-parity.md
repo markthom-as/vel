@@ -1,6 +1,6 @@
 ---
 title: iOS Threads Compact Workspace Parity
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -85,3 +85,24 @@ The target is the web compact/mini thread workflow in `clients/web/src/views/thr
 
 - Should archived threads be a filter chip in the main list, or a separate Apple-style disclosure/list row under Threads?
 
+# Implementation Notes
+
+## 2026-07-07 search/filter and selected-thread composer slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Added a native thread search field and segmented filter for `Active`, `Review`, `Archived`, and `All`.
+- Keeps archived conversations out of the default `Active` view while making archived access explicit through the filter.
+- Preserves the selected conversation in `UserDefaults` so the shared floating dock can submit text to the selected thread.
+- Passes the selected conversation ID into `store.submitAssistantEntry(text:conversationID:)` when the dock is on `Threads`.
+- Renders the selected thread's full loaded message list instead of truncating the visible workspace to the last five messages.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift clients/apple/Apps/VeliOS/VelApp.swift docs/tickets/apple`
+
+Blocked verification:
+
+- `make apple-build` and generic `xcodebuild` app-target builds fail before Swift compilation because this machine has iOS 26.4 simulator runtimes installed while Xcode reports only the iOS 26.5 SDK/destination requirement.
+- Simulator and physical-device screenshots remain required before closeout.

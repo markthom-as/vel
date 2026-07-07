@@ -1,6 +1,6 @@
 ---
 title: iOS System Native Settings Tree
-status: planned
+status: in_progress
 owner: staff-eng
 type: implementation
 priority: high
@@ -94,3 +94,23 @@ Native iOS should express this as grouped `List`/`Form`, `NavigationStack`, disc
 
 - Should developer diagnostics be hidden by a local native toggle, or mirror the web `developer_mode` setting exactly?
 
+# Implementation Notes
+
+## 2026-07-07 compact navigation and unpair confirmation slice
+
+Implemented in `clients/apple/Apps/VeliOS/ContentView.swift`:
+
+- Replaced the compact iPhone System horizontal section strips with native menu pickers for group and section selection.
+- Kept an optional grouped disclosure list for scanning all groups/sections without horizontal scrolling.
+- Replaced inline unpair confirmation rows with a native destructive `confirmationDialog`.
+- Kept wide/iPad sidebar behavior unchanged.
+
+Verified:
+
+- `swift test --package-path clients/apple/VelAPI`
+- `git diff --check -- clients/apple/Apps/VeliOS/ContentView.swift clients/apple/Apps/VeliOS/VelApp.swift docs/tickets/apple`
+
+Blocked verification:
+
+- `make apple-build` and generic `xcodebuild` app-target builds fail before Swift compilation because this machine has iOS 26.4 simulator runtimes installed while Xcode reports only the iOS 26.5 SDK/destination requirement.
+- Simulator and physical-device screenshots remain required before closeout.
