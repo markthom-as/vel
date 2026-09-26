@@ -450,7 +450,7 @@ export function ThreadView({
       <section
         data-testid="thread-layout-shell"
         data-thread-layout="compact"
-        className={cn('flex min-h-0 w-full flex-col font-mono', className)}
+        className={cn('flex h-full min-h-0 w-full flex-1 flex-col font-mono', className)}
       >
         <div className="border-b border-[var(--vel-color-border)]/50">
           <button
