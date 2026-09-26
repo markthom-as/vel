@@ -6,6 +6,7 @@ import { buildCoreSetupStatus, loadIntegrations, loadSettings, operatorQueryKeys
 import { invalidateQuery, setQueryData, useQuery } from '../../data/query';
 import { MessageComposer, type SubmittedAssistantEntryPayload } from '../../core/MessageComposer';
 import { SurfaceSpinner } from '../../core/SurfaceState';
+import { buildErrorNudge, raiseThrownErrorNudge } from '../../core/errorNudges';
 import {
   resetSemanticAliasRuntimeOverrides,
   setSemanticAliasRuntimeOverrides,
@@ -339,16 +340,13 @@ export function MainPanel({
           message: response.assistant_error,
         });
         if (response.assistant_error_retryable) {
-          onRaiseNudge?.({
+          onRaiseNudge?.(buildErrorNudge(response.assistant_error, {
             id: `assistant_entry_retry_${response.user_message.id}`,
-            kind: 'trust_warning',
             title: 'Assistant reply failed',
             summary: 'Vel hit a retryable provider/runtime error. Retry from the inline card or inspect System if it persists.',
-            timestamp: Math.floor(Date.now() / 1000),
-            urgent: true,
-            primary_thread_id: response.conversation.id,
+            primaryThreadId: response.conversation.id,
             actions: [{ kind: 'expand', label: 'Open thread' }],
-          });
+          }));
         }
         return;
       }
@@ -429,10 +427,17 @@ export function MainPanel({
         status: 'error',
         message: error instanceof Error ? error.message : 'Retry failed',
       });
+      raiseThrownErrorNudge(error, {
+        id: `assistant_retry_failed_${Date.now()}`,
+        title: 'Assistant retry failed',
+        summary: 'Vel could not retry this request.',
+        primaryThreadId: assistantEntryThreadId,
+        actions: [{ kind: 'open_settings', label: 'Open system' }],
+      }, onRaiseNudge);
     } finally {
       setReclassifyingIntent(false);
     }
-  }, [handleAssistantEntry, pendingAssistantPayload, reclassifyingIntent]);
+  }, [assistantEntryThreadId, handleAssistantEntry, onRaiseNudge, pendingAssistantPayload, reclassifyingIntent]);
 
   let body: ReactNode;
   if (shellBootLoading) {
@@ -571,16 +576,17 @@ export function MainPanel({
                 prev.filter((message) => message.id !== clientMessageId),
               );
             }
-            onRaiseNudge?.({
-              id: `assistant_entry_failed_${Date.now()}`,
-              kind: 'trust_warning',
-              title: 'Assistant entry failed',
-              summary: 'Vel could not send this request. Review runtime state or try again.',
-              timestamp: Math.floor(Date.now() / 1000),
-              urgent: true,
-              primary_thread_id: null,
-              actions: [{ kind: 'open_settings', label: 'Open system' }],
-            });
+            raiseThrownErrorNudge(
+              'Vel could not send this request. Review runtime state or try again.',
+              {
+                id: `assistant_entry_failed_${Date.now()}`,
+                title: 'Assistant entry failed',
+                summary: 'Vel could not send this request. Review runtime state or try again.',
+                primaryThreadId: null,
+                actions: [{ kind: 'open_settings', label: 'Open system' }],
+              },
+              onRaiseNudge,
+            );
             setAssistantEntryMessage({
               status: 'error',
               message: 'Failed to send assistant entry.',
