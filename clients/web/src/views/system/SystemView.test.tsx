@@ -1128,7 +1128,23 @@ describe('SystemView', () => {
       expect(updateTodoistIntegration).toHaveBeenCalledWith({ api_token: 'todoist-token' })
     })
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Tags' })[0])
+    const coreSettingsButton = screen.getAllByRole('button', { name: /Core settings\. Required identity and setup needed before Vel can operate normally\./ })[0]
+    fireEvent.click(coreSettingsButton)
+
+    await waitFor(() => {
+      expect(screen.getByText('Writeback safeguards')).toBeInTheDocument()
+    })
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bounded external writeback' })[0])
+    expect(await screen.findByRole('dialog', { name: 'Enable external writeback?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enable writeback' }))
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith({ writeback_enabled: true })
+    })
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Todoist tags' })[0])
+    expect(await screen.findByRole('dialog', { name: 'Enable todoist tags writeback?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Enable writeback' }))
     await waitFor(() => {
       expect(updateTodoistIntegration).toHaveBeenCalledWith({
         write_capabilities: {
@@ -1344,6 +1360,21 @@ describe('SystemView', () => {
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalledWith({ core_settings: { user_display_name: 'Jove Autosave' } })
     }, { timeout: 1500 })
+  })
+
+  it('requires confirmation before changing core writeback safeguards', async () => {
+    render(<SystemView target={{ section: 'core', subsection: 'core_settings' }} />)
+
+    expect(await screen.findByText('Writeback safeguards')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bounded external writeback' })[0])
+
+    expect(await screen.findByRole('dialog', { name: 'Enable external writeback?' })).toBeInTheDocument()
+    expect(updateSettings).not.toHaveBeenCalledWith({ writeback_enabled: true })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enable writeback' }))
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledWith({ writeback_enabled: true })
+    })
   })
 
   it('persists returned core settings into the shared settings cache immediately', async () => {

@@ -538,6 +538,13 @@ export function SystemView({ target }: SystemViewProps) {
       }
       applyReturnedSettings(settingsKey, response);
     },
+    onUpdateSettings: async (patch) => {
+      const response = await updateSettings(patch);
+      if (!response.ok) {
+        throw new Error(response.error?.message ?? 'Failed to update settings');
+      }
+      applyReturnedSettings(settingsKey, response);
+    },
     developerMode,
     onUpdateLlmSettings: async (patch) => {
       const response = await updateSettings({ llm: patch });
