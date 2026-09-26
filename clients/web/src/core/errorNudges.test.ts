@@ -3,32 +3,6 @@ import type { ApiResponse } from '../types';
 import { apiErrorToNudge, buildErrorNudge, raiseApiErrorNudge, raiseThrownErrorNudge } from './errorNudges';
 
 describe('error nudges', () => {
-  it('passes through backend-provided error nudges unchanged', () => {
-    const response: ApiResponse<{ ok: true }> = {
-      ok: false,
-      error: {
-        code: 'writeback_disabled',
-        message: 'SAFE MODE blocked this upstream task change.',
-        nudge: {
-          id: 'writeback_disabled',
-          kind: 'trust_warning',
-          title: 'Enable writeback to change external tasks',
-          summary: 'SAFE MODE blocked this upstream task change.',
-          urgent: true,
-          primary_thread_id: null,
-          actions: [{ kind: 'open_settings', label: 'Open settings' }],
-        },
-      },
-      meta: { request_id: 'req_1' },
-    };
-
-    expect(apiErrorToNudge(response, {
-      id: 'fallback',
-      title: 'Fallback',
-      summary: 'Fallback summary',
-    })).toEqual(response.error?.nudge);
-  });
-
   it('builds a fallback error nudge when the API error has no nudge', () => {
     const response: ApiResponse<{ ok: true }> = {
       ok: false,
@@ -46,7 +20,7 @@ describe('error nudges', () => {
       actions: [{ kind: 'open_settings', label: 'Open system' }],
     })).toEqual(expect.objectContaining({
       id: 'provider_handshake_failed',
-      kind: 'error',
+      kind: 'trust_warning',
       title: 'Provider handshake failed',
       summary: 'Provider handshake failed.',
       actions: [{ kind: 'open_settings', label: 'Open system' }],
@@ -68,7 +42,7 @@ describe('error nudges', () => {
 
     expect(nudge).toEqual(expect.objectContaining({
       id: 'assistant_retry_failed',
-      kind: 'error',
+      kind: 'trust_warning',
       title: 'Assistant entry failed',
       summary: 'Retry failed',
       primary_thread_id: 'conv_1',
@@ -89,7 +63,7 @@ describe('error nudges', () => {
       id: 'generic_error',
       title: 'Generic failure',
       summary: 'Something went wrong.',
-      kind: 'error',
+      kind: 'trust_warning',
     }));
   });
 

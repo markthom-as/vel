@@ -1,4 +1,4 @@
-import type { ApiResponse, NowNudgeBarData } from '../types';
+import type { ApiResponse, NowNudgeBarData, NowNudgeBarKindData } from '../types';
 
 export interface ErrorNudgeFallbackOptions {
   id: string;
@@ -7,6 +7,7 @@ export interface ErrorNudgeFallbackOptions {
   primaryThreadId?: string | null;
   actions?: NowNudgeBarData['actions'];
   urgent?: boolean;
+  kind?: NowNudgeBarKindData;
 }
 
 export function buildErrorNudge(
@@ -15,7 +16,7 @@ export function buildErrorNudge(
 ): NowNudgeBarData {
   return {
     id: options.id,
-    kind: 'error',
+    kind: options.kind ?? 'trust_warning',
     title: options.title,
     summary: errorMessage(error, options.summary),
     timestamp: Math.floor(Date.now() / 1000),
@@ -29,9 +30,6 @@ export function apiErrorToNudge<T>(
   response: ApiResponse<T>,
   fallback: ErrorNudgeFallbackOptions,
 ): NowNudgeBarData | null {
-  if (response.error?.nudge) {
-    return response.error.nudge;
-  }
   if (!response.ok) {
     return buildErrorNudge(response.error?.message, fallback);
   }
