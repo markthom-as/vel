@@ -79,6 +79,7 @@ export function renderSystemSubsection({
   onUpdateSemanticAliases,
   onCommitSettingField,
   onUpdateCoreSettings,
+  onUpdateSettings,
   developerMode,
   onUpdateLlmSettings,
   onPatchGoogleCalendar,
@@ -117,6 +118,7 @@ export function renderSystemSubsection({
   onUpdateSemanticAliases: (aliases: SemanticAliasOverridesData) => void | Promise<void>;
   onCommitSettingField: (key: 'node_display_name' | 'timezone' | 'tailscale_base_url' | 'lan_base_url', value: string) => Promise<void>;
   onUpdateCoreSettings: (patch: Record<string, unknown>) => Promise<void>;
+  onUpdateSettings: (patch: Record<string, unknown>) => Promise<void>;
   developerMode: boolean;
   onUpdateLlmSettings: (patch: Record<string, unknown>) => Promise<void>;
   onPatchGoogleCalendar: (patch: Record<string, unknown>) => Promise<void>;
@@ -154,6 +156,8 @@ export function renderSystemSubsection({
         integrations={integrations}
         onCommitSettingField={onCommitSettingField}
         onUpdateCoreSettings={onUpdateCoreSettings}
+        onUpdateSettings={onUpdateSettings}
+        onPatchTodoist={onPatchTodoist}
         onJumpToTarget={onJumpToTarget}
       />
     );

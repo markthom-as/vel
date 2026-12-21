@@ -79,7 +79,7 @@ export const surfaceShell = {
    * Inner content: centered column, responsive horizontal padding, room for bottom composer (`pb-36`).
    * Matches Now hero + task stack width.
    */
-  mainContent: 'mx-auto w-full max-w-5xl px-4 pb-40 pt-8 sm:px-6 sm:pt-10',
+  mainContent: 'mx-auto w-full max-w-5xl px-4 pb-40 pt-2 sm:px-6 sm:pt-4 lg:pt-10',
   /** Default vertical gap between major blocks (Now uses `<section className={cn(surfaceShell.sectionStack)}>`). */
   sectionStack: 'space-y-5',
 } as const;

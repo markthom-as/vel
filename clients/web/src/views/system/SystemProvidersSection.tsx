@@ -784,37 +784,10 @@ export function IntegrationsProvidersDetail({
                   }}
                 />
                 <div className="space-y-3 pt-2">
-                  <SystemDocumentSectionLabel>Todoist writeback capabilities</SystemDocumentSectionLabel>
-                  <SystemDocumentToggleRow
-                    title="Completion status"
-                    detail="Allow Vel to complete and reopen Todoist-backed tasks upstream."
-                    value={integrations.todoist.write_capabilities.completion_status}
-                    onToggle={() => void onPatchTodoist({
-                      write_capabilities: {
-                        completion_status: !integrations.todoist.write_capabilities.completion_status,
-                      },
-                    })}
-                  />
-                  <SystemDocumentToggleRow
-                    title="Due date"
-                    detail="Allow Vel to push due-date changes back to Todoist."
-                    value={integrations.todoist.write_capabilities.due_date}
-                    onToggle={() => void onPatchTodoist({
-                      write_capabilities: {
-                        due_date: !integrations.todoist.write_capabilities.due_date,
-                      },
-                    })}
-                  />
-                  <SystemDocumentToggleRow
-                    title="Tags"
-                    detail="Allow Vel to write Todoist labels from canonical task tags."
-                    value={integrations.todoist.write_capabilities.tags}
-                    onToggle={() => void onPatchTodoist({
-                      write_capabilities: {
-                        tags: !integrations.todoist.write_capabilities.tags,
-                      },
-                    })}
-                  />
+                  <SystemDocumentSectionLabel>Todoist writeback capabilities are managed in Core settings</SystemDocumentSectionLabel>
+                  <p className="text-xs leading-5 text-[var(--vel-color-muted)]">
+                    Review and confirm upstream task-mutation policy from the top config section before changing Todoist credentials here.
+                  </p>
                 </div>
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
                   <Button

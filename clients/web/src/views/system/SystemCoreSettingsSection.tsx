@@ -13,6 +13,7 @@ import {
 import { resolveStateStatusSemantic } from '../../core/Theme/semanticRegistry';
 import {
   SYSTEM_CORE_SETTING_ANCHORS,
+  SYSTEM_TASKS_ANCHORS,
   systemChildAnchor,
   systemTargetForProvider,
   type SystemNavigationTarget,
@@ -200,18 +201,28 @@ export function CoreSettingsDetail({
   integrations,
   onCommitSettingField,
   onUpdateCoreSettings,
+  onUpdateSettings,
+  onPatchTodoist,
   onJumpToTarget,
 }: {
   settings: SettingsData | null;
   integrations: IntegrationsData;
   onCommitSettingField: (key: 'node_display_name' | 'timezone' | 'tailscale_base_url' | 'lan_base_url', value: string) => Promise<void>;
   onUpdateCoreSettings: (patch: Record<string, unknown>) => Promise<void>;
+  onUpdateSettings: (patch: Record<string, unknown>) => Promise<void>;
+  onPatchTodoist: (patch: Record<string, unknown>) => Promise<void>;
   onJumpToTarget: (target: SystemNavigationTarget) => void;
 }) {
   const coreSettings = settings?.core_settings;
   const developerMode = coreSettings?.developer_mode ?? false;
   const [autoLocationState, setAutoLocationState] = useState<'idle' | 'saving' | 'done' | 'error'>('idle');
   const [autoLocationMessage, setAutoLocationMessage] = useState<string | null>(null);
+  const [writebackConfirmation, setWritebackConfirmation] = useState<null | {
+    title: string;
+    detail: string;
+    actionLabel: string;
+    onConfirm: () => Promise<void>;
+  }>(null);
   const inferredNodeName = useMemo(() => inferHostNodeDisplayName(), []);
   const inferredTimezone = useMemo(() => inferHostTimezone(), []);
   const nodeInferenceCommitted = useRef(false);
@@ -279,6 +290,13 @@ export function CoreSettingsDetail({
     }
   }
 
+  async function runConfirmedWritebackChange() {
+    if (!writebackConfirmation) return;
+    const pending = writebackConfirmation;
+    setWritebackConfirmation(null);
+    await pending.onConfirm();
+  }
+
   return (
     <div className="space-y-4">
       <SystemDocumentList>
@@ -341,6 +359,53 @@ export function CoreSettingsDetail({
             </>
           </SystemDocumentItem>
         )}
+
+        <SystemDocumentItem
+          id={systemChildAnchor('core_settings', 'writeback-controls')}
+          title="Writeback safeguards"
+          subtitle="Top-level upstream task mutation policy. Changes here require explicit confirmation."
+        >
+          <>
+            <SystemDocumentToggleRow
+              id={SYSTEM_TASKS_ANCHORS.writebackEnabled}
+              title="Bounded external writeback"
+              detail="SAFE MODE leaves upstream task mutations off until you explicitly enable this lane."
+              value={settings?.writeback_enabled === true}
+              onToggle={() => setWritebackConfirmation({
+                title: settings?.writeback_enabled ? 'Disable external writeback?' : 'Enable external writeback?',
+                detail: settings?.writeback_enabled
+                  ? 'Vel will stop applying upstream task changes until you re-enable bounded writeback.'
+                  : 'Vel will be allowed to apply bounded upstream task changes when a capability below is enabled.',
+                actionLabel: settings?.writeback_enabled ? 'Disable writeback' : 'Enable writeback',
+                onConfirm: () => onUpdateSettings({ writeback_enabled: !settings?.writeback_enabled }),
+              })}
+            />
+            {([
+              ['completion_status', SYSTEM_TASKS_ANCHORS.todoistCompletionStatus, 'Todoist completion status', 'complete and reopen Todoist-backed tasks'],
+              ['due_date', SYSTEM_TASKS_ANCHORS.todoistDueDate, 'Todoist due date', 'push due-date changes to Todoist'],
+              ['tags', SYSTEM_TASKS_ANCHORS.todoistTags, 'Todoist tags', 'write canonical task tags as Todoist labels'],
+            ] as const).map(([key, id, title, capability]) => {
+              const enabled = integrations.todoist.write_capabilities[key];
+              return (
+                <SystemDocumentToggleRow
+                  key={key}
+                  id={id}
+                  title={title}
+                  detail={`Allow Vel to ${capability}.`}
+                  value={enabled}
+                  onToggle={() => setWritebackConfirmation({
+                    title: `${enabled ? 'Disable' : 'Enable'} ${title.toLowerCase()} writeback?`,
+                    detail: enabled
+                      ? `Vel will stop using this Todoist write capability.`
+                      : `Vel will be allowed to ${capability} when bounded writeback is on.`,
+                    actionLabel: `${enabled ? 'Disable' : 'Enable'} writeback`,
+                    onConfirm: () => onPatchTodoist({ write_capabilities: { [key]: !enabled } }),
+                  })}
+                />
+              );
+            })}
+          </>
+        </SystemDocumentItem>
 
         <SystemDocumentItem
           id={systemChildAnchor('core_settings', 'user-info')}
@@ -491,6 +556,19 @@ export function CoreSettingsDetail({
           </>
         </SystemDocumentItem>
       </SystemDocumentList>
+      {writebackConfirmation ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" role="dialog" aria-modal="true" aria-label={writebackConfirmation.title}>
+          <div className="w-full max-w-lg rounded-[24px] border border-[var(--vel-color-border)] bg-[var(--vel-color-panel)] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.35)]">
+            <p className="text-[11px] uppercase tracking-[0.16em] text-[var(--vel-color-accent-soft)]">Confirm writeback change</p>
+            <h3 className="mt-2 text-xl font-semibold tracking-tight text-[var(--vel-color-text)]">{writebackConfirmation.title}</h3>
+            <p className="mt-3 text-sm leading-6 text-[var(--vel-color-muted)]">{writebackConfirmation.detail}</p>
+            <div className="mt-5 flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setWritebackConfirmation(null)}>Cancel</Button>
+              <Button variant="primary" onClick={() => { void runConfirmedWritebackChange(); }}>{writebackConfirmation.actionLabel}</Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

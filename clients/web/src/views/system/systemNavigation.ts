@@ -43,6 +43,13 @@ export const SYSTEM_PROVIDER_ANCHORS = {
   googleCalendar: 'providers-google-calendar',
 } as const;
 
+export const SYSTEM_TASKS_ANCHORS = {
+  writebackEnabled: systemChildAnchor('core_settings', 'writeback-enabled'),
+  todoistCompletionStatus: systemChildAnchor('core_settings', 'todoist-completion-status'),
+  todoistDueDate: systemChildAnchor('core_settings', 'todoist-due-date'),
+  todoistTags: systemChildAnchor('core_settings', 'todoist-tags'),
+} as const;
+
 export function systemChildAnchor(subsection: SystemSubsectionKey, child: string): string {
   return `${subsection.replaceAll('_', '-')}-${child}`;
 }
