@@ -6,10 +6,28 @@ use vel_config::AppConfig;
 use vel_storage::Storage;
 use veld::{app, llm, policy_config, services, state::AppState, worker};
 
+mod cli;
+
 const DEFAULT_POLICIES_PATH: &str = "config/policies.yaml";
 
+fn main() -> std::process::ExitCode {
+    std::process::ExitCode::from(cli::dispatch(
+        std::env::args_os().skip(1),
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+        || match run() {
+            Ok(()) => 0,
+            Err(error) => {
+                eprintln!("Error: {error:?}");
+                1
+            }
+        },
+    ))
+}
+
+// Only the no-argument startup path may construct the Tokio runtime.
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn run() -> anyhow::Result<()> {
     init_tracing();
 
     let config = AppConfig::load().context("loading config")?;
