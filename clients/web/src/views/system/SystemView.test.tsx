@@ -828,23 +828,28 @@ describe('SystemView', () => {
     expect(latestTopStat('Conflicts').getByText('0')).toBeInTheDocument()
   })
 
-  it('renders the compact system rail and scroll document without the rejected helper panels', async () => {
+  it('renders the compact grouped rail and only the selected system subsection', async () => {
     render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
 
-    await waitFor(() => {
-      expect(screen.getByText('Status and activity')).toBeInTheDocument()
-    })
-
-    expect(screen.getByRole('button', { name: /Overview/i })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: /Operations/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Integrations' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Control/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Preferences/i })).toBeInTheDocument()
-    expect(screen.getByText('Status and activity')).toBeInTheDocument()
+    const statusButton = await screen.findByRole('button', { name: /^Status\./ })
+    expect(statusButton).toHaveAttribute('aria-current', 'page')
+    const navigation = screen.getByRole('navigation', { name: 'System sections' })
+    expect(within(navigation).getByText('Domain')).toBeInTheDocument()
+    expect(within(navigation).getByText('Capabilities')).toBeInTheDocument()
+    expect(within(navigation).getByText('Configuration')).toBeInTheDocument()
+    expect(within(navigation).getByRole('button', { name: /^Backup & Recovery\./ })).toBeInTheDocument()
+    expect(within(navigation).getByRole('button', { name: /^Models\./ })).toBeInTheDocument()
+    expect(within(navigation).getByRole('button', { name: /^Appearance\./ })).toBeInTheDocument()
+    expect(within(navigation).queryByRole('button', { name: /^Projects\./ })).not.toBeInTheDocument()
+    expect(within(navigation).queryByRole('button', { name: /^Capabilities\./ })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Status' })).toBeInTheDocument()
     expect(screen.queryByText('One surface, five sections. Trust stays legible. Operations stay bounded.')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /Structural truth, trust, and repair/i })).not.toBeInTheDocument()
+    expect(screen.queryByText('Avery')).not.toBeInTheDocument()
 
-    expect(screen.getByText('Avery')).toBeInTheDocument()
+    fireEvent.click(within(navigation).getByRole('button', { name: /^Activity\. Near-horizon/ }))
+    expect(await screen.findByText('Avery')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Status' })).not.toBeInTheDocument()
     expect(screen.queryByText('Design review')).not.toBeInTheDocument()
     expect(screen.queryByText(/No grounded upcoming events are available right now\./i)).not.toBeInTheDocument()
   })
@@ -1015,20 +1020,19 @@ describe('SystemView', () => {
     render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
 
     await waitFor(() => {
-      expect(screen.getByText('Status and activity')).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Status' })).toBeInTheDocument()
     })
 
-    expect(screen.queryByText('WRITEBACK_DISABLED')).not.toBeInTheDocument()
-    expect(screen.queryByText('NO_MATCHING_WRITE_GRANT')).not.toBeInTheDocument()
+    expect(screen.queryByText('writeback_disabled')).not.toBeInTheDocument()
+    expect(screen.queryByText('no_matching_write_grant')).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Operations/i })[0])
-    fireEvent.click(await screen.findByRole('button', { name: 'Backup & Recovery' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Backup & Recovery\./ }))
     expect((await screen.findAllByText('No blocker records are active.')).length).toBeGreaterThan(0)
     expect(screen.queryByText('Writeback-dependent mutation requests are unavailable while SAFE MODE is enabled.')).not.toBeInTheDocument()
     expect(screen.queryByText('No approved repo-local write grant is currently available.')).not.toBeInTheDocument()
   })
 
-  it('reveals the control section when developer mode is enabled', async () => {
+  it('reveals project and capability subsections when developer mode is enabled', async () => {
     loadSettings.mockResolvedValueOnce({
       ok: true,
       data: {
@@ -1078,32 +1082,40 @@ describe('SystemView', () => {
     render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Control' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /^Projects\./ })).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Control' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Projects\./ }))
     expect((await screen.findAllByText('Vel')).length).toBeGreaterThan(0)
-    expect(screen.getByDisplayValue('/repo')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Projects' })).getByText('/repo')).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Capabilities/i })[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Capabilities\./ }))
     expect(await screen.findByText('Read objects')).toBeInTheDocument()
   })
 
   it('renders system documentation markdown inside the system surface', async () => {
     render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
 
-    await screen.findAllByText('System documentation')
+    fireEvent.click(await screen.findByRole('button', { name: /^Documentation\./ }))
+    await screen.findByText('System documentation')
     expect(screen.getAllByText('System Surface').length).toBeGreaterThan(0)
     expect(screen.getAllByText(/This page explains the web/i).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/What belongs here/i).length).toBeGreaterThan(0)
   })
 
-  it('renders system documentation at the end of the system page', async () => {
-    render(<SystemView target={{ section: 'overview', subsection: 'trust' }} />)
+  it('keeps documentation last in the rail and opens it as a separate subsection', async () => {
+    render(<SystemView target={{ section: 'preferences', subsection: 'accessibility' }} />)
 
-    const docsHeader = await screen.findByText('System documentation')
-    const accessibilityHeader = await screen.findByText('Accessibility and operator ergonomics')
-    expect(accessibilityHeader.compareDocumentPosition(docsHeader) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const navigation = await screen.findByRole('navigation', { name: 'System sections' })
+    const documentationButton = within(navigation).getByRole('button', { name: /^Documentation\./ })
+    expect(within(navigation).getAllByRole('button').at(-1)).toBe(documentationButton)
+    expect(screen.getByRole('region', { name: 'Accessibility' })).toBeInTheDocument()
+    expect(screen.queryByText('System documentation')).not.toBeInTheDocument()
+
+    fireEvent.click(documentationButton)
+    expect(await screen.findByText('System documentation')).toBeInTheDocument()
+    expect(documentationButton).toHaveAttribute('aria-current', 'page')
+    expect(screen.queryByRole('region', { name: 'Accessibility' })).not.toBeInTheDocument()
   })
 
   it('keeps integration actions available without the old browse-detail shell', async () => {
@@ -1361,13 +1373,13 @@ describe('SystemView', () => {
       meta: { request_id: 'req_llm_health_openai_api' },
     })
 
-    render(<SystemView target={{ section: 'integrations', subsection: 'providers' }} />)
+    render(<SystemView target={{ section: 'integrations', subsection: 'models' }} />)
 
     await waitFor(() => {
       expect(screen.getAllByText('LLM routing').length).toBeGreaterThan(0)
     })
 
-    const openAiApiProfileCard = document.getElementById('providers-llm-openai-api')
+    const openAiApiProfileCard = document.getElementById('models-llm-openai-api')
     expect(openAiApiProfileCard).not.toBeNull()
     const openAiApiProfile = within(openAiApiProfileCard as HTMLElement)
 
@@ -1414,7 +1426,7 @@ describe('SystemView', () => {
   })
 
   it('allows handshaking a new unsaved OpenAI API profile before saving it', async () => {
-    render(<SystemView target={{ section: 'integrations', subsection: 'providers' }} />)
+    render(<SystemView target={{ section: 'integrations', subsection: 'models' }} />)
 
     await waitFor(() => {
       expect(screen.getAllByText('LLM routing').length).toBeGreaterThan(0)

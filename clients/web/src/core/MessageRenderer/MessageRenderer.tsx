@@ -137,6 +137,7 @@ const ATTACHMENT_SOURCE_KEYS = [
   'url_raw',
   'file_url',
   'srcUrl',
+  'source',
 ];
 
 const TOP_LEVEL_SOURCE_KEYS = [
@@ -147,7 +148,6 @@ const TOP_LEVEL_SOURCE_KEYS = [
   'path',
   'identifier',
   'object_id',
-  'source',
   'label',
 ];
 
@@ -642,7 +642,7 @@ export function MessageRenderer({
     }
 
     if (normalizedKind === 'link') {
-      const source = attachmentMediaSource(attachment, isLikelyLinkSource) ?? attachment.label ?? attachment.object_id;
+      const source = attachmentMediaSource(attachment, isLikelyLinkSource);
       const title = attachment.label?.trim() || source?.trim() || 'Web Link';
       if (!source) {
         return (

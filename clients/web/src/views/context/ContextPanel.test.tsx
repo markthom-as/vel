@@ -116,7 +116,8 @@ describe('ContextPanel', () => {
       expect(screen.getByText('Current state')).toBeInTheDocument()
     })
 
-    expect(screen.getByText('focus')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'State' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByText('Focus')).toBeInTheDocument()
     expect(screen.getByText('engaged')).toBeInTheDocument()
     expect(screen.getByText('on_task')).toBeInTheDocument()
     expect(screen.getByText('commit_1')).toBeInTheDocument()
@@ -128,6 +129,9 @@ describe('ContextPanel', () => {
       expect(screen.getByText('Why this context')).toBeInTheDocument()
     })
 
+    expect(screen.getByRole('button', { name: 'Why' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'State' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('Current state')).not.toBeInTheDocument()
     expect(screen.getByText('mode: focus')).toBeInTheDocument()
     expect(screen.getByText('Recent git activity indicates active work')).toBeInTheDocument()
     expect(screen.getByText('git_activity')).toBeInTheDocument()
@@ -148,6 +152,9 @@ describe('ContextPanel', () => {
       expect(screen.getByText('Debug payloads')).toBeInTheDocument()
     })
 
+    expect(screen.getByRole('button', { name: 'Debug' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Why' })).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('Why this context')).not.toBeInTheDocument()
     expect(screen.getByText('Context JSON')).toBeInTheDocument()
     expect(screen.getByText('Signals used IDs')).toBeInTheDocument()
   })

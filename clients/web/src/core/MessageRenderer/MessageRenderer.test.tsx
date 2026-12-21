@@ -395,8 +395,18 @@ describe('MessageRenderer', () => {
     };
 
     const { container } = render(<MessageRenderer message={message} />);
-    expect(within(container).getByAltText('diagram.png')).toBeInTheDocument()
-    expect(screen.getByText('Image')).toBeInTheDocument()
+    const card = within(container)
+    expect(card.getByRole('img', { name: 'diagram.png' })).toHaveAttribute('src', 'https://example.com/diagram.png')
+    expect(card.getByText('diagram.png')).toBeInTheDocument()
+    const popout = card.getByRole('link', { name: 'Popout' })
+    expect(popout).toHaveAttribute('href', 'https://example.com/diagram.png')
+    expect(popout).toHaveAttribute('target', '_blank')
+    expect(popout).toHaveAttribute('rel', 'noreferrer')
+    fireEvent.click(card.getByRole('button', { name: 'Full View' }))
+    expect(card.getAllByRole('img', { name: 'diagram.png' })).toHaveLength(2)
+    fireEvent.click(card.getByRole('button', { name: 'Close media preview' }))
+    expect(card.getAllByRole('img', { name: 'diagram.png' })).toHaveLength(1)
+    expect(card.queryByRole('button', { name: 'Close media preview' })).not.toBeInTheDocument()
   })
 
   it('renders top-level video object messages with media actions', () => {
@@ -493,6 +503,45 @@ describe('MessageRenderer', () => {
       'href',
       'https://example.com/projects/1',
     )
+  })
+
+  it.each([
+    ['url', { label: 'Project link', url: 'https://example.com/projects/1' }],
+    ['nested href', { label: 'Project link', metadata: { href: 'https://example.com/projects/1' } }],
+    ['nested source', { label: 'Project link', metadata: { source: 'https://example.com/projects/1' } }],
+    ['URL label', { label: 'https://example.com/projects/1' }],
+    ['object ID', { label: 'Project link', object_id: 'https://example.com/projects/1' }],
+  ])('preserves link destinations from %s', (_name, fields) => {
+    const message: MessageData = {
+      id: 'msg_link_source', conversation_id: 'conv_1', role: 'assistant', kind: 'link',
+      content: { kind: 'link', ...fields },
+      status: null, importance: null, created_at: 0, updated_at: null,
+    }
+
+    render(<MessageRenderer message={message} />)
+
+    const link = screen.getByRole('link', { name: 'Open link' })
+    expect(link).toHaveAttribute('href', 'https://example.com/projects/1')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(link).toHaveAttribute('rel', 'noreferrer')
+  })
+
+  it.each([
+    ['display label', { label: 'Project link' }],
+    ['script label', { label: 'javascript:alert(1)' }],
+    ['script object ID', { object_id: 'javascript:alert(1)' }],
+    ['script source', { label: 'Project link', source: 'javascript:alert(1)' }],
+  ])('keeps a link card without a recognized destination inert: %s', (_name, fields) => {
+    const message: MessageData = {
+      id: 'msg_inert_link', conversation_id: 'conv_1', role: 'assistant', kind: 'link',
+      content: { kind: 'link', ...fields },
+      status: null, importance: null, created_at: 0, updated_at: null,
+    }
+
+    render(<MessageRenderer message={message} />)
+
+    expect(screen.getByText('Web Link')).toBeInTheDocument()
+    expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('uses the tail-less chat bubble chrome for assistant messages', () => {
