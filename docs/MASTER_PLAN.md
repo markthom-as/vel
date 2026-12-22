@@ -20,6 +20,8 @@ M7 runs alongside M1 from the outset. Its number preserves the original roadmap 
 
 **Partial · first acceptance test.** Capture a thought without assigning a project, category or date. Keep its source and leave it free of deadlines.
 
+**V01 · Storage persistence verified.** The [regression test](../crates/vel-storage/tests/capture_persistence.rs) closes and reopens file-backed SQLite using [fictional capture A](../crates/vel-storage/tests/fixtures/familiar_v1.json). Exactly one capture retained its ID, text, source device and type. Against `da781329` with V01 applied, the focused test and all 112 storage tests passed offline on Linux with Rust 1.99.1 (`cargo test --locked --offline -p vel-storage`). Full application restart and backup recovery remain open.
+
 | Capability | Evidence and remaining work |
 | --- | --- |
 | Capture and recall | Implemented local SQLite persistence, CLI and web capture, recent items, full-text search, semantic indexing, source filters and provenance for messages and artifacts. Verify the complete restart path. |
