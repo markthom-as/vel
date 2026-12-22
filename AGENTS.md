@@ -6,7 +6,7 @@ Vel is mid-migration. Some current code still carries debt that violates the tar
 
 ## Authority
 
-- **Implementation truth** lives in `docs/MASTER_PLAN.md`.
+- [The master plan](docs/MASTER_PLAN.md) is the single source of truth for product direction, priorities, milestones and implementation status. Update the affected milestone with evidence and remaining gaps when these change.
 - **Workflow template** lives in `docs/templates/agent-implementation-protocol.md`.
 - **Repo entrypoint** lives in `README.md`.
 - **Web UI layout** (`core/`, `shell/`, `views/`) lives in `clients/web/src/README.md`.
@@ -160,11 +160,7 @@ If multiple tickets are relevant, start with the nearest architectural boundary 
 
 ## Priority Order
 
-1. capture system
-2. memory graph
-3. context recall
-4. daily alignment engine
-5. execution automation
+Follow [the master plan](docs/MASTER_PLAN.md). Personal use and independent cognition progress in parallel. Tickets describe bounded implementation work.
 
 ## Early Non-Goals
 

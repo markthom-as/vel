@@ -1,5 +1,7 @@
 # Roadmap: Vel
 
+> Historical planning record. Current priorities, milestones and implementation status live in the [Vel master plan](../docs/MASTER_PLAN.md). References to active work below describe the recorded release.
+
 ## Archived Milestones
 
 - `v0.1` archived phase packet: [v0.1-phases](/home/jove/code/vel/.planning/milestones/v0.1-phases)

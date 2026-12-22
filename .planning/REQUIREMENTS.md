@@ -1,5 +1,7 @@
 # Requirements: Vel Milestone State
 
+> Historical planning record. Current priorities, milestones and implementation status live in the [Vel master plan](../docs/MASTER_PLAN.md). References to active work below describe the recorded release.
+
 ## Current State
 
 `0.5.5` is closed.

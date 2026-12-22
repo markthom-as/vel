@@ -1,10 +1,126 @@
-# Vel: The Master Plan
-**Status**: Canonical Truth (`0.3.0` shipped, `0.4.x`, `0.5`, `0.5.1`, and `0.5.2` closed)
-**Last Updated**: 2026-03-25
+# Vel master plan
 
----
+**Single source of truth for product direction, priorities, milestones and implementation status.** Reconciled December 2026 against local main at `a7f23d6c`.
+
+Vel should help someone return to a meaningful idea after weeks away, without clearing a backlog first. It should also pursue a question of its own and explain what changed its view. These are the two tests of the [familiar proposal](future/familiar.md).
+
+| Track | Next question | Evidence needed |
+| --- | --- | --- |
+| [Personal use](#personal-use) · M1–M6 | Can I trust Vel with an idea? | Capture a fictional note, quit completely, reopen the same isolated store and find it exactly once. |
+| [Independent cognition](#independent-cognition) · M7 | Does a second perspective improve recall or introduce a false connection? | Compare one model with two independent perspectives on the same fictional memories. Preserve disagreement and negative results. |
+| [Distribution](#distribution) · M8 | Would another person benefit? | Revisit only after repeated personal use and a separate product decision. |
+
+M7 runs alongside M1 from the outset. Its number preserves the original roadmap labels. Neither track waits for the other to finish. A shared test fixture can serve both. Adoption into daily use requires separate review.
+
+**How to read status.** Implemented means source or recorded checks support the named capability. Partial means a boundary, workflow or proof is missing. Planned describes intended work. Unscheduled items are options. The baseline is a records review, with no fresh runtime, account or physical-device verification. A completed component alone never closes an outcome.
+
+## Personal use
+
+### M1 — Trustworthy personal memory
+
+**Partial · first acceptance test.** Capture a thought without assigning a project, category or date. Keep its source and leave it free of deadlines.
+
+| Capability | Evidence and remaining work |
+| --- | --- |
+| Capture and recall | Implemented local SQLite persistence, CLI and web capture, recent items, full-text search, semantic indexing, source filters and provenance for messages and artifacts. Verify the complete restart path. |
+| Knowledge organization | Implemented journals, project context and project synthesis. People and alias links are partial. Richer relationships belong to M2. |
+| Startup and recovery | Early [argument dispatch](../crates/veld/src/main.rs) and [flag tests](../crates/veld/tests/cli_flags.rs) are present. [Backup packs](user/backup-and-restore.md) support creation, inspection, verification and manual restore. Prove recovery on a fresh synthetic store. |
+| Privacy | Authenticated routes, capability checks, secret mediation, audit, redaction and writeback safeguards exist. Verify source opt-in, pause, inspection, correction, export and deletion through derived indexes. Personal processing must wait if local indexing, transcription or reasoning is unavailable. |
+
+**Exit test.** In a disposable offline environment without personal paths, credentials or integrations, capture one unique fictional phrase. Confirm it once, fully quit, reopen the same store, then search by exact marker and descriptive words. Compare identity, text and source. Restore a backup separately and repeat. Verify correction and deletion remove stale search results. Stop on external access or unexpected writes. Live startup requires separate authorization.
+
+### M2 — Return to an idea
+
+**Partial.** Retrieval exists. [Weekly synthesis](../crates/veld/src/services/synthesis.rs) counts captures toward eligibility but leaves the fetched content unused in the synthesis body. A weekly artifact alone does not prove rediscovery.
+
+**Next.** Connect an old note to a new one, cite both and explain why now. Offer at most one useful weekly connection. Stay quiet when evidence is weak. Explore richer graph relationships after the simple comparison works.
+
+**Exit test.** Use a related pair and a plausible distractor. Verify source accuracy, disagreement and distinct consequences for “keep thinking”, “leave it alone”, “forget this” and “make a task”. Only the last may open an M5 preview. No choice silently delegates work. Reuse this case in M7.
+
+### M3 — A daily companion
+
+**Partial.** The [daily loop](user/daily-use.md) has morning orientation, standup, overdue review, planning profiles, check-ins, current context, availability, risk and uncertainty, reflow, nudges, suggestions and evening review.
+
+- **Implemented.** Now, Inbox, Threads and System cover current work, intake, conversations and configuration. Commitments support scheduling, recurrence and completion. [Local tasks](tickets/phase-7/068-local-task-runtime-without-todoist.md) work without Todoist. Web and iPhone support task creation and editing.
+- **Implemented.** Persistent multimodal conversations, context grounding, operator profiles, local model and OpenAI configuration, call mode, readiness diagnostics, retry, cancellation and capability visibility. Provider availability grants no permission to export private context.
+- **To prove.** Ask what deserves attention at waking. Explain interruptions, honor quiet periods and “less of this”, allow an evening handoff and quietly expire missed check-ins. Preserve deliberate commitments separately from disposable prompts.
+
+**Exit test.** Simulate a day and a month away. Return directly to a meaningful idea with its original context. Confirm missed prompts stay expired. Measure interruptions and review time before claiming the routine saves attention.
+
+### M4 — Voice and device continuity
+
+**Partial.** The daemon, CLI and responsive web client are the strongest baseline. [Apple work](tickets/apple/README.md) includes iPhone task and composer controls, inline microphone, Watch glance and voice controls, bedtime wind-down, sleep and wake signals, AlarmKit and a morning briefing. iPad layout, accessibility, native settings and physical-device polish still need review.
+
+The [voice implementation](#phase-7-hybrid-duplex-voice-runtime) includes a Rust engine, simulated turns, interruption, cancellation and recovery. Apple owns audio sessions and permissions. Phone enrollment, LAN discovery, Tailscale support and companion refresh exist. Watch stays a compact companion. Full multi-device conflict resolution remains partial.
+
+**Exit test.** Prove live duplex interruption and recovery on iPhone, paired Watch handoff, [alarm stop and snooze through spoken briefing](tickets/apple/057-ios-alarmkit-device-proof.md), offline reconciliation and phone revocation followed by repair. Record device and OS evidence separately from simulator results.
+
+### M5 — Trusted delegation
+
+**Partial.** Manual workflows, skills, policy and grant checks, tool execution, durable runs, artifacts, dry runs, traces, replay, supervised Connect instances, leases and termination exist. The [agent CLI](tickets/phase-8/053-agent-native-cli-contract.md), Rust SDK, protocol fixtures and sandbox host contract provide a foundation. Wider SDK transports, direct WASM embedding and a possible Idvisor workspace through Zellij remain future work.
+
+**Exit test.** Preview the smallest payload, destination, agent and scope. Require explicit approval before sending. A Paperclip handoff may contain the selected deliverable only. Keep raw memories, health data, conversations, private reasons and research journals out of hosted prompts, tickets and logs. Retry without duplication, attach status to the original idea by opaque ID, retain a local receipt and prove revocation blocks future access. Identify copies already shared.
+
+### M6 — Knowledge sources and portability
+
+**Partial.** [Integration guide](user/integrations/README.md) describes setup and write limits. No account connection is implied.
+
+| Area | Present today | Remaining or optional |
+| --- | --- | --- |
+| Calendar and tasks | Google Calendar OAuth, optional Todoist sync, scoped writeback and conflicts | Broader ordering and conflict resolution across clients |
+| Local sources | ICS, notes, vaults and snapshots of tasks, activity, health, Git, messages, reminders and transcripts | More reliable Apple exports and background ingestion |
+| External actions | Bounded GitHub issue actions, email drafts and confirmed sending, Apple Reminders write boundary | Verify each provider's permissions, conflict reporting and withdrawal independently |
+| [Backlog](../.planning/BACKLOG.md) | Candidate ideas only | BL-001 Home Assistant, BL-002 Contacts, Drive, Docs, Sheets, broader Gmail, Gemini and document pickers, BL-003 model routing and budget discovery, BL-004 file and credential handoff, BL-005 reading and media tracking |
+| Portability | Manual backup and local exports | [NAS and cold storage](future/nas-backup-and-cold-storage-export-spec.md), [desktop packaging](tauri-desktop-spec.md) |
+
+**Exit test.** For each promoted source, show where data came from, how fresh it is, what may leave the device and how to disconnect it. Demonstrate continued local use after disconnection. Keep writeback disabled by default.
+
+## Independent cognition
+
+### M7 — A familiar with an inquiry of its own
+
+**Parallel track · planned experiments, implemented evaluation tools.** Deterministic day simulation, model-based evaluation, run artifacts and traces are available. These tools have yet to demonstrate independent inquiry or continuity. Follow the [supervised modification contract](cognitive-agent-architecture/cognition/self-awareness-and-supervised-self-modification.md).
+
+| Milestone | Question and acceptance evidence |
+| --- | --- |
+| M7.1 · Compare perspectives alongside M1–M2 | Freeze fictional memories with a true connection, a misleading similarity and a correction. Compare one model with two independent perspectives under equal resource limits. Measure citation accuracy, useful novelty, unsupported claims, revision after correction, interruption burden and compute cost. Preserve dissent and null results. |
+| M7.2 · Maintain a perspective alongside M2–M3 | Separate the person's world, shared history and Vel's evolving perspective. Distinguish observations, quotations, inferences and speculation. In a private research journal, record a question Vel originated, evidence it pursued, what changed its view and what remains uncertain. Recheck after a simulated absence. |
+| M7.3 · Test continuity alongside M3–M4 | Keep one recognizable conversational presence. Compare a primary model with tools, durable perspectives and temporary groups. Preserve minority objections that change decisions. Repeat the baseline after a model change. Treat personality and continuity as research questions. Neither establishes subjective experience. |
+| M7.4 · Recommend changes alongside M5 | Record hypothesis, baseline, changed variable, outcome, objections, recommendation and rollback. Vel may challenge a plan or recommend rejecting an upgrade. Restore the prior snapshot and verify it. Adoption, permissions, spending and deployment remain human decisions. |
+
+**Operating limits.** Use an explicit local resource allowance, disposable workspaces, synthetic inputs, no production credentials and no network by default. Stop at the limit. Preserve negative results. A roadmap entry grants no execution or spending authority. Independent Mimesis evaluation, including harms and null results, requires separate consent.
+
+**Exit test.** Can Vel show an inquiry it chose, trace its reasoning to evidence, revise a claim after correction and explain why it would keep or reject a change? Review this independently of whether the personal-use track has shipped.
+
+## Distribution
+
+### M8 — Productization decision
+
+**Unscheduled.** Consider an Opertus product only after repeated personal use succeeds. Commercial use and research participation require separate choices. Candidates include simpler installation and onboarding, linked-device identity and hosted authentication (BL-006), optional [hosted signalling, backup and dashboard](future/hosted-v1-signalling-backup-dashboard-spec.md), multi-transport mesh routing and capability sync, SDK and sandbox hardening, and independent usability testing.
+
+**Decision test.** Can a new user install, understand, recover and benefit from Vel without engineering assistance or surrendering control of local data?
+
+## Maintaining the roadmap
+
+Update the relevant milestone here whenever priorities, scope or evidence change. Record the revision, exact result, test environment, remaining gap and next acceptance check. Link a ticket or report for reproduction. Keep synthetic, simulator, physical-device and repeated-use results distinct. When evidence conflicts, mark the disputed capability partial until reconciled.
+
+Release archives, GSD records, proposals, tickets and task boards supply evidence and execution details. Resolve conflicts here. The engineering sections below retain original phase IDs and contracts. Their historical queue order does not schedule current work.
+
+## Release history
+
+| Release or revision | Reconciled outcome |
+| --- | --- |
+| v0.1–0.4.x | Initial archive, daily MVP, canonical Now and client mesh, then shell and UI conformance |
+| v0.5–0.5.2 | Core rewrite, governed writes, client reconnection and operator surfaces |
+| v0.5.3–0.5.6 | Design system, web implementation, API and interaction polish, then single-node MVP |
+| v0.5.7 | Voice deferred in this release. Later Phase 7 implemented the engine and partial device bridges |
+| v0.5.8 / GSD M001 | Planning compatibility bridge closed. Full tool equivalence remains unproven. M001 is unrelated to personal-use M1 |
+| Subsequent work | Architecture cleanup, local tasks, wake and sleep loops, Apple UX and agent CLI. See [tickets](tickets/README.md) and [release records](../.planning/MILESTONES.md) |
+| December recovery | `3019b91d` restored responsive layout, error nudges and writeback safeguards. `1ed1f1e2` corrected message destinations and regression tests. `a7f23d6c` handles arguments before normal startup. Prior isolated checks do not certify the combined live system |
 
 ## High-Level Status Summary
+
+Historical architecture baseline. The outcome milestones above govern current priorities.
 
 | Phase | Status | Focus |
 | :--- | :--- | :--- |
@@ -16,27 +132,27 @@
 | **Phase 4** | **[CLOSED / RE-SCOPED]** | Semantic/broker/protocol baselines shipped; unfinished graph expansion, direct WASM guest runtime, and external SDK transport work moved to Phases 6 and 8. |
 | **Phase 5** | **[COMPLETE / FOLLOW-UPS PLANNED]** | Local harness and operator runtime MVP shipped; post-MVP conversational-agent usability hardening is queued. |
 
-Milestones `v0.2` and `v0.3` are now archived in [`.planning/milestones/v0.2-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.2-ROADMAP.md) and [`.planning/milestones/v0.3-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.3-ROADMAP.md). `0.4.x`, `0.5`, `0.5.1`, and `0.5.2` are now closed. `0.5.2` completed the operator-surface embodiment line on top of the frozen `0.5` backend and truthful `0.5.1` client boundary:
+Milestones `v0.2` and `v0.3` are now archived in [`.planning/milestones/v0.2-ROADMAP.md`](../.planning/milestones/v0.2-ROADMAP.md) and [`.planning/milestones/v0.3-ROADMAP.md`](../.planning/milestones/v0.3-ROADMAP.md). `0.4.x`, `0.5`, `0.5.1`, and `0.5.2` are now closed. `0.5.2` completed the operator-surface embodiment line on top of the frozen `0.5` backend and truthful `0.5.1` client boundary:
 
-- [`.planning/milestones/v0.5-core-rewrite/ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.5-core-rewrite/ROADMAP.md)
-- [`.planning/milestones/v0.5-core-rewrite/65-MILESTONE-EVIDENCE.md`](/home/jove/code/vel/.planning/milestones/v0.5-core-rewrite/65-MILESTONE-EVIDENCE.md)
-- [`.planning/milestones/v0.5.1-client-reconnection/ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.5.1-client-reconnection/ROADMAP.md)
-- [`docs/cognitive-agent-architecture/architecture/0.5.1-truthful-surface-doctrine.md`](/home/jove/code/vel/docs/cognitive-agent-architecture/architecture/0.5.1-truthful-surface-doctrine.md)
-- [`.planning/milestones/v0.5.1-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.5.1-ROADMAP.md)
-- [`.planning/v0.5.1-MILESTONE-AUDIT.md`](/home/jove/code/vel/.planning/v0.5.1-MILESTONE-AUDIT.md)
-- [`.planning/milestones/v0.5.2-ROADMAP.md`](/home/jove/code/vel/.planning/milestones/v0.5.2-ROADMAP.md)
-- [`.planning/v0.5.2-MILESTONE-AUDIT.md`](/home/jove/code/vel/.planning/v0.5.2-MILESTONE-AUDIT.md)
-- [`docs/cognitive-agent-architecture/architecture/0.5.2-operator-surface-doctrine.md`](/home/jove/code/vel/docs/cognitive-agent-architecture/architecture/0.5.2-operator-surface-doctrine.md)
-- [`docs/cognitive-agent-architecture/architecture/0.5.2-apple-client-handoff.md`](/home/jove/code/vel/docs/cognitive-agent-architecture/architecture/0.5.2-apple-client-handoff.md)
+- [`.planning/milestones/v0.5-core-rewrite/ROADMAP.md`](../.planning/milestones/v0.5-core-rewrite/ROADMAP.md)
+- [`.planning/milestones/v0.5-core-rewrite/65-MILESTONE-EVIDENCE.md`](../.planning/milestones/v0.5-core-rewrite/65-MILESTONE-EVIDENCE.md)
+- [`.planning/milestones/v0.5.1-client-reconnection/ROADMAP.md`](../.planning/milestones/v0.5.1-client-reconnection/ROADMAP.md)
+- [`docs/cognitive-agent-architecture/architecture/0.5.1-truthful-surface-doctrine.md`](cognitive-agent-architecture/architecture/0.5.1-truthful-surface-doctrine.md)
+- [`.planning/milestones/v0.5.1-ROADMAP.md`](../.planning/milestones/v0.5.1-ROADMAP.md)
+- [`.planning/v0.5.1-MILESTONE-AUDIT.md`](../.planning/v0.5.1-MILESTONE-AUDIT.md)
+- [`.planning/milestones/v0.5.2-ROADMAP.md`](../.planning/milestones/v0.5.2-ROADMAP.md)
+- [`.planning/v0.5.2-MILESTONE-AUDIT.md`](../.planning/v0.5.2-MILESTONE-AUDIT.md)
+- [`docs/cognitive-agent-architecture/architecture/0.5.2-operator-surface-doctrine.md`](cognitive-agent-architecture/architecture/0.5.2-operator-surface-doctrine.md)
+- [`docs/cognitive-agent-architecture/architecture/0.5.2-apple-client-handoff.md`](cognitive-agent-architecture/architecture/0.5.2-apple-client-handoff.md)
 
-Planning notation from this point forward:
+Engineering identifiers
 
 - shipped releases use semver, for example `0.3.0`
 - in-flight roadmap work stays inside a release line, for example `0.5.0-beta`
 - execution slices may be referenced as `<major>.<minor>.<phase>.<plan>`, for example `0.5.57.1`
 - the existing integer phase directories remain valid historical identifiers and should not be renumbered retroactively
 
-Durable product authority for the shipped MVP starts with `docs/product/mvp-operator-loop.md`, while post-`v0.2` `Now` behavior is now governed by `docs/product/now-surface-canonical-contract.md`. Durable architecture authority continues in `docs/cognitive-agent-architecture/architecture/cross-surface-core-and-adapters.md` and `docs/cognitive-agent-architecture/architecture/now-surface-rust-core-contract.md`.
+The shipped MVP is described in `docs/product/mvp-operator-loop.md`, while post-`v0.2` `Now` behavior is now governed by `docs/product/now-surface-canonical-contract.md`. Durable architecture authority continues in `docs/cognitive-agent-architecture/architecture/cross-surface-core-and-adapters.md` and `docs/cognitive-agent-architecture/architecture/now-surface-rust-core-contract.md`.
 
 Current platform-surface migration priority is iPhone/iOS web ergonomics first, iPad split-shell ergonomics second, and Apple Watch only as a reduced edge client. The watch surface is intentionally limited to active nudges, compact state, quick capture/signals, and keyboard or voice-transcript append into an existing active thread. It must not grow watch-local synthesis, policy, planner logic, project/settings administration, broad thread management, or credential/tool authority; unsupported follow-through should hand off to iPhone or Mac. Active implementation details live in `docs/tickets/phase-5/039-webui-ios-ipados-watch-plan.md`, and the durable watch boundary lives in `docs/cognitive-agent-architecture/apple/apple-watch-edge-client-contract.md`.
 
@@ -56,10 +172,9 @@ Current platform-surface migration priority is iPhone/iOS web ergonomics first, 
 9.  **Local LLM Eval Harness**: Automated verification of agent reasoning using a "Judge" model, paired with deterministic and execution-backed checks.
 
 ---
-## Architecture Lock-In Queue (Execute First, Parallelizable)
+## Architecture lock-in history
 
-Before broad implementation expansion, run the architecture-first queue in `docs/tickets/architecture-first-parallel-queue.md`.
-Use the phase execution boards for current lane ownership and write-scope boundaries:
+The original queue in `docs/tickets/architecture-first-parallel-queue.md` used these execution boards for scope and ownership.
 - `docs/tickets/phase-2/parallel-execution-board.md`
 - `docs/tickets/phase-3/parallel-execution-board.md`
 - `docs/tickets/phase-4/parallel-execution-board.md`
@@ -372,11 +487,11 @@ Phase 7 reopens the deferred duplex voice line ahead of broad WASM sandbox work.
 *   *Ticket*: `047-proving-adapter-duplex-loop.md`
 *   *Status*: shipped — a `veld` fake-audio harness now drives the portable speech engine through duplex turn, barge-in, cancellation, recovery, and terminal paths before iOS/watch bridge closeout claims.
 
-### 7.4 iOS Duplex Bridge Real-Device Proof **[PLANNED]**
+### 7.4 iOS Duplex Bridge Real-Device Proof **[IN PROGRESS]**
 *   *Ticket*: `048-ios-duplex-bridge-device-proof.md`
 *   *Status*: in progress — backend and `VelAPI` now expose an authenticated typed event-batch seam for shared duplex semantics, VeliOS emits bounded lifecycle events into that seam, and the iOS simulator app target builds; physical iPhone evidence remains before closeout.
 
-### 7.5 Watch Duplex Proxy Companion Proof **[PLANNED]**
+### 7.5 Watch Duplex Proxy Companion Proof **[IN PROGRESS]**
 *   *Ticket*: `049-watch-duplex-proxy-companion-proof.md`
 *   *Status*: in progress — VelWatch now emits bounded watch-proxy lifecycle events into the shared duplex event seam through `VelAPI`, and the watch simulator app target builds; paired-device or physical watch evidence remains before closeout.
 

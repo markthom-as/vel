@@ -1,5 +1,7 @@
 # Vel
 
+> Historical planning record. Current priorities, milestones and implementation status live in the [Vel master plan](../docs/MASTER_PLAN.md). References to active work below describe the recorded release.
+
 ## What This Is
 
 Vel is a local-first personal cognition runtime centered on a strict daily operator loop. It runs as a daemon (`veld`) that captures, recalls, orients the operator, and supports supervised continuation through bounded thread flows. Operators interact through CLI (`vel`), the web client, and Apple clients over the same Rust-owned product core.

@@ -9,29 +9,9 @@ Vel is a **local-first personal executive system** and **autonomous cognition ru
 
 ---
 
-## 🚀 The Master Plan
+## Roadmap
 
-Vel’s architecture program through Phases 1-4 established the current baseline. Some unfinished original-scope items from historical Phase 2 and Phase 4 were explicitly re-scoped into Phase 5+ work. Active future work begins at Phase 5 in the planning roadmap.
-
-1.  **Phase 1: Foundations** — Monolith decomposition, modular storage, and typed context. **[COMPLETE]**
-2.  **Phase 2: Swarm & Sync** — Closed historical baseline; residual ordering/onboarding/connect work moved forward. **[CLOSED / RE-SCOPED]**
-3.  **Phase 3: Verification** — Deterministic simulation, reasoning evals, and tracing. **[COMPLETE]**
-4.  **Phase 4: Autonomy** — Closed historical baseline; residual graph/sandbox transport work moved forward. **[CLOSED / RE-SCOPED]**
-5.  **Phase 5+: Product Direction** — `Now + Inbox`, projects, write-back, Apple loops, supervised execution, and backup-first trust. **[ACTIVE]**
-
-**Full Roadmap & Status**: [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md)  
-**Active Tickets**: [docs/tickets/README.md](docs/tickets/README.md)
-
----
-
-## Current Status (MVP)
-
-The active roadmap is now focused on post-architecture product work beginning at Phase 5.
-
-- **Implemented**: Capture storage (CLI/Web), Lexical search (FTS5), Commitment CRUD, SQLite migration engine, Context runs (Today/Morning/End-of-Day), and Cluster worker heartbeats.
-- **Active Development**: `Now + Inbox` core, project substrate, safe write-back, Apple action loops, and coding-centric supervised execution.
-
----
+The [Vel master plan](docs/MASTER_PLAN.md) is the single source of truth for product direction, priorities, milestones and implementation status. Follow [personal use](docs/MASTER_PLAN.md#personal-use) and [independent cognition](docs/MASTER_PLAN.md#independent-cognition) in parallel. The [ticket index](docs/tickets/README.md) contains supporting engineering work.
 
 ## Getting Started
 

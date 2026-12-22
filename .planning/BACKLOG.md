@@ -4,14 +4,11 @@
 
 ## Authority
 
-- `ROADMAP.md` is the authoritative priority order for committed phase work.
-- `PROJECT.md` is the authoritative product-direction summary and accepted decision record.
-- `BACKLOG.md` is the authoritative list of non-phase future work.
-- `.planning/todos/pending/*.md` remains the execution-ready micro-task queue for GSD workflows.
+[The master plan](../docs/MASTER_PLAN.md) owns product direction, priorities and status. This file preserves candidate detail and original intake context. Record promotion decisions in the master plan.
 
 ## Operating Rules
 
-- Do not duplicate work here if it already has a committed home in `ROADMAP.md`.
+- Do not duplicate work here if it already has a committed home in the master plan.
 - Add backlog items here when they are real candidate work but not yet assigned to a phase.
 - Promote an item out of this file when one of these becomes true:
   - it is scheduled into a roadmap phase
