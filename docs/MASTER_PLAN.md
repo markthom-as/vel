@@ -174,7 +174,7 @@ Current platform-surface migration priority is iPhone/iOS web ergonomics first, 
 9.  **Local LLM Eval Harness**: Automated verification of agent reasoning using a "Judge" model, paired with deterministic and execution-backed checks.
 
 ---
-## Architecture lock-in history
+## Architecture Lock-In Queue (historical)
 
 The original queue in `docs/tickets/architecture-first-parallel-queue.md` used these execution boards for scope and ownership.
 - `docs/tickets/phase-2/parallel-execution-board.md`
