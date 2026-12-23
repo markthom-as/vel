@@ -92,6 +92,10 @@ The [voice implementation](#phase-7-hybrid-duplex-voice-runtime) includes a Rust
 
 **Operating limits.** Use an explicit local resource allowance, disposable workspaces, synthetic inputs, no production credentials and no network by default. Stop at the limit. Preserve negative results. A roadmap entry grants no execution or spending authority. Independent Mimesis evaluation, including harms and null results, requires separate consent.
 
+**V02 · Synthetic scoring verified.** Against `26a3a8e608d9c4c65922f5012f533fa8f351a53f`, the [standard-library scoring checks](../tests/vel_backlog/test_v02_scoring.py) passed 14 unittest cases offline with Python 3.13.5. Reproduce with `python3 -I -S -m unittest discover -s tests/vel_backlog -v` using an installed native interpreter. The checks reuse fictional fixture V1, require exact A/B citations, reject C as support and require D to change the venue to the library while retaining the observatory as beneficiary. All 14 cases also passed in an isolated offline Linux review. These controls score structured answers only. They do not evaluate arbitrary prose or demonstrate model cognition.
+
+The test module specifies equal per-arm input, output, call and time ceilings for a later one-versus-two comparison, retaining both answers and dissent without a model judge. No inference or comparison was run. The next M7.1 check requires separate authorization to compare both approaches and record actual costs, novelty, unsupported claims and interruptions. Adoption remains open. Personal-use evidence is unchanged.
+
 **Exit test.** Can Vel show an inquiry it chose, trace its reasoning to evidence, revise a claim after correction and explain why it would keep or reject a change? Review this independently of whether the personal-use track has shipped.
 
 ## Distribution
