@@ -82,17 +82,31 @@ pub(crate) async fn upsert_capture_record_in_tx(
     .await
 }
 
-async fn upsert_message_record_in_tx(
-    tx: &mut Transaction<'_, Sqlite>,
-    message_id: &str,
-    conversation_id: &str,
-    role: &str,
-    kind: &str,
-    content_json: &str,
+struct MessageIndexInput<'a> {
+    message_id: &'a str,
+    conversation_id: &'a str,
+    role: &'a str,
+    kind: &'a str,
+    content_json: &'a str,
     status: Option<String>,
     importance: Option<String>,
     occurred_at: i64,
+}
+
+async fn upsert_message_record_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    input: MessageIndexInput<'_>,
 ) -> Result<bool, StorageError> {
+    let MessageIndexInput {
+        message_id,
+        conversation_id,
+        role,
+        kind,
+        content_json,
+        status,
+        importance,
+        occurred_at,
+    } = input;
     let Some(content_text) = message_content_text(kind, content_json)? else {
         return Ok(false);
     };
@@ -124,20 +138,37 @@ async fn upsert_message_record_in_tx(
     Ok(true)
 }
 
-async fn upsert_artifact_record_in_tx(
-    tx: &mut Transaction<'_, Sqlite>,
-    artifact_id: &str,
-    artifact_type: &str,
+struct ArtifactIndexInput<'a> {
+    artifact_id: &'a str,
+    artifact_type: &'a str,
     title: Option<String>,
     mime_type: Option<String>,
-    storage_kind: &str,
-    privacy_class: &str,
-    sync_class: &str,
+    storage_kind: &'a str,
+    privacy_class: &'a str,
+    sync_class: &'a str,
     content_hash: Option<String>,
     size_bytes: Option<i64>,
-    metadata_json: &str,
+    metadata_json: &'a str,
     occurred_at: i64,
+}
+
+async fn upsert_artifact_record_in_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    input: ArtifactIndexInput<'_>,
 ) -> Result<bool, StorageError> {
+    let ArtifactIndexInput {
+        artifact_id,
+        artifact_type,
+        title,
+        mime_type,
+        storage_kind,
+        privacy_class,
+        sync_class,
+        content_hash,
+        size_bytes,
+        metadata_json,
+        occurred_at,
+    } = input;
     let metadata = serde_json::from_str::<Value>(metadata_json)?;
     let Some(content_text) = artifact_index_text(
         artifact_type,
@@ -182,7 +213,7 @@ pub(crate) async fn upsert_project_record_in_tx(
     tx: &mut Transaction<'_, Sqlite>,
     project: &ProjectRecord,
 ) -> Result<(), StorageError> {
-    let content_text = vec![
+    let content_text = [
         project.name.clone(),
         project.slug.clone(),
         project.family.to_string(),
@@ -577,14 +608,16 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     for row in messages {
         if upsert_message_record_in_tx(
             &mut tx,
-            &row.try_get::<String, _>("id")?,
-            &row.try_get::<String, _>("conversation_id")?,
-            &row.try_get::<String, _>("role")?,
-            &row.try_get::<String, _>("kind")?,
-            &row.try_get::<String, _>("content_json")?,
-            row.try_get("status")?,
-            row.try_get("importance")?,
-            row.try_get("occurred_at")?,
+            MessageIndexInput {
+                message_id: &row.try_get::<String, _>("id")?,
+                conversation_id: &row.try_get::<String, _>("conversation_id")?,
+                role: &row.try_get::<String, _>("role")?,
+                kind: &row.try_get::<String, _>("kind")?,
+                content_json: &row.try_get::<String, _>("content_json")?,
+                status: row.try_get("status")?,
+                importance: row.try_get("importance")?,
+                occurred_at: row.try_get("occurred_at")?,
+            },
         )
         .await?
         {
@@ -616,17 +649,19 @@ pub(crate) async fn rebuild_index(pool: &SqlitePool) -> Result<u64, StorageError
     for row in artifacts {
         if upsert_artifact_record_in_tx(
             &mut tx,
-            &row.try_get::<String, _>("artifact_id")?,
-            &row.try_get::<String, _>("artifact_type")?,
-            row.try_get("title")?,
-            row.try_get("mime_type")?,
-            &row.try_get::<String, _>("storage_kind")?,
-            &row.try_get::<String, _>("privacy_class")?,
-            &row.try_get::<String, _>("sync_class")?,
-            row.try_get("content_hash")?,
-            row.try_get("size_bytes")?,
-            &row.try_get::<String, _>("metadata_json")?,
-            row.try_get("updated_at")?,
+            ArtifactIndexInput {
+                artifact_id: &row.try_get::<String, _>("artifact_id")?,
+                artifact_type: &row.try_get::<String, _>("artifact_type")?,
+                title: row.try_get("title")?,
+                mime_type: row.try_get("mime_type")?,
+                storage_kind: &row.try_get::<String, _>("storage_kind")?,
+                privacy_class: &row.try_get::<String, _>("privacy_class")?,
+                sync_class: &row.try_get::<String, _>("sync_class")?,
+                content_hash: row.try_get("content_hash")?,
+                size_bytes: row.try_get("size_bytes")?,
+                metadata_json: &row.try_get::<String, _>("metadata_json")?,
+                occurred_at: row.try_get("updated_at")?,
+            },
         )
         .await?
         {

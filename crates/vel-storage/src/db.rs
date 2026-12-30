@@ -1050,6 +1050,8 @@ impl Storage {
         execution_contexts_repo::get_execution_context(self.pool(), project_id).await
     }
 
+    // Preserve the existing storage API and explicit persisted field mapping.
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_execution_handoff(
         &self,
         project_id: &ProjectId,
@@ -1135,6 +1137,8 @@ impl Storage {
         execution_handoffs_repo::get_execution_handoff(self.pool(), handoff_id).await
     }
 
+    // Preserve the existing storage API and explicit persisted field mapping.
+    #[allow(clippy::too_many_arguments)]
     pub async fn persist_backup_run(
         &self,
         backup_id: &str,
@@ -1167,6 +1171,8 @@ impl Storage {
         backup_runs_repo::get_backup_run(self.pool(), backup_id).await
     }
 
+    // Preserve the existing storage API and explicit persisted field mapping.
+    #[allow(clippy::too_many_arguments)]
     pub async fn persist_backup_export_run(
         &self,
         export_id: &str,
@@ -1335,6 +1341,8 @@ impl Storage {
             .await
     }
 
+    // Preserve the existing storage API and explicit persisted field mapping.
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_daily_session_state(
         &self,
         session_id: &str,
@@ -1380,6 +1388,8 @@ impl Storage {
             .await
     }
 
+    // Preserve the existing storage API and explicit persisted field mapping.
+    #[allow(clippy::too_many_arguments)]
     pub async fn update_execution_handoff_review(
         &self,
         handoff_id: &str,
