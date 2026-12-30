@@ -15,7 +15,28 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
         with:
+          # The repository's rust-toolchain.toml overrides rustup's default.
+          # Provision LLVM for the same compiler that make ci actually uses.
+          toolchain: "1.90.0"
           components: rustfmt, clippy, llvm-tools-preview
+
+      - name: Verify active Rust coverage tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(rustc -vV)"
+          printf '%s\n' "$version"
+          test "$(sed -n 's/^release: //p' <<<"$version")" = "1.90.0"
+          host="$(sed -n 's/^host: //p' <<<"$version")"
+          test -n "$host"
+          sysroot="$(rustc --print sysroot)"
+          test -n "$sysroot"
+          llvm="$sysroot/lib/rustlib/$host/bin"
+          test -x "$llvm/llvm-cov"
+          test -x "$llvm/llvm-profdata"
+          "$llvm/llvm-cov" --version
+          "$llvm/llvm-profdata" --version
+          printf 'LLVM_COV=%s\nLLVM_PROFDATA=%s\n' "$llvm/llvm-cov" "$llvm/llvm-profdata" >> "$GITHUB_ENV"
 
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
