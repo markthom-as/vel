@@ -11,6 +11,8 @@ struct ContentView: View {
     @State private var cachedNow: VelAPI.NowData?
     @State private var projects: [VelAPI.ProjectRecordData] = []
     @State private var linkedNodes: [VelAPI.LinkedNodeData] = []
+    @State private var actionInbox = InboxPresentation(actionItems: [], origin: .unavailable)
+    @State private var selectedActionID: String?
     @State private var captureText = ""
     @State private var commitmentText = ""
 
@@ -80,6 +82,48 @@ struct ContentView: View {
                     Text("This is the Mac triage lane. Urgent nudges and open commitments stay here; longer follow-through should move into the backend-owned continuity lanes.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Label(actionInbox.origin.label, systemImage: actionInbox.origin == .current ? "tray" : "clock")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    if actionInbox.items.isEmpty {
+                        Text(actionInbox.emptyLabel)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(actionInbox.items) { item in
+                        Button {
+                            selectedActionID = item.id
+                        } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: item.inboxSymbol)
+                                    .foregroundStyle(inboxTint(item.inboxTone))
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(item.title)
+                                        .fontWeight(selectedActionID == item.id ? .semibold : .regular)
+                                    Text("\(item.inboxKindLabel) · \(item.inboxStateLabel)")
+                                        .font(.caption)
+                                        .foregroundStyle(inboxTint(item.inboxTone))
+                                    if let project = actionProjectName(item) {
+                                        Text(project).font(.caption2).foregroundStyle(.secondary)
+                                    }
+                                    Text(item.inboxAge() ?? "Age unavailable")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .accessibilityHidden(true)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(selectedActionID == item.id ? .isSelected : [])
+                        .accessibilityHint("Shows backend-reported action details. Does not approve or execute.")
+                    }
                     ForEach(nudges.filter { $0.state == "active" || $0.state == "snoozed" }) { nudge in
                         VStack(alignment: .leading) {
                             Text(nudge.message)
@@ -182,8 +226,48 @@ struct ContentView: View {
             .navigationTitle("Vel")
             .refreshable { await load() }
         } detail: {
-            Text("Select an item or pull to refresh.")
-                .foregroundStyle(.secondary)
+            if let item = actionInbox.items.first(where: { $0.id == selectedActionID }) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Label(item.inboxKindLabel + " · " + item.inboxStateLabel, systemImage: item.inboxSymbol)
+                            .foregroundStyle(inboxTint(item.inboxTone))
+                            .font(.caption)
+                        Text(item.title).font(.title2.bold())
+                        Text(item.summary)
+                        if let project = actionProjectName(item) {
+                            Label(project, systemImage: "folder")
+                        }
+                        Text(item.inboxAge() ?? "Age unavailable").foregroundStyle(.secondary)
+                        Text(actionInbox.origin.label).foregroundStyle(.secondary)
+                        if let snoozedUntil = item.snoozed_until {
+                            Text("Backend snooze until \(snoozedUntil)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        if !item.evidence.isEmpty {
+                            Divider()
+                            Text("Reported evidence").font(.headline)
+                            ForEach(Array(item.evidence.enumerated()), id: \.offset) { entry in
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(entry.element.label)
+                                    Text(entry.element.source_kind).font(.caption).foregroundStyle(.secondary)
+                                    if let detail = entry.element.detail {
+                                        Text(detail).font(.caption)
+                                    }
+                                }
+                            }
+                        }
+                        Text("Read-only action details. No response or approval route is connected here.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                }
+            } else {
+                Text("Select an inbox action or refresh.")
+                    .foregroundStyle(.secondary)
+            }
         }
         .task {
             await store.checkReachability()
@@ -199,6 +283,8 @@ struct ContentView: View {
             cachedNow = store.offlineStore.cachedNow()
             projects = store.offlineStore.cachedProjects()
             linkedNodes = store.offlineStore.cachedLinkedNodes()
+            let savedActions = store.offlineStore.cachedActionItems()
+            actionInbox = InboxPresentation(actionItems: savedActions, origin: savedActions.isEmpty ? .unavailable : .cached)
             store.pendingActionCount = store.offlineStore.pendingActionCount()
         }
         do {
@@ -215,6 +301,9 @@ struct ContentView: View {
                 cachedNow = now ?? store.offlineStore.cachedNow()
                 projects = store.offlineStore.cachedProjects()
                 linkedNodes = store.offlineStore.cachedLinkedNodes()
+                let savedActions = store.offlineStore.cachedActionItems()
+                actionInbox = InboxPresentation(actionItems: savedActions, origin: savedActions.isEmpty ? .unavailable : .cached)
+                if !actionInbox.items.contains(where: { $0.id == selectedActionID }) { selectedActionID = nil }
                 store.pendingActionCount = store.offlineStore.pendingActionCount()
             }
         } catch {
@@ -229,6 +318,20 @@ struct ContentView: View {
                 linkedNodes = store.offlineStore.cachedLinkedNodes()
                 store.pendingActionCount = store.offlineStore.pendingActionCount()
             }
+        }
+    }
+
+    private func actionProjectName(_ item: ActionItemData) -> String? {
+        guard let id = item.project_id else { return nil }
+        return projects.first(where: { $0.id == id })?.name ?? "Project reference unavailable"
+    }
+
+    private func inboxTint(_ tone: InboxSemanticTone) -> Color {
+        switch tone {
+        case .neutral: return .secondary
+        case .attention: return .orange
+        case .blocked: return .red
+        case .review: return .accentColor
         }
     }
 
