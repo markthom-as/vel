@@ -164,4 +164,49 @@ describe('InboxView', () => {
     expect(screen.getByText('New item')).toBeInTheDocument()
     expect(screen.getByText('Opened item')).toBeInTheDocument()
   })
+  it('finds review requests locally and preserves only compatible queue and project filters', async () => {
+    const item = (id: string, title: string, kind: string, state: string, project_id: string, project_label: string, summary: string) => ({
+      id, message_id: 'msg_' + id, title, kind, state, project_id, project_label, summary,
+      surfaced_at: 1710000000, snoozed_until: null, confidence: null, conversation_id: null,
+      available_actions: [], evidence: [{ source_kind: 'intervention', source_id: 'private-evidence-token', label: 'hidden', detail: null }],
+    })
+    const rows = [
+      item('intv_a', 'Approve launch copy', 'review_request', 'active', 'alpha', 'Alpha', 'Marketing'),
+      item('intv_b', 'Review print proof', 'review_request', 'acknowledged', 'alpha', 'Alpha', 'Design feedback'),
+      item('intv_c', 'Ask for answer', 'follow_up', 'acknowledged', 'beta', 'Beta', 'Waiting for reply'),
+    ]
+    vi.mocked(api.apiGet).mockResolvedValue({ ok: true, data: rows, meta: { request_id: 'req_search' } } as never)
+    render(<InboxView />)
+    await screen.findByText('Approve launch copy')
+    const reads = vi.mocked(api.apiGet).mock.calls.length
+    const queue = screen.getByRole('group', { name: 'Queue state' })
+    const kinds = screen.getByRole('group', { name: 'Inbox kind' })
+    const projects = () => screen.getByRole('group', { name: 'Inbox project' })
+    fireEvent.click(within(queue).getByRole('button', { name: /New,/ }))
+    fireEvent.click(within(kinds).getByRole('button', { name: /^review request,/i }))
+    fireEvent.click(within(projects()).getByRole('button', { name: /^Alpha,/ }))
+    expect(screen.getByText('Approve launch copy')).toBeInTheDocument()
+    fireEvent.click(within(queue).getByRole('button', { name: /Opened,/ }))
+    expect(screen.getByText('Review print proof')).toBeInTheDocument()
+    expect(within(projects()).getByRole('button', { name: /^Alpha,/ })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(kinds).getByRole('button', { name: /^follow up,/i }))
+    expect(screen.getByText('Ask for answer')).toBeInTheDocument()
+    expect(screen.queryByText('Review print proof')).not.toBeInTheDocument()
+    expect(within(projects()).getByRole('button', { name: /^All projects,/ })).toHaveAttribute('aria-pressed', 'true')
+    const query = screen.getByRole('textbox', { name: 'Find inbox items' })
+    fireEvent.change(query, { target: { value: '  BETA reply ' } })
+    expect(screen.getByText('Ask for answer')).toBeInTheDocument()
+    expect(screen.getByText('Showing 1 of 3 queue items.')).toBeInTheDocument()
+    fireEvent.change(query, { target: { value: 'private-evidence-token' } })
+    expect(screen.getByText('No items match the current filters.')).toBeInTheDocument()
+    expect(screen.queryByText('Ask for answer')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }))
+    expect(query).toHaveValue('')
+    expect(screen.getByText('Approve launch copy')).toBeInTheDocument()
+    expect(screen.getByText('Review print proof')).toBeInTheDocument()
+    expect(screen.getByText('Ask for answer')).toBeInTheDocument()
+    expect(vi.mocked(api.apiGet).mock.calls).toHaveLength(reads)
+    expect(api.apiPost).not.toHaveBeenCalled()
+  })
+
 })
