@@ -300,49 +300,20 @@ pub(crate) async fn chat_readiness_summary(
 #[cfg(test)]
 mod tests {
     use super::chat_readiness_summary;
-    use crate::{policy_config::PolicyConfig, state::AppState};
+    use crate::{
+        llm::test_env::{is_isolated, run_isolated},
+        policy_config::PolicyConfig,
+        state::AppState,
+    };
     use std::{
         fs,
-        path::{Path, PathBuf},
-        time::{Duration, SystemTime, UNIX_EPOCH},
+        path::PathBuf,
+        time::{SystemTime, UNIX_EPOCH},
     };
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
-        process::Command,
     };
-
-    const CHILD_CASE: &str = "VEL_CHAT_READINESS_ISOLATED_CASE";
-
-    fn is_isolated(case: &str) -> bool {
-        std::env::var(CHILD_CASE).as_deref() == Ok(case)
-    }
-
-    // The settings and handshake paths both consult process environment.
-    // Other veld tests also change these keys; a mutex local to this module
-    // would not isolate them. Give each exact test its own environment and
-    // run only that test in a child, without copying host API keys or URLs.
-    async fn run_isolated(case: &str, dir: &Path, variables: &[(&str, &str)]) {
-        let test_module = module_path!().split_once("::").unwrap().1;
-        let filter = format!("{test_module}::{case}");
-        let mut command = Command::new(std::env::current_exe().unwrap());
-        command
-            .args(["--exact", &filter, "--nocapture", "--test-threads=1"])
-            .env_clear()
-            .env(CHILD_CASE, case)
-            .env("VEL_MODELS_DIR", dir)
-            .envs(variables.iter().copied())
-            .kill_on_drop(true);
-        let result = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
-        fs::remove_dir_all(dir).expect("isolated models fixture should be removed");
-        let output = result.expect("isolated readiness test timed out").unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("1 passed; 0 failed"),
-            "isolated readiness case {case} failed or did not run: {stdout}\n{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
 
     fn temp_models_dir(label: &str) -> PathBuf {
         let unique = SystemTime::now()
@@ -390,10 +361,11 @@ mod tests {
     async fn readiness_reports_missing_default_and_detected_env_profile_without_selecting_it() {
         let case =
             "readiness_reports_missing_default_and_detected_env_profile_without_selecting_it";
-        if !is_isolated(case) {
+        if !is_isolated(module_path!(), case) {
             let dir = temp_models_dir("env_unselected");
             fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
             run_isolated(
+                module_path!(),
                 case,
                 &dir,
                 &[
@@ -427,7 +399,7 @@ mod tests {
     #[tokio::test]
     async fn readiness_passes_for_explicit_env_profile_when_handshake_succeeds() {
         let case = "readiness_passes_for_explicit_env_profile_when_handshake_succeeds";
-        if !is_isolated(case) {
+        if !is_isolated(module_path!(), case) {
             let dir = temp_models_dir("env_selected");
             let base_url = openai_models_server().await;
             fs::write(
@@ -436,6 +408,7 @@ mod tests {
             )
             .unwrap();
             run_isolated(
+                module_path!(),
                 case,
                 &dir,
                 &[
@@ -465,7 +438,7 @@ mod tests {
     #[tokio::test]
     async fn readiness_reports_oauth_proxy_unavailable() {
         let case = "readiness_reports_oauth_proxy_unavailable";
-        if !is_isolated(case) {
+        if !is_isolated(module_path!(), case) {
             let dir = temp_models_dir("oauth_unavailable");
             fs::write(
                 dir.join("routing.toml"),
@@ -477,7 +450,7 @@ mod tests {
                 "id = \"oauth-openai\"\nprovider = \"openai_oauth\"\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"gpt-5.4\"\nenabled = true\nsupports_tools = true\nsupports_json = true\n",
             )
             .unwrap();
-            run_isolated(case, &dir, &[]).await;
+            run_isolated(module_path!(), case, &dir, &[]).await;
             return;
         }
         let state = test_state().await;
@@ -497,7 +470,7 @@ mod tests {
     #[tokio::test]
     async fn readiness_reports_local_provider_unreachable() {
         let case = "readiness_reports_local_provider_unreachable";
-        if !is_isolated(case) {
+        if !is_isolated(module_path!(), case) {
             let dir = temp_models_dir("local_unreachable");
             fs::write(
                 dir.join("routing.toml"),
@@ -509,7 +482,7 @@ mod tests {
                 "id = \"local-test\"\nprovider = \"llama_cpp\"\nbase_url = \"http://127.0.0.1:9/v1\"\nmodel = \"local\"\nenabled = true\nsupports_tools = true\nsupports_json = true\n",
             )
             .unwrap();
-            run_isolated(case, &dir, &[]).await;
+            run_isolated(module_path!(), case, &dir, &[]).await;
             return;
         }
         let state = test_state().await;

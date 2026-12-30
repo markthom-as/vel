@@ -1381,6 +1381,15 @@ async fn cluster_bootstrap_endpoint_returns_ok() {
 
 #[tokio::test]
 async fn cluster_workers_endpoint_returns_current_node_capacity() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            cluster_workers_endpoint_returns_current_node_capacity_fixture(),
+        )
+        .await;
+}
+
+async fn cluster_workers_endpoint_returns_current_node_capacity_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let config = AppConfig {
@@ -1518,6 +1527,15 @@ async fn sync_bootstrap_endpoint_returns_ok() {
 
 #[tokio::test]
 async fn sync_cluster_endpoint_returns_nodes_and_workers() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            sync_cluster_endpoint_returns_nodes_and_workers_fixture(),
+        )
+        .await;
+}
+
+async fn sync_cluster_endpoint_returns_nodes_and_workers_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let config = AppConfig {
@@ -1554,6 +1572,15 @@ async fn sync_cluster_endpoint_returns_nodes_and_workers() {
 
 #[tokio::test]
 async fn discovery_bootstrap_endpoint_strips_operator_state() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            discovery_bootstrap_endpoint_strips_operator_state_fixture(),
+        )
+        .await;
+}
+
+async fn discovery_bootstrap_endpoint_strips_operator_state_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     storage

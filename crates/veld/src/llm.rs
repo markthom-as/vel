@@ -493,33 +493,102 @@ pub async fn launch_openai_oauth_proxy(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{build_chat_router_from_models_dir, handshake_profile};
+pub(crate) mod test_env {
     use std::{
         fs,
         path::{Path, PathBuf},
-        time::{SystemTime, UNIX_EPOCH},
+        time::{Duration, SystemTime, UNIX_EPOCH},
     };
-    use vel_api_types::LlmProfileHandshakeRequestData;
+    use tokio::process::Command;
+    const CHILD_CASE: &str = "VEL_LLM_ISOLATED_CASE";
 
-    fn temp_models_dir(label: &str) -> PathBuf {
+    fn case_filter(module: &str, case: &str) -> String {
+        let test_module = module.split_once("::").unwrap().1;
+        format!("{test_module}::{case}")
+    }
+
+    pub(crate) fn is_isolated(module: &str, case: &str) -> bool {
+        std::env::var(CHILD_CASE).as_deref() == Ok(case_filter(module, case).as_str())
+    }
+
+    // The settings and handshake paths both consult process environment.
+    // Other veld tests also change these keys; a mutex local to this module
+    // would not isolate them. Give each exact test its own environment and
+    // run only that test in a child, without copying host API keys or URLs.
+    pub(crate) async fn run_isolated(
+        module: &str,
+        case: &str,
+        dir: &Path,
+        variables: &[(&str, &str)],
+    ) {
+        let filter = case_filter(module, case);
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command
+            .args(["--exact", &filter, "--nocapture", "--test-threads=1"])
+            .env_clear()
+            .env(CHILD_CASE, &filter)
+            .env("VEL_MODELS_DIR", dir)
+            .envs(variables.iter().copied())
+            .kill_on_drop(true);
+        let result = tokio::time::timeout(Duration::from_secs(60), command.output()).await;
+        fs::remove_dir_all(dir).expect("isolated models fixture should be removed");
+        let output = result.expect("isolated LLM test timed out").unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            output.status.success() && stdout.contains("1 passed; 0 failed"),
+            "isolated LLM case {case} failed or did not run: {stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    // Settings/router cases can create their TOML fixtures within the isolated
+    // child. The parent owns the directory and removes it after the test exit.
+    pub(crate) async fn models_dir(
+        module: &str,
+        case: &str,
+        variables: &[(&str, &str)],
+    ) -> Option<PathBuf> {
+        if is_isolated(module, case) {
+            return Some(PathBuf::from(
+                std::env::var_os("VEL_MODELS_DIR").expect("isolated models directory"),
+            ));
+        }
         let unique = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .expect("time should be monotonic")
+            .unwrap()
             .as_nanos();
-        let dir = std::env::temp_dir().join(format!("vel_llm_router_{label}_{unique}"));
-        fs::create_dir_all(&dir).expect("temp dir should be created");
-        dir
+        let dir = std::env::temp_dir().join(format!(
+            "vel_llm_case_{}_{unique}_{case}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).expect("temporary models directory");
+        run_isolated(module, case, &dir, variables).await;
+        None
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_chat_router_from_models_dir, handshake_profile, test_env};
+    use std::{fs, path::Path};
+    use vel_api_types::LlmProfileHandshakeRequestData;
 
     fn write_models_fixture(dir: &Path, routing: &str, profile: &str) {
         fs::write(dir.join("routing.toml"), routing).expect("routing fixture");
         fs::write(dir.join("oauth-openai.toml"), profile).expect("profile fixture");
     }
 
-    #[test]
-    fn build_chat_router_registers_local_openai_oauth_without_env_gate() {
-        let dir = temp_models_dir("oauth_localhost");
+    #[tokio::test]
+    async fn build_chat_router_registers_local_openai_oauth_without_env_gate() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "build_chat_router_registers_local_openai_oauth_without_env_gate",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         write_models_fixture(
             &dir,
             "[default]\nchat = \"oauth-openai\"\n",
@@ -538,9 +607,17 @@ mod tests {
         assert_eq!(profile_ids, vec!["oauth-openai".to_string()]);
     }
 
-    #[test]
-    fn build_chat_router_still_rejects_non_local_openai_oauth_profiles() {
-        let dir = temp_models_dir("oauth_remote");
+    #[tokio::test]
+    async fn build_chat_router_still_rejects_non_local_openai_oauth_profiles() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "build_chat_router_still_rejects_non_local_openai_oauth_profiles",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         write_models_fixture(
             &dir,
             "[default]\nchat = \"oauth-openai\"\n",
@@ -557,7 +634,15 @@ mod tests {
 
     #[tokio::test]
     async fn profile_health_uses_stored_openai_api_key() {
-        let dir = temp_models_dir("openai_api_health");
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "profile_health_uses_stored_openai_api_key",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(
             dir.join("routing.toml"),
             "[default]\nchat = \"openai-api\"\n",
@@ -596,7 +681,15 @@ mod tests {
 
     #[tokio::test]
     async fn openai_api_provider_uses_env_key_when_settings_secret_is_missing() {
-        let dir = temp_models_dir("openai_api_env");
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "openai_api_provider_uses_env_key_when_settings_secret_is_missing",
+            &[("VEL_LLM_OPENAI_API_KEY_OPENAI_API", "sk-env-test")],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(
             dir.join("routing.toml"),
             "[default]\nchat = \"openai-api\"\n",
@@ -614,22 +707,29 @@ mod tests {
             .find(|candidate| candidate.id == "openai-api")
             .unwrap();
 
-        std::env::set_var("VEL_LLM_OPENAI_API_KEY_OPENAI_API", "sk-env-test");
         let provider = super::provider_from_profile(None, &profile).unwrap();
-        std::env::remove_var("VEL_LLM_OPENAI_API_KEY_OPENAI_API");
 
         assert!(provider.is_some());
     }
 
-    #[test]
-    fn build_chat_router_does_not_autoroute_env_openai_profile_when_chat_route_is_unset() {
-        let dir = temp_models_dir("openai_api_env_autoroute");
+    #[tokio::test]
+    async fn build_chat_router_does_not_autoroute_env_openai_profile_when_chat_route_is_unset() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "build_chat_router_does_not_autoroute_env_openai_profile_when_chat_route_is_unset",
+            &[
+                ("OPENAI_API_KEY", "sk-env-test"),
+                ("VEL_OPENAI_BASE_URL", "http://127.0.0.1:9/v1"),
+            ],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
 
-        std::env::set_var("OPENAI_API_KEY", "sk-env-test");
         let (router, chat_profile_id, fallback_profile_id) =
             build_chat_router_from_models_dir(&dir, None);
-        std::env::remove_var("OPENAI_API_KEY");
 
         assert!(router.is_none());
         assert_eq!(chat_profile_id, None);
@@ -638,6 +738,15 @@ mod tests {
 
     #[tokio::test]
     async fn handshake_profile_returns_actionable_openai_oauth_error_when_proxy_is_missing() {
+        let Some(_dir) = test_env::models_dir(
+            module_path!(),
+            "handshake_profile_returns_actionable_openai_oauth_error_when_proxy_is_missing",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         let error = handshake_profile(&LlmProfileHandshakeRequestData {
             profile_id: Some("oauth-openai".to_string()),
             provider: "openai_oauth".to_string(),
