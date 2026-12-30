@@ -97,6 +97,18 @@ pub mod workflow_runner;
 pub mod write_intent_dispatch;
 pub mod writeback;
 
+// HTTP tests with synthetic cluster members must not discover the executor's
+// actual interfaces or peers. Scope this to the request future, never global env.
+#[cfg(test)]
+tokio::task_local! {
+    pub(crate) static ISOLATED_NETWORK_FIXTURE: ();
+}
+
+#[cfg(test)]
+pub(crate) fn isolated_network_fixture() -> bool {
+    ISOLATED_NETWORK_FIXTURE.try_with(|_| ()).is_ok()
+}
+
 pub async fn run_lan_discovery_responder(state: AppState) {
     lan_discovery::run_responder(state).await;
 }

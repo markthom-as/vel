@@ -99,6 +99,10 @@ pub(crate) async fn discover_peers(config: &AppConfig) -> Vec<TailscalePeer> {
 }
 
 async fn status() -> Option<TailscaleStatus> {
+    #[cfg(test)]
+    if crate::services::isolated_network_fixture() {
+        return None;
+    }
     let output = timeout(
         Duration::from_secs(2),
         Command::new("tailscale")

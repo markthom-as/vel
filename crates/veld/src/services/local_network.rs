@@ -4,6 +4,10 @@ use if_addrs::{get_if_addrs, IfAddr};
 use vel_config::AppConfig;
 
 pub(crate) fn discover_lan_base_url(config: &AppConfig) -> Option<String> {
+    #[cfg(test)]
+    if crate::services::isolated_network_fixture() {
+        return None;
+    }
     let host = select_private_ipv4(
         &get_if_addrs()
             .ok()?

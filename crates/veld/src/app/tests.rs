@@ -1840,11 +1840,20 @@ async fn cluster_validation_endpoint_queues_structured_work_request() {
 
 #[tokio::test]
 async fn validation_work_request_prefers_tailscale_remote_worker_when_available() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope((), validation_work_request_prefers_tailscale_remote_worker_when_available_fixture())
+        .await;
+}
+
+async fn validation_work_request_prefers_tailscale_remote_worker_when_available_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let app = build_app(
         storage.clone(),
-        AppConfig::default(),
+        AppConfig {
+            node_id: Some("vel-local".to_string()),
+            ..Default::default()
+        },
         test_policy_config(),
         None,
         None,
@@ -9695,6 +9704,12 @@ async fn chat_settings_return_effective_sync_preferences() {
 
 #[tokio::test]
 async fn cluster_bootstrap_can_disable_tailscale_preference_via_settings() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope((), cluster_bootstrap_can_disable_tailscale_preference_via_settings_fixture())
+        .await;
+}
+
+async fn cluster_bootstrap_can_disable_tailscale_preference_via_settings_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     storage
