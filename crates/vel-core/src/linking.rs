@@ -255,6 +255,9 @@ fn transport_hint_for_endpoint_kind(kind: TrustedNodeEndpointKind) -> &'static s
 }
 
 impl TrustBootstrapArtifactRecord {
+    // Keep this public constructor compatible with the existing bootstrap
+    // callers and explicit ordered transport slots; no route defaults change.
+    #[allow(clippy::too_many_arguments)]
     pub fn from_advertised_routes(
         artifact_id: String,
         trusted_node_id: String,
