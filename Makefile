@@ -47,6 +47,7 @@ verify-repo-truth:
 	node scripts/verify-repo-truth.mjs
 
 coverage-cli-collect:
+	node --test scripts/run-cli-coverage.test.mjs
 	node scripts/run-cli-coverage.mjs
 
 coverage-cli-report:
