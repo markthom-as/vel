@@ -1448,7 +1448,8 @@ pub(crate) async fn create_assistant_entry_response(
     }
 
     let assistant_context = if assistant_message.is_some() {
-        let mut context = crate::services::chat::tools::build_assistant_context(state, text, 5).await?;
+        let mut context =
+            crate::services::chat::tools::build_assistant_context(state, text, 5).await?;
         if let Some(view_context) = view_context.as_ref() {
             context.focus_lines.push(view_context.grounding_line());
         }
