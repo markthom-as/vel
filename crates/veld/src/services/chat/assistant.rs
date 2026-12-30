@@ -35,6 +35,7 @@ pub(crate) async fn generate_assistant_reply(
     profile_id: &str,
     fallback_profile_id: Option<&str>,
     router: &Router,
+    view_context: Option<&super::view_context::ResolvedViewContext>,
 ) -> Result<Option<ChatMessage>, AppError> {
     let list = state
         .storage
@@ -52,7 +53,11 @@ pub(crate) async fn generate_assistant_reply(
         return Ok(None);
     }
 
-    let system = build_chat_grounding_prompt(state).await?;
+    let mut system = build_chat_grounding_prompt(state).await?;
+    if let Some(context) = view_context {
+        system.push_str("\n\n");
+        system.push_str(&context.grounding_line());
+    }
     let tools = chat_tool_specs();
     let profile_ids = {
         let mut ids = vec![profile_id];

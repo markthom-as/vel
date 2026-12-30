@@ -88,7 +88,19 @@ describe('MessageComposer', () => {
     expect(within(container).getByRole('button', { name: 'Add view context to draft' })).toBeDisabled()
     fireEvent.click(within(container).getByRole('button', { name: /send/i }))
     await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/assistant/entry',
-      expect.objectContaining({ text: expect.stringContaining('"subview":"projects"'), intent: 'question' }), expect.any(Function)))
+      expect.objectContaining({ text: expect.stringContaining('"subview":"projects"'), intent: 'question', attachments: [expect.objectContaining({ kind: 'markdown', mime_type: 'application/json', metadata: context })] }), expect.any(Function)))
+  })
+
+  it('does not silently send structured context when its visible draft was removed', async () => {
+    vi.mocked(api.apiPost).mockResolvedValue(mockAssistantEntryResponse())
+    const context = buildViewContext({ view: 'system', subview: 'projects' })
+    const { container } = render(<MessageComposer onSent={onSent} viewContext={context} />)
+    const textarea = requireHtmlElement(container.querySelector('textarea'))
+    fireEvent.click(within(container).getByRole('button', { name: 'Add view context to draft' }))
+    fireEvent.change(textarea, { target: { value: 'Explain this instead?' } })
+    fireEvent.click(within(container).getByRole('button', { name: /send/i }))
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/assistant/entry',
+      { text: 'Explain this instead?', intent: 'question' }, expect.any(Function)))
   })
 
   it('renders textarea and Send button', () => {

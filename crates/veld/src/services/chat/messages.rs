@@ -1002,6 +1002,7 @@ pub(crate) async fn create_message_response(
                 profile_id,
                 state.chat_fallback_profile_id.as_deref(),
                 router,
+                None,
             )
             .await
             {
@@ -1179,6 +1180,13 @@ pub(crate) async fn create_assistant_entry_response(
         }
         conversation.id.as_ref().to_string()
     };
+
+    let view_context = super::view_context::resolve_view_context(
+        &state.storage,
+        payload.conversation_id.as_deref().map(str::trim),
+        &payload.attachments,
+    )
+    .await?;
 
     let user_message = create_user_message(
         state,
@@ -1389,6 +1397,7 @@ pub(crate) async fn create_assistant_entry_response(
                     profile_id,
                     state.chat_fallback_profile_id.as_deref(),
                     router,
+                    view_context.as_ref(),
                 )
                 .await
                 {
@@ -1439,7 +1448,11 @@ pub(crate) async fn create_assistant_entry_response(
     }
 
     let assistant_context = if assistant_message.is_some() {
-        Some(crate::services::chat::tools::build_assistant_context(state, text, 5).await?)
+        let mut context = crate::services::chat::tools::build_assistant_context(state, text, 5).await?;
+        if let Some(view_context) = view_context.as_ref() {
+            context.focus_lines.push(view_context.grounding_line());
+        }
+        Some(context)
     } else {
         None
     };
