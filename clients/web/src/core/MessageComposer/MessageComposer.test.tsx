@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { cleanup, render, fireEvent, waitFor, within } from '@testing-library/react'
 import { MessageComposer } from './MessageComposer'
+import { buildViewContext } from '../../data/viewContext'
 import * as api from '../../api/client'
 import * as speech from '../../hooks/useSpeechRecognition'
 
@@ -72,6 +73,22 @@ describe('MessageComposer', () => {
 
   afterEach(() => {
     cleanup()
+  })
+
+  it('adds reviewed view context to an editable question draft without automatically sending', async () => {
+    vi.mocked(api.apiPost).mockResolvedValue(mockAssistantEntryResponse())
+    const context = buildViewContext({ view: 'system', subview: 'projects', searchActive: true })
+    const { container } = render(<MessageComposer onSent={onSent} viewContext={context} />)
+    const textarea = requireHtmlElement(container.querySelector('textarea'))
+    fireEvent.click(within(container).getByRole('button', { name: 'Add view context to draft' }))
+    expect(api.apiPost).not.toHaveBeenCalled()
+    expect(textarea.value).toContain('What should I know about this view?')
+    expect(textarea.value).toContain('"subview":"projects"')
+    expect(textarea.value).toContain('"authority":false')
+    expect(within(container).getByRole('button', { name: 'Add view context to draft' })).toBeDisabled()
+    fireEvent.click(within(container).getByRole('button', { name: /send/i }))
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledWith('/api/assistant/entry',
+      expect.objectContaining({ text: expect.stringContaining('"subview":"projects"'), intent: 'question' }), expect.any(Function)))
   })
 
   it('renders textarea and Send button', () => {

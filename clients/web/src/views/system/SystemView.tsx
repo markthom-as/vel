@@ -1,3 +1,4 @@
+import { buildViewContext, type ViewContextEnvelope } from '../../data/viewContext';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { loadAgentInspect } from '../../data/agent-grounding';
 import {
@@ -64,6 +65,7 @@ import {
 } from './systemNavigation';
 
 interface SystemViewProps {
+  onViewContextChange?: (context: ViewContextEnvelope) => void;
   target?: SystemNavigationTarget;
 }
 
@@ -206,7 +208,7 @@ function googleCalendarPatchSatisfied(
   });
 }
 
-export function SystemView({ target }: SystemViewProps) {
+export function SystemView({ target, onViewContextChange }: SystemViewProps) {
   const inspectKey = useMemo(() => operatorQueryKeys.agentInspect(), []);
   const diagnosticsKey = useMemo(() => operatorQueryKeys.diagnostics(), []);
   const integrationsKey = useMemo(() => operatorQueryKeys.integrations(), []);
@@ -224,6 +226,13 @@ export function SystemView({ target }: SystemViewProps) {
   const [sidebarFilter, setSidebarFilter] = useState('');
   const [activeChildAnchor, setActiveChildAnchor] = useState<string | null>(target?.anchor ?? null);
   const [optimisticGoogleCalendar, setOptimisticGoogleCalendar] = useState<IntegrationsData['google_calendar'] | null>(null);
+  const searchActive = sidebarFilter.trim().length > 0;
+  const viewContext = useMemo(() => buildViewContext({
+    view: 'system', subview: activeSubsection, searchActive,
+  }), [activeSubsection, searchActive]);
+  useEffect(() => {
+    onViewContextChange?.(viewContext);
+  }, [onViewContextChange, viewContext]);
 
   const {
     data: inspect,
