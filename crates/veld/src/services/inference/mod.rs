@@ -1162,7 +1162,7 @@ mod tests {
     #[test]
     fn select_next_event_prefers_nearest_future_event() {
         let now_ts = 1_700_000_000;
-        let signals = vec![
+        let signals = [
             test_signal("sig_past", "calendar_event", now_ts - 60),
             test_signal("sig_later", "calendar_event", now_ts + 600),
             test_signal("sig_next", "calendar_event", now_ts + 120),
@@ -1177,7 +1177,7 @@ mod tests {
     #[test]
     fn select_next_event_falls_back_to_latest_past_event_when_no_future_event_exists() {
         let now_ts = 1_700_000_000;
-        let signals = vec![
+        let signals = [
             test_signal("sig_old", "calendar_event", now_ts - 600),
             test_signal("sig_recent", "calendar_event", now_ts - 60),
         ];

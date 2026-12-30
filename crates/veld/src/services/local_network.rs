@@ -154,8 +154,10 @@ mod tests {
 
     #[test]
     fn build_base_url_uses_configured_scheme_and_port() {
-        let mut config = AppConfig::default();
-        config.base_url = "https://127.0.0.1:8443".to_string();
+        let config = AppConfig {
+            base_url: "https://127.0.0.1:8443".to_string(),
+            ..Default::default()
+        };
 
         assert_eq!(
             build_base_url(&config, Ipv4Addr::new(192, 168, 1, 22)),

@@ -258,6 +258,8 @@ pub(in crate::services::now) fn is_server_inbox_task(task: &NowTaskOutput) -> bo
     task.source_type.eq_ignore_ascii_case("todoist") && task.is_inbox_project
 }
 
+// Explicit day window and source inputs avoid hiding cross-source attribution.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::services::now) async fn build_completed_today_tasks(
     storage: &Storage,
     _timezone: &crate::services::timezone::ResolvedTimeZone,
@@ -289,6 +291,8 @@ pub(in crate::services::now) async fn build_completed_today_tasks(
     ))
 }
 
+// Explicit source buckets preserve merge semantics and timestamps.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::services::now) fn merge_completed_today_commitments(
     open_commitments: &[Commitment],
     done_commitments: &[Commitment],

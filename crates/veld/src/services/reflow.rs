@@ -734,21 +734,20 @@ fn subtract_block(windows: Vec<ScheduleWindow>, block: ScheduleWindow) -> Vec<Sc
 }
 
 fn reserve_window_for_task(
-    windows: &mut Vec<ScheduleWindow>,
+    windows: &mut [ScheduleWindow],
     task: &ScheduleTask,
     now_ts: i64,
 ) -> Option<i64> {
     let duration_seconds = task.duration_minutes * 60;
     let window_bounds = preferred_window_bounds(task.scheduler_rules.time_window, now_ts);
-    for index in 0..windows.len() {
-        let window = windows[index];
+    for window in windows.iter_mut() {
         let start_ts = window.start_ts.max(window_bounds.0);
         let end_cap = window.end_ts.min(window_bounds.1);
         if end_cap - start_ts < duration_seconds {
             continue;
         }
 
-        windows[index].start_ts = start_ts + duration_seconds;
+        window.start_ts = start_ts + duration_seconds;
         return Some(start_ts);
     }
     None

@@ -22,7 +22,7 @@ fn unique_dir(label: &str) -> PathBuf {
     path
 }
 
-fn write_guest_spec(dir: &PathBuf, name: &str, spec: serde_json::Value) -> String {
+fn write_guest_spec(dir: &std::path::Path, name: &str, spec: serde_json::Value) -> String {
     let path = dir.join(name);
     fs::write(&path, serde_json::to_vec_pretty(&spec).expect("spec json"))
         .expect("guest spec should write");

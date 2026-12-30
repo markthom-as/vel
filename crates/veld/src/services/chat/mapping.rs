@@ -156,6 +156,8 @@ pub(crate) fn inbox_available_actions(has_conversation: bool) -> Vec<AvailableAc
     actions
 }
 
+// Explicit mapping inputs preserve routing and evidence identity.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn intervention_record_to_inbox_item(
     r: vel_storage::InterventionRecord,
     rank: i64,

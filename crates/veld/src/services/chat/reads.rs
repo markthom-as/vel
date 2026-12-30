@@ -149,7 +149,7 @@ async fn intervention_action_index(
 }
 
 fn action_kind_label(item: &ActionItem) -> Result<String, AppError> {
-    serde_json::to_value(&item.kind)
+    serde_json::to_value(item.kind)
         .map_err(|error| AppError::internal(format!("failed to serialize action kind: {error}")))?
         .as_str()
         .map(ToOwned::to_owned)
@@ -157,7 +157,7 @@ fn action_kind_label(item: &ActionItem) -> Result<String, AppError> {
 }
 
 fn action_state_label(item: &ActionItem) -> Result<String, AppError> {
-    serde_json::to_value(&item.state)
+    serde_json::to_value(item.state)
         .map_err(|error| AppError::internal(format!("failed to serialize action state: {error}")))?
         .as_str()
         .map(ToOwned::to_owned)

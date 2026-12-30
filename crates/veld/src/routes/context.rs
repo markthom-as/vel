@@ -103,6 +103,31 @@ fn map_timeline_entries(rows: Vec<(String, i64, String)>) -> Vec<ContextTimeline
         .collect()
 }
 
+/// GET /v1/context/current — persistent current context (singleton) written by inference engine.
+pub async fn current(
+    State(state): State<AppState>,
+) -> Result<Json<ApiResponse<Option<CurrentContextData>>>, AppError> {
+    let row = state.storage.get_current_context().await?;
+    let data = row.map(|(computed_at, context)| CurrentContextData {
+        computed_at,
+        context: context.into_json(),
+    });
+    let request_id = format!("req_{}", Uuid::new_v4().simple());
+    Ok(Json(ApiResponse::success(data, request_id)))
+}
+
+/// GET /v1/context/timeline — recent material context transitions (append-only timeline).
+pub async fn timeline(
+    State(state): State<AppState>,
+    Query(q): Query<ContextTimelineQuery>,
+) -> Result<Json<ApiResponse<Vec<ContextTimelineEntry>>>, AppError> {
+    let limit = q.limit.unwrap_or(20);
+    let rows = state.storage.list_context_timeline(limit).await?;
+    let entries = map_timeline_entries(rows);
+    let request_id = format!("req_{}", Uuid::new_v4().simple());
+    Ok(Json(ApiResponse::success(entries, request_id)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,29 +243,4 @@ mod tests {
         assert_eq!(entries[1].timestamp, 1_710_000_002);
         assert_eq!(entries[1].context, json!({}));
     }
-}
-
-/// GET /v1/context/current — persistent current context (singleton) written by inference engine.
-pub async fn current(
-    State(state): State<AppState>,
-) -> Result<Json<ApiResponse<Option<CurrentContextData>>>, AppError> {
-    let row = state.storage.get_current_context().await?;
-    let data = row.map(|(computed_at, context)| CurrentContextData {
-        computed_at,
-        context: context.into_json(),
-    });
-    let request_id = format!("req_{}", Uuid::new_v4().simple());
-    Ok(Json(ApiResponse::success(data, request_id)))
-}
-
-/// GET /v1/context/timeline — recent material context transitions (append-only timeline).
-pub async fn timeline(
-    State(state): State<AppState>,
-    Query(q): Query<ContextTimelineQuery>,
-) -> Result<Json<ApiResponse<Vec<ContextTimelineEntry>>>, AppError> {
-    let limit = q.limit.unwrap_or(20);
-    let rows = state.storage.list_context_timeline(limit).await?;
-    let entries = map_timeline_entries(rows);
-    let request_id = format!("req_{}", Uuid::new_v4().simple());
-    Ok(Json(ApiResponse::success(entries, request_id)))
 }

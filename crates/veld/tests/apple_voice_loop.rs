@@ -262,7 +262,7 @@ async fn apple_voice_query_reuses_shared_voice_provenance_shape_when_metadata_is
     .await
     .unwrap();
 
-    assert_eq!(response.capture_id.is_some(), true);
+    assert!(response.capture_id.is_some());
     let signals = storage
         .list_signals(Some("capture_created"), None, 10)
         .await

@@ -233,9 +233,7 @@ pub(crate) fn openai_api_env_base_url() -> String {
 }
 
 pub(crate) fn openai_api_env_profile() -> Option<ModelProfile> {
-    if openai_api_key_from_env(OPENAI_API_ENV_PROFILE_ID).is_none() {
-        return None;
-    }
+    openai_api_key_from_env(OPENAI_API_ENV_PROFILE_ID)?;
     Some(ModelProfile {
         id: OPENAI_API_ENV_PROFILE_ID.to_string(),
         provider: "openai_api".to_string(),

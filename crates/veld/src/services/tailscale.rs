@@ -181,8 +181,10 @@ mod tests {
 
     #[test]
     fn build_base_url_keeps_scheme_and_port_from_base_url() {
-        let mut config = AppConfig::default();
-        config.base_url = "https://127.0.0.1:8443".to_string();
+        let config = AppConfig {
+            base_url: "https://127.0.0.1:8443".to_string(),
+            ..Default::default()
+        };
         assert_eq!(
             build_base_url(&config, "vel-desktop.tailnet.ts.net."),
             Some("https://vel-desktop.tailnet.ts.net:8443".to_string())

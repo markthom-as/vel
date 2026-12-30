@@ -1120,7 +1120,7 @@ async fn list_worker_queue_snapshot(
     let now = OffsetDateTime::now_utc().unix_timestamp();
 
     let mut items = Vec::new();
-    for signal in branch.into_iter().chain(validation.into_iter()) {
+    for signal in branch.into_iter().chain(validation) {
         let routing = signal
             .payload_json
             .get("routing")
@@ -2910,9 +2910,10 @@ mod tests {
 
     #[test]
     fn inferred_node_id_prefers_advertised_transport_host_when_unset() {
-        let mut config = vel_config::AppConfig::default();
-        config.tailscale_base_url =
-            Some("http://joves-macbook-pro.ghost-neon.ts.net:4130".to_string());
+        let config = vel_config::AppConfig {
+            tailscale_base_url: Some("http://joves-macbook-pro.ghost-neon.ts.net:4130".to_string()),
+            ..Default::default()
+        };
 
         assert_eq!(
             inferred_node_id_with_hostname(&config, None),
@@ -2922,8 +2923,10 @@ mod tests {
 
     #[test]
     fn inferred_node_id_prefers_manual_node_id_over_hostname() {
-        let mut config = vel_config::AppConfig::default();
-        config.node_id = Some("vel-node".to_string());
+        let config = vel_config::AppConfig {
+            node_id: Some("vel-node".to_string()),
+            ..Default::default()
+        };
 
         assert_eq!(
             inferred_node_id_with_hostname(&config, Some("corvid")),

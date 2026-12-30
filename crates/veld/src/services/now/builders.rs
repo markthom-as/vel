@@ -493,6 +493,8 @@ pub(in crate::services::now) fn format_elapsed_minutes(seconds: i64) -> String {
     format!("{minutes}m")
 }
 
+// Overview assembly combines independently resolved read projections.
+#[allow(clippy::too_many_arguments)]
 pub(in crate::services::now) fn build_overview(
     context: &CurrentContextV1,
     now_ts: i64,

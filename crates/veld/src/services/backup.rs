@@ -84,8 +84,10 @@ pub async fn create_backup(
     let backup_id = format!(
         "bkp_{}_{}",
         now.format(
-            &time::format_description::parse("[year][month][day]T[hour][minute][second]Z")
-                .map_err(|error| AppError::internal(error.to_string()))?
+            &time::format_description::parse_borrowed::<1>(
+                "[year][month][day]T[hour][minute][second]Z"
+            )
+            .map_err(|error| AppError::internal(error.to_string()))?
         )
         .map_err(|error| AppError::internal(error.to_string()))?,
         uuid::Uuid::new_v4().simple()
@@ -289,8 +291,10 @@ pub async fn export_backup(
     let export_id = format!(
         "bex_{}_{}",
         now.format(
-            &time::format_description::parse("[year][month][day]T[hour][minute][second]Z")
-                .map_err(|error| AppError::internal(error.to_string()))?
+            &time::format_description::parse_borrowed::<1>(
+                "[year][month][day]T[hour][minute][second]Z"
+            )
+            .map_err(|error| AppError::internal(error.to_string()))?
         )
         .map_err(|error| AppError::internal(error.to_string()))?,
         uuid::Uuid::new_v4().simple()
@@ -1356,20 +1360,9 @@ fn write_export_domain_snapshot(
             let output_path = domain_root.join("notes.ndjson");
             write_notes_export_snapshot(source_path, &output_path, exported_at)
         }
-        "activity" => {
-            if should_normalize_activity_source(source_path) {
-                let output_path = domain_root.join("events.ndjson");
-                write_activity_export_snapshot(source_path, &output_path, exported_at)
-            } else {
-                let output_path = domain_root.join("source.ndjson");
-                let record_count =
-                    write_export_source_snapshot(domain, source_path, &output_path, exported_at)?;
-                Ok(ExportDomainSnapshotWrite {
-                    output_path,
-                    schema_version: EXPORT_SOURCE_SNAPSHOT_SCHEMA_VERSION,
-                    record_count,
-                })
-            }
+        "activity" if should_normalize_activity_source(source_path) => {
+            let output_path = domain_root.join("events.ndjson");
+            write_activity_export_snapshot(source_path, &output_path, exported_at)
         }
         _ => {
             let output_path = domain_root.join("source.ndjson");

@@ -1279,6 +1279,8 @@ fn completed_task_after_close(
     refreshed.unwrap_or_else(|| closed_todoist_task_snapshot(current, now))
 }
 
+// Keep import identity, options and signal behavior explicit at the persistence boundary.
+#[allow(clippy::too_many_arguments)]
 async fn persist_todoist_task(
     storage: &Storage,
     existing: Option<&Commitment>,

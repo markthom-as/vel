@@ -860,11 +860,13 @@ fn commitments_used_does_not_pull_undated_or_future_tasks_into_next_up() {
     );
     let undated = commitment_fixture("Undated task", None, Some("todo"), json!({}));
     let commitments = sort_commitments(vec![undated, tomorrow, due_today], &timezone, now);
-    let mut context = CurrentContextV1::default();
-    context.commitments_used = commitments
-        .iter()
-        .map(|commitment| commitment.id.as_ref().to_string())
-        .collect();
+    let context = CurrentContextV1 {
+        commitments_used: commitments
+            .iter()
+            .map(|commitment| commitment.id.as_ref().to_string())
+            .collect(),
+        ..Default::default()
+    };
 
     let buckets = split_now_tasks(&context, commitments, &timezone, now, &current_day);
 
@@ -1148,7 +1150,7 @@ fn trust_readiness_surfaces_assistant_proposals_in_follow_through() {
         thread_route: None,
     };
 
-    let follow_through = trust_follow_through_items(&[item.clone()]);
+    let follow_through = trust_follow_through_items(std::slice::from_ref(&item));
     assert_eq!(follow_through.len(), 1);
     assert_eq!(follow_through[0].id, item.id);
 }

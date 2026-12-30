@@ -199,6 +199,8 @@ pub(crate) async fn email_send_draft(
     Ok(stored)
 }
 
+// Preserve distinct risk, status, scope and actor fields at this record boundary.
+#[allow(clippy::too_many_arguments)]
 fn terminal_record(
     kind: WritebackOperationKind,
     risk: WritebackRisk,
@@ -344,6 +346,8 @@ fn alias_matches(alias: &PersonAlias, platform: &str, handle: &str) -> bool {
     alias.platform.eq_ignore_ascii_case(platform) && alias.handle.eq_ignore_ascii_case(handle)
 }
 
+// Explicit writeback identity and provenance fields match the storage boundary.
+#[allow(clippy::too_many_arguments)]
 async fn upsert_operation_ref(
     storage: &Storage,
     writeback_id: &WritebackOperationId,

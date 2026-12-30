@@ -65,7 +65,7 @@ pub async fn build_agent_inspect(state: &AppState) -> Result<AgentInspectData, A
             });
 
     let review = AgentReviewObligationsData {
-        review_snapshot: now.review_snapshot.clone(),
+        review_snapshot: now.review_snapshot,
         pending_writebacks: now.pending_writebacks.clone(),
         conflicts: now.conflicts.clone(),
         pending_execution_handoffs: pending_handoffs

@@ -163,8 +163,9 @@ fn blocking_bounds(
         }
         (EventMomentKind::AllDay, EventMomentKind::AllDay) => match all_day_rule {
             AllDayHandlingRule::RespectTransparency => {
-                let date_format = time::format_description::parse("[year]-[month]-[day]")
-                    .expect("hardcoded date format should parse");
+                let date_format =
+                    time::format_description::parse_borrowed::<1>("[year]-[month]-[day]")
+                        .expect("hardcoded date format should parse");
                 let start = Date::parse(&event.start.value, &date_format)
                     .map_err(|error| {
                         AppError::bad_request(format!("invalid all-day start: {error}"))

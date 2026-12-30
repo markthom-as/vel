@@ -68,10 +68,12 @@ fn test_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -
 }
 
 fn test_linking_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -> Router {
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-test-authority".to_string());
-    config.node_display_name = Some("Vel Test Authority".to_string());
-    config.tailscale_base_url = Some("http://vel-test-authority.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-test-authority".to_string()),
+        node_display_name: Some("Vel Test Authority".to_string()),
+        tailscale_base_url: Some("http://vel-test-authority.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let (broadcast_tx, _) = tokio::sync::broadcast::channel(64);
     build_app_with_exposure_policy(
         AppState::new(
@@ -902,10 +904,12 @@ async fn oauth_callback_route_remains_local_public_with_strict_auth() {
 async fn discovery_bootstrap_route_remains_local_public_with_strict_auth() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app_with_auth(
         AppState::new(
             storage,
@@ -1354,10 +1358,12 @@ async fn doctor_endpoint_returns_ok_with_schema_version() {
 async fn cluster_bootstrap_endpoint_returns_ok() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1377,10 +1383,12 @@ async fn cluster_bootstrap_endpoint_returns_ok() {
 async fn cluster_workers_endpoint_returns_current_node_capacity() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1467,9 +1475,11 @@ async fn sync_bootstrap_endpoint_returns_ok() {
         })
         .await
         .unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1510,10 +1520,12 @@ async fn sync_bootstrap_endpoint_returns_ok() {
 async fn sync_cluster_endpoint_returns_nodes_and_workers() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1570,10 +1582,12 @@ async fn discovery_bootstrap_endpoint_strips_operator_state() {
         .await
         .unwrap();
 
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.lan_base_url = Some("http://192.168.1.10:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        lan_base_url: Some("http://192.168.1.10:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -7161,12 +7175,11 @@ async fn accepting_non_policy_suggestion_reports_no_effect() {
         .unwrap();
     assert_eq!(feedback.len(), 1);
     assert_eq!(feedback[0].outcome_type, "accepted_no_effect");
-    assert!(storage
+    assert!(!storage
         .get_all_settings()
         .await
         .unwrap()
-        .get("adaptive_policy_overrides")
-        .is_none());
+        .contains_key("adaptive_policy_overrides"));
 }
 
 #[tokio::test]
@@ -9647,9 +9660,11 @@ async fn chat_settings_get_and_patch() {
 async fn chat_settings_return_effective_sync_preferences() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -9685,10 +9700,12 @@ async fn cluster_bootstrap_can_disable_tailscale_preference_via_settings() {
         .set_setting("tailscale_preferred", &serde_json::json!(false))
         .await
         .unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
-    config.lan_base_url = Some("http://192.168.1.50:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        lan_base_url: Some("http://192.168.1.50:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
