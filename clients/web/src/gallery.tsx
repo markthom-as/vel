@@ -165,7 +165,7 @@ const galleryTopLevelMessages: MessageData[] = [
         '',
         '```rust',
         'fn main() {',
-        '    println!(\"frontmatter and sections supported\");',
+        '    println!("frontmatter and sections supported");',
         '}',
         '```',
       ].join('\n'),

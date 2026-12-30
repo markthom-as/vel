@@ -31,7 +31,7 @@ export function FloatingPill({
       onClick={(event) => {
         if (!onPress) return;
         const target = event.target as HTMLElement | null;
-        if (target?.closest('button, a, input, textarea, select, [role=\"button\"]')) {
+        if (target?.closest('button, a, input, textarea, select, [role="button"]')) {
           return;
         }
         onPress();

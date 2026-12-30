@@ -65,11 +65,13 @@ interface SpeechRecognition extends EventTarget {
   stop(): void;
 }
 
+// eslint-disable-next-line no-var -- Ambient browser constructor is a global property, not a lexical binding.
 declare var SpeechRecognition: {
   prototype: SpeechRecognition;
   new (): SpeechRecognition;
 };
 
+// eslint-disable-next-line no-var -- Ambient browser constructor is a global property, not a lexical binding.
 declare var webkitSpeechRecognition: {
   prototype: SpeechRecognition;
   new (): SpeechRecognition;

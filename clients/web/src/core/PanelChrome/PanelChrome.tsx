@@ -3,8 +3,6 @@ import { uiFonts } from '../Theme';
 import { cn } from '../cn';
 import {
   panelStatusChipAppearance,
-  panelStatusToneForComponent,
-  panelStatusToneForSync,
   type PanelStatusTone,
 } from '../Theme/semanticAppearance';
 import { ObjectCard } from '../ObjectCard';
@@ -273,14 +271,6 @@ export function PanelStatusChip({ tone, children }: { tone: PanelStatusTone; chi
       {children}
     </SurfaceTagChip>
   );
-}
-
-export function syncStatusTone(status: string | null): PanelStatusTone {
-  return panelStatusToneForSync(status);
-}
-
-export function componentHealthTone(status: string): PanelStatusTone {
-  return panelStatusToneForComponent(status);
 }
 
 export function PanelKeyValueRow({ label, value }: { label: string; value: string }) {
