@@ -2923,6 +2923,9 @@ mod tests {
         assert_eq!(completed.project_id, current.project_id);
         assert_eq!(completed.labels, current.labels);
         assert_eq!(completed.checked, Some(true));
-        assert_eq!(completed.updated_at.as_deref(), Some("1970-01-01T00:00:00Z"));
+        assert_eq!(
+            completed.updated_at.as_deref(),
+            Some("1970-01-01T00:00:00Z")
+        );
     }
 }
