@@ -1366,6 +1366,12 @@ mod tests {
     #[tokio::test]
     async fn derive_current_reflow_respects_operator_declared_routine_blocks() {
         let storage = test_storage().await;
+        // Use the canonical IANA identifier (UTC is also a Windows alias in
+        // time-tz) and pin the operator day independent of the runner timezone.
+        storage
+            .set_setting("timezone", &json!("Etc/UTC"))
+            .await
+            .unwrap();
         let now_ts = 1_710_788_400;
         seed_profile(
             &storage,
@@ -1374,7 +1380,7 @@ mod tests {
                     id: "routine_saved".to_string(),
                     label: "Saved focus block".to_string(),
                     source: RoutineBlockSourceKind::OperatorDeclared,
-                    local_timezone: "UTC".to_string(),
+                    local_timezone: "Etc/UTC".to_string(),
                     start_local_time: "19:00".to_string(),
                     end_local_time: "20:00".to_string(),
                     days_of_week: vec![1],
