@@ -1,20 +1,6 @@
-import type { ReactNode } from 'react';
-import { cn } from '../../core/cn';
+import { createElement, type ReactNode } from 'react';
 import { SemanticIcon } from '../../core/Icons/SemanticIcon';
-import {
-  CalendarSyncIcon,
-  ClockPlusIcon,
-  ClipboardCheckIcon,
-  EyeIcon,
-  ClockIcon,
-  DotIcon,
-  InboxIcon,
-  SettingsIcon,
-  SparkIcon,
-  ThreadsIcon,
-  WarningIcon,
-} from '../../core/Icons';
-import type { IconProps } from '../../core/Icons/IconGlyphs';
+import { WarningIcon, ClockIcon, ClipboardCheckIcon, DotIcon } from '../../core/Icons';
 import { uiTheme } from '../../core/Theme';
 import { resolveNudgeSemantic } from '../../core/Theme/semanticRegistry';
 import { nudgeFamilyForBar } from './nudgeViewModel';
@@ -25,19 +11,19 @@ const NUDGE_LEAD_ICON = 14;
 
 export function nudgeIcon(kind: string, urgent = false): ReactNode {
   if (urgent && kind === 'nudge') {
-    return <WarningIcon size={NUDGE_LEAD_ICON} />;
+    return createElement(WarningIcon, { size: NUDGE_LEAD_ICON });
   }
   const semantic = resolveNudgeSemantic(kind);
-  return <SemanticIcon icon={semantic.icon} size={NUDGE_LEAD_ICON} />;
+  return createElement(SemanticIcon, { icon: semantic.icon, size: NUDGE_LEAD_ICON });
 }
 
 /** Default icon for nudge kind tags (dense; matches `nudgeIcon` semantics). */
 export function nudgeKindTagIcon(kind: string): ReactNode {
   const semantic = resolveNudgeSemantic(kind);
-  return <SemanticIcon icon={semantic.icon} size={NUDGE_TAG_ICON} />;
+  return createElement(SemanticIcon, { icon: semantic.icon, size: NUDGE_TAG_ICON });
 }
 
-function nudgeOrbColorFamily(kind: string): 'brand' | 'warm' | 'sky' | 'emerald' | 'orange' | 'indigo' {
+export function nudgeOrbColorFamily(kind: string): 'brand' | 'warm' | 'sky' | 'emerald' | 'orange' | 'indigo' {
   if (kind === 'system_settings') {
     return 'indigo';
   }
@@ -78,98 +64,19 @@ export function nudgeBadgeTone(kind: string, urgent: boolean): string {
   }
 }
 
-/**
- * Floating lead marker: slightly inset gradient ring (shimmer + glow) and a soft glint on the glyph.
- * Styles: `index.css` — `.vel-nudge-orb-ring--*`, `.vel-nudge-orb-icon`.
- */
-export function NudgeLeadOrb({
-  kind,
-  urgent,
-  warmSurface,
-  isPrimary,
-  iconKind,
-}: {
-  kind: string;
-  urgent: boolean;
-  warmSurface: boolean;
-  isPrimary: boolean;
-  iconKind?: string;
-}) {
-  const resolvedKind = iconKind ?? kind;
-  const family = warmSurface && nudgeOrbColorFamily(resolvedKind) === 'brand' ? 'warm' : nudgeOrbColorFamily(resolvedKind);
-  const ringClass = `vel-nudge-orb-ring--${family}`;
-  const iconClass = `vel-nudge-orb-icon--${family}`;
-
-  return (
-    <div
-      className={cn(
-        'relative size-[1.875rem] shrink-0',
-        isPrimary ? 'scale-100' : 'scale-[0.98]',
-      )}
-    >
-      <div
-        className={cn(
-          'pointer-events-none absolute inset-[2px] rounded-full p-[1.5px]',
-          ringClass,
-        )}
-        aria-hidden
-      >
-        <div className="flex h-full w-full items-center justify-center rounded-full bg-zinc-950">
-          <span
-            className={cn(
-              'vel-nudge-orb-icon flex items-center justify-center',
-              iconClass,
-              nudgeBadgeTone(resolvedKind, urgent),
-            )}
-          >
-            {nudgeIcon(resolvedKind, urgent)}
-          </span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function taskKindIcon(kind: string): ReactNode {
   switch (kind) {
     case 'commitment':
-      return <ClockIcon size={12} />;
+      return createElement(ClockIcon, { size: 12 });
     case 'task':
-      return <ClipboardCheckIcon size={12} />;
+      return createElement(ClipboardCheckIcon, { size: 12 });
     default:
-      return <DotIcon size={12} />;
+      return createElement(DotIcon, { size: 12 });
   }
 }
 
 export function formatTaskKindLabel(kind: string): string {
   return kind.replaceAll('_', ' ');
-}
-
-/** Icon-only nudge actions: thread-style actions use the open / external-link glyph. */
-export function NudgeActionIcon({ kind, ...props }: IconProps & { kind: string }) {
-  switch (kind) {
-    case 'open_thread':
-    case 'expand':
-    case 'accept':
-      return <ThreadsIcon {...props} />;
-    case 'snooze':
-      return <ClockPlusIcon {...props} />;
-    case 'open_settings':
-      return <SettingsIcon {...props} />;
-    case 'open_inbox':
-      return <InboxIcon {...props} />;
-    default:
-      if (kind.startsWith('reschedule_today')) {
-        return <CalendarSyncIcon {...props} />;
-      }
-      if (kind.startsWith('jump_backlog')) {
-        return <EyeIcon {...props} />;
-      }
-      if (kind.startsWith('open_settings')) {
-        return <SettingsIcon {...props} />;
-      }
-      return <SparkIcon {...props} />;
-  }
 }
 
 /** Muted color per action kind so each button is visually distinct. */

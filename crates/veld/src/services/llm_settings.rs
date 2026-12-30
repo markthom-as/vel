@@ -233,9 +233,7 @@ pub(crate) fn openai_api_env_base_url() -> String {
 }
 
 pub(crate) fn openai_api_env_profile() -> Option<ModelProfile> {
-    if openai_api_key_from_env(OPENAI_API_ENV_PROFILE_ID).is_none() {
-        return None;
-    }
+    openai_api_key_from_env(OPENAI_API_ENV_PROFILE_ID)?;
     Some(ModelProfile {
         id: OPENAI_API_ENV_PROFILE_ID.to_string(),
         provider: "openai_api".to_string(),
@@ -869,21 +867,19 @@ pub async fn apply_llm_settings_update(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{SystemTime, UNIX_EPOCH};
+    use crate::llm::test_env;
 
-    fn temp_models_dir(label: &str) -> PathBuf {
-        let unique = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("time should be monotonic")
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("vel_llm_settings_{label}_{unique}"));
-        fs::create_dir_all(&dir).expect("temp dir should be created");
-        dir
-    }
-
-    #[test]
-    fn load_llm_settings_reads_profiles_and_routing() {
-        let dir = temp_models_dir("load");
+    #[tokio::test]
+    async fn load_llm_settings_reads_profiles_and_routing() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "load_llm_settings_reads_profiles_and_routing",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(
             dir.join("routing.toml"),
             "[default]\nchat = \"oauth-openai\"\nfallback_remote = \"local-qwen3-coder\"\n",
@@ -900,7 +896,6 @@ mod tests {
         )
         .unwrap();
 
-        std::env::set_var("VEL_MODELS_DIR", &dir);
         let settings = load_llm_settings_from_disk().unwrap();
 
         assert_eq!(
@@ -917,7 +912,15 @@ mod tests {
 
     #[tokio::test]
     async fn apply_llm_settings_update_writes_profiles_and_routing() {
-        let dir = temp_models_dir("update");
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "apply_llm_settings_update_writes_profiles_and_routing",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(
             dir.join("routing.toml"),
             "[default]\nchat = \"local-qwen3-coder\"\n",
@@ -932,7 +935,6 @@ mod tests {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
 
-        std::env::set_var("VEL_MODELS_DIR", &dir);
         let settings = apply_llm_settings_update(
             &storage,
             &LlmSettingsUpdateRequest {
@@ -969,11 +971,18 @@ mod tests {
 
     #[tokio::test]
     async fn apply_llm_settings_update_persists_openai_api_secrets_without_exposing_them() {
-        let dir = temp_models_dir("openai_api");
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "apply_llm_settings_update_persists_openai_api_secrets_without_exposing_them",
+            &[],
+        )
+        .await
+        else {
+            return;
+        };
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
 
-        std::env::set_var("VEL_MODELS_DIR", &dir);
         let settings = apply_llm_settings_update(
             &storage,
             &LlmSettingsUpdateRequest {
@@ -1018,9 +1027,20 @@ mod tests {
         assert!(!profile_body.contains("sk-test-secret"));
     }
 
-    #[test]
-    fn load_llm_settings_marks_openai_api_env_token_without_exposing_it() {
-        let dir = temp_models_dir("openai_api_env");
+    #[tokio::test]
+    async fn load_llm_settings_marks_openai_api_env_token_without_exposing_it() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "load_llm_settings_marks_openai_api_env_token_without_exposing_it",
+            &[
+                ("OPENAI_API_KEY", "sk-env-secret"),
+                ("VEL_OPENAI_BASE_URL", "http://127.0.0.1:9/v1"),
+            ],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(
             dir.join("routing.toml"),
             "[default]\nchat = \"openai-api\"\n",
@@ -1032,10 +1052,7 @@ mod tests {
         )
         .unwrap();
 
-        std::env::set_var("VEL_MODELS_DIR", &dir);
-        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
         let settings = load_llm_settings_from_disk().unwrap();
-        std::env::remove_var("OPENAI_API_KEY");
 
         assert!(settings.openai_api_env_token_available);
         let profile = settings
@@ -1049,15 +1066,23 @@ mod tests {
         assert!(!serialized.contains("sk-env-secret"));
     }
 
-    #[test]
-    fn load_llm_settings_synthesizes_env_openai_profile_without_toml_but_not_default() {
-        let dir = temp_models_dir("openai_api_env_synthetic");
+    #[tokio::test]
+    async fn load_llm_settings_synthesizes_env_openai_profile_without_toml_but_not_default() {
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "load_llm_settings_synthesizes_env_openai_profile_without_toml_but_not_default",
+            &[
+                ("OPENAI_API_KEY", "sk-env-secret"),
+                ("VEL_OPENAI_BASE_URL", "http://127.0.0.1:9/v1"),
+            ],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
-        std::env::set_var("VEL_MODELS_DIR", &dir);
-        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
 
         let settings = load_llm_settings_from_disk().unwrap();
-        std::env::remove_var("OPENAI_API_KEY");
 
         assert_eq!(settings.default_chat_profile_id, None);
         let profile = settings
@@ -1072,10 +1097,19 @@ mod tests {
 
     #[tokio::test]
     async fn apply_llm_settings_update_can_explicitly_select_env_openai_profile() {
-        let dir = temp_models_dir("openai_api_env_explicit_default");
+        let Some(dir) = test_env::models_dir(
+            module_path!(),
+            "apply_llm_settings_update_can_explicitly_select_env_openai_profile",
+            &[
+                ("OPENAI_API_KEY", "sk-env-secret"),
+                ("VEL_OPENAI_BASE_URL", "http://127.0.0.1:9/v1"),
+            ],
+        )
+        .await
+        else {
+            return;
+        };
         fs::write(dir.join("routing.toml"), "[default]\n").unwrap();
-        std::env::set_var("VEL_MODELS_DIR", &dir);
-        std::env::set_var("OPENAI_API_KEY", "sk-env-secret");
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
 
@@ -1090,7 +1124,6 @@ mod tests {
         )
         .await
         .unwrap();
-        std::env::remove_var("OPENAI_API_KEY");
 
         assert_eq!(
             settings.default_chat_profile_id.as_deref(),

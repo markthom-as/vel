@@ -1,1 +1,2 @@
-export { ObjectCard, objectCardClass, type ObjectCardKind } from './ObjectCard';
+export { ObjectCard } from './ObjectCard';
+export { objectCardClass, type ObjectCardKind } from './objectCardClass';

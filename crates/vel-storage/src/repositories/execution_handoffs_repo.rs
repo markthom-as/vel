@@ -23,6 +23,8 @@ type ExecutionHandoffRow = (
     OffsetDateTime,
 );
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn create_execution_handoff(
     pool: &SqlitePool,
     project_id: &ProjectId,
@@ -159,6 +161,8 @@ pub(crate) async fn get_execution_handoff(
     row.as_ref().map(map_execution_handoff_row).transpose()
 }
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_execution_handoff_review(
     pool: &SqlitePool,
     handoff_id: &str,

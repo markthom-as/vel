@@ -624,7 +624,7 @@ fn extract_timezone_token(text: &str) -> Option<String> {
 fn extract_time_range(text: &str) -> Option<(String, String)> {
     let times = text
         .split_whitespace()
-        .filter_map(|token| normalize_hhmm_token(token))
+        .filter_map(normalize_hhmm_token)
         .collect::<Vec<_>>();
     (times.len() >= 2).then(|| (times[0].clone(), times[1].clone()))
 }
@@ -758,7 +758,7 @@ fn materialize_routine_blocks_for_day(
     profile: &RoutinePlanningProfile,
     session_date: &str,
 ) -> Result<Vec<RoutineBlock>, AppError> {
-    let date_format = time::format_description::parse("[year]-[month]-[day]")
+    let date_format = time::format_description::parse_borrowed::<1>("[year]-[month]-[day]")
         .expect("hardcoded date format should parse");
     let session_date = Date::parse(session_date, &date_format)
         .map_err(|_| AppError::bad_request("invalid current-day session date"))?;
@@ -804,7 +804,7 @@ fn materialize_routine_block(
 }
 
 fn parse_local_hhmm(value: &str) -> Result<Time, AppError> {
-    let time_format = time::format_description::parse("[hour]:[minute]")
+    let time_format = time::format_description::parse_borrowed::<1>("[hour]:[minute]")
         .expect("hardcoded time format should parse");
     Time::parse(value, &time_format)
         .map_err(|_| AppError::bad_request(format!("invalid routine local time: {value}")))

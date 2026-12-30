@@ -114,17 +114,9 @@ pub struct JudgeReport {
     pub reasons: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct EvalRunOptions {
     pub fail_on_judge_regression: bool,
-}
-
-impl Default for EvalRunOptions {
-    fn default() -> Self {
-        Self {
-            fail_on_judge_regression: false,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

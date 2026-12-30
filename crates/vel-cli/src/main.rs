@@ -1414,13 +1414,15 @@ async fn main() -> anyhow::Result<()> {
                 } => {
                     commands::node::run_link_issue(
                         &client,
-                        issued_by_node_id.as_deref(),
-                        config.node_id.as_deref(),
-                        expires_seconds,
-                        read_context,
-                        write_safe_actions,
-                        execute_repo_tasks,
-                        json,
+                        commands::node::LinkIssueOptions {
+                            issued_by_node_id: issued_by_node_id.as_deref(),
+                            configured_node_id: config.node_id.as_deref(),
+                            expires_seconds,
+                            read_context,
+                            write_safe_actions,
+                            execute_repo_tasks,
+                            json,
+                        },
                     )
                     .await
                 }
@@ -1512,16 +1514,18 @@ async fn main() -> anyhow::Result<()> {
             commands::backup::run(
                 &client,
                 &config,
-                create,
-                export,
-                export_status,
-                output_root.as_deref(),
-                target_root.as_deref(),
-                domains,
-                inspect.as_deref(),
-                verify.as_deref(),
-                dry_run_restore.as_deref(),
-                json,
+                commands::backup::BackupOptions {
+                    create,
+                    export,
+                    export_status,
+                    output_root: output_root.as_deref(),
+                    target_root: target_root.as_deref(),
+                    domains,
+                    inspect: inspect.as_deref(),
+                    verify: verify.as_deref(),
+                    dry_run_restore: dry_run_restore.as_deref(),
+                    json,
+                },
             )
             .await
         }
@@ -1966,15 +1970,17 @@ async fn main() -> anyhow::Result<()> {
             } => {
                 commands::projects::run_create(
                     &client,
-                    &slug,
-                    &name,
-                    &family,
-                    status.as_deref(),
-                    &repo_path,
-                    &notes_path,
-                    create_repo,
-                    create_notes_root,
-                    json,
+                    commands::projects::ProjectCreateOptions {
+                        slug: &slug,
+                        name: &name,
+                        family: &family,
+                        status: status.as_deref(),
+                        repo_path: &repo_path,
+                        notes_path: &notes_path,
+                        create_repo,
+                        create_notes_root,
+                        json,
+                    },
                 )
                 .await
             }

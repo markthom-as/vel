@@ -4,6 +4,10 @@ use if_addrs::{get_if_addrs, IfAddr};
 use vel_config::AppConfig;
 
 pub(crate) fn discover_lan_base_url(config: &AppConfig) -> Option<String> {
+    #[cfg(test)]
+    if crate::services::isolated_network_fixture() {
+        return None;
+    }
     let host = select_private_ipv4(
         &get_if_addrs()
             .ok()?
@@ -154,8 +158,10 @@ mod tests {
 
     #[test]
     fn build_base_url_uses_configured_scheme_and_port() {
-        let mut config = AppConfig::default();
-        config.base_url = "https://127.0.0.1:8443".to_string();
+        let config = AppConfig {
+            base_url: "https://127.0.0.1:8443".to_string(),
+            ..Default::default()
+        };
 
         assert_eq!(
             build_base_url(&config, Ipv4Addr::new(192, 168, 1, 22)),

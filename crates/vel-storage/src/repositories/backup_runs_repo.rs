@@ -16,6 +16,8 @@ const LOCAL_BACKUP_EXPORT_TARGET_KIND: &str = "local_filesystem";
 const LOCAL_BACKUP_EXPORT_TARGET_ROLE: &str = "knowledge_export";
 const LOCAL_BACKUP_EXPORT_TARGET_LABEL: &str = "Local Backup Export Runtime";
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn persist_backup_run(
     pool: &SqlitePool,
     backup_id: &str,
@@ -85,6 +87,8 @@ pub(crate) async fn persist_backup_run(
     Ok(())
 }
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn persist_backup_export_run(
     pool: &SqlitePool,
     export_id: &str,

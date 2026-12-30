@@ -1614,7 +1614,7 @@ describe('SystemView', () => {
     expect(screen.queryByText('Open integrations')).toBeNull()
   })
 
-  it('auto-infers host node name and timezone when they are missing', async () => {
+  it.each(['America/Denver', 'UTC'])('auto-infers host node name and timezone (%s) when they are missing', async (timezone) => {
     loadSettings.mockResolvedValueOnce({
       ok: true,
       data: {
@@ -1661,14 +1661,23 @@ describe('SystemView', () => {
       meta: { request_id: 'req_settings_infer' },
     })
 
-    render(<SystemView target={{ section: 'core', subsection: 'core_settings' }} />)
+    const resolvedOptions = Intl.DateTimeFormat.prototype.resolvedOptions
+    const mockTimezone = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
+      .mockImplementation(function (this: Intl.DateTimeFormat) {
+        return { ...resolvedOptions.call(this), timeZone: timezone }
+      })
+    try {
+      render(<SystemView target={{ section: 'core', subsection: 'core_settings' }} />)
 
-    await waitFor(() => {
-      expect(updateSettings).toHaveBeenCalledWith({ node_display_name: 'Local node' })
-    })
-    await waitFor(() => {
-      expect(updateSettings).toHaveBeenCalledWith({ timezone: 'America/Denver' })
-    })
+      await waitFor(() => {
+        expect(updateSettings).toHaveBeenCalledWith({ node_display_name: 'Local node' })
+      })
+      await waitFor(() => {
+        expect(updateSettings).toHaveBeenCalledWith({ timezone })
+      })
+    } finally {
+      mockTimezone.mockRestore()
+    }
   })
 
   it('can auto-set client location from browser geolocation and persist it', async () => {

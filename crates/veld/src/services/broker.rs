@@ -27,6 +27,8 @@ impl<'a> BrokerService<'a> {
     /// On match: returns `Ok(CapabilityGrant)` and persists a grant broker_event.
     /// On no match: returns `Err(CapabilityDenial)` with reason "scope not in allowlist"
     ///   and persists a deny broker_event.
+    // Preserve the structured denial returned to existing broker callers.
+    #[allow(clippy::result_large_err)]
     pub async fn resolve_capability(
         &self,
         run_id: &str,

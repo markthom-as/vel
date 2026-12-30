@@ -988,6 +988,8 @@ mod tests {
         .await;
     }
 
+    // Test fixture names all routing fields and the explicit timestamp.
+    #[allow(clippy::too_many_arguments)]
     async fn insert_queued_signal_at(
         storage: &Storage,
         target_node_id: &str,

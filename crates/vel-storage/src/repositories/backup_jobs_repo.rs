@@ -65,17 +65,19 @@ pub(crate) async fn queue_scheduled_backup_export_job(
 
     insert_backup_job_event(
         &mut tx,
-        &job_id,
-        "backup_job_queued",
-        None,
-        Some("queued"),
-        None,
-        None,
-        now,
-        &serde_json::json!({
-            "storage_target_id": storage_target_id,
-            "scope": COLD_STORAGE_SCOPE
-        }),
+        BackupJobEventInput {
+            backup_job_id: &job_id,
+            event_type: "backup_job_queued",
+            state_before: None,
+            state_after: Some("queued"),
+            reason_code: None,
+            reason_text: None,
+            created_at: now,
+            metadata_json: &serde_json::json!({
+                "storage_target_id": storage_target_id,
+                "scope": COLD_STORAGE_SCOPE
+            }),
+        },
     )
     .await?;
 
@@ -144,14 +146,16 @@ pub(crate) async fn claim_next_due_scheduled_backup_export_job(
 
     insert_backup_job_event(
         &mut tx,
-        &job.backup_job_id,
-        "backup_job_started",
-        Some(job.status.as_str()),
-        Some("running"),
-        None,
-        None,
-        now,
-        &serde_json::json!({ "attempt": next_attempt }),
+        BackupJobEventInput {
+            backup_job_id: &job.backup_job_id,
+            event_type: "backup_job_started",
+            state_before: Some(job.status.as_str()),
+            state_after: Some("running"),
+            reason_code: None,
+            reason_text: None,
+            created_at: now,
+            metadata_json: &serde_json::json!({ "attempt": next_attempt }),
+        },
     )
     .await?;
 
@@ -197,26 +201,30 @@ pub(crate) async fn complete_backup_export_job_success(
 
     update_latest_attempt(
         &mut tx,
-        backup_job_id,
-        job.attempt,
-        "succeeded",
-        now,
-        None,
-        None,
-        None,
-        None,
+        AttemptUpdate {
+            backup_job_id,
+            attempt_no: job.attempt,
+            state: "succeeded",
+            finished_at: now,
+            error_code: None,
+            error_message: None,
+            error_is_transient: None,
+            retry_wait_seconds: None,
+        },
     )
     .await?;
     insert_backup_job_event(
         &mut tx,
-        backup_job_id,
-        "backup_job_succeeded",
-        Some(job.status.as_str()),
-        Some("succeeded"),
-        None,
-        None,
-        now,
-        &serde_json::json!({ "manifest_id": manifest_id }),
+        BackupJobEventInput {
+            backup_job_id,
+            event_type: "backup_job_succeeded",
+            state_before: Some(job.status.as_str()),
+            state_after: Some("succeeded"),
+            reason_code: None,
+            reason_text: None,
+            created_at: now,
+            metadata_json: &serde_json::json!({ "manifest_id": manifest_id }),
+        },
     )
     .await?;
 
@@ -268,29 +276,33 @@ pub(crate) async fn complete_backup_export_job_failure(
 
     update_latest_attempt(
         &mut tx,
-        backup_job_id,
-        job.attempt,
-        "failed",
-        now,
-        Some(error_code),
-        Some(error_message),
-        Some(transient),
-        retry_wait_seconds,
+        AttemptUpdate {
+            backup_job_id,
+            attempt_no: job.attempt,
+            state: "failed",
+            finished_at: now,
+            error_code: Some(error_code),
+            error_message: Some(error_message),
+            error_is_transient: Some(transient),
+            retry_wait_seconds,
+        },
     )
     .await?;
     insert_backup_job_event(
         &mut tx,
-        backup_job_id,
-        "backup_job_failed",
-        Some(job.status.as_str()),
-        Some("failed"),
-        Some(error_code),
-        Some(error_message),
-        now,
-        &serde_json::json!({
-            "transient": transient,
-            "retry_wait_seconds": retry_wait_seconds
-        }),
+        BackupJobEventInput {
+            backup_job_id,
+            event_type: "backup_job_failed",
+            state_before: Some(job.status.as_str()),
+            state_after: Some("failed"),
+            reason_code: Some(error_code),
+            reason_text: Some(error_message),
+            created_at: now,
+            metadata_json: &serde_json::json!({
+                "transient": transient,
+                "retry_wait_seconds": retry_wait_seconds
+            }),
+        },
     )
     .await?;
 
@@ -544,17 +556,31 @@ fn backup_job_query<'args>() -> sqlx::QueryBuilder<'args, Sqlite> {
     )
 }
 
-async fn update_latest_attempt(
-    tx: &mut Transaction<'_, Sqlite>,
-    backup_job_id: &str,
+struct AttemptUpdate<'a> {
+    backup_job_id: &'a str,
     attempt_no: i64,
-    state: &str,
+    state: &'a str,
     finished_at: OffsetDateTime,
-    error_code: Option<&str>,
-    error_message: Option<&str>,
+    error_code: Option<&'a str>,
+    error_message: Option<&'a str>,
     error_is_transient: Option<bool>,
     retry_wait_seconds: Option<i64>,
+}
+
+async fn update_latest_attempt(
+    tx: &mut Transaction<'_, Sqlite>,
+    input: AttemptUpdate<'_>,
 ) -> Result<(), StorageError> {
+    let AttemptUpdate {
+        backup_job_id,
+        attempt_no,
+        state,
+        finished_at,
+        error_code,
+        error_message,
+        error_is_transient,
+        retry_wait_seconds,
+    } = input;
     sqlx::query(
         r#"
         UPDATE v0_backup_job_attempts
@@ -581,17 +607,31 @@ async fn update_latest_attempt(
     Ok(())
 }
 
+struct BackupJobEventInput<'a> {
+    backup_job_id: &'a str,
+    event_type: &'a str,
+    state_before: Option<&'a str>,
+    state_after: Option<&'a str>,
+    reason_code: Option<&'a str>,
+    reason_text: Option<&'a str>,
+    created_at: OffsetDateTime,
+    metadata_json: &'a JsonValue,
+}
+
 async fn insert_backup_job_event(
     tx: &mut Transaction<'_, Sqlite>,
-    backup_job_id: &str,
-    event_type: &str,
-    state_before: Option<&str>,
-    state_after: Option<&str>,
-    reason_code: Option<&str>,
-    reason_text: Option<&str>,
-    created_at: OffsetDateTime,
-    metadata_json: &JsonValue,
+    input: BackupJobEventInput<'_>,
 ) -> Result<(), StorageError> {
+    let BackupJobEventInput {
+        backup_job_id,
+        event_type,
+        state_before,
+        state_after,
+        reason_code,
+        reason_text,
+        created_at,
+        metadata_json,
+    } = input;
     sqlx::query(
         r#"
         INSERT INTO v0_backup_job_events (

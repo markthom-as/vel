@@ -15,7 +15,7 @@ use portable_core::{
     prepare_quick_capture_text, prepare_thread_draft_packet,
     prepare_voice_cached_query_response_packet, prepare_voice_capture_payload,
     prepare_voice_continuity_summary_packet, prepare_voice_offline_response_packet,
-    prepare_voice_quick_action_packet, trim_text,
+    prepare_voice_quick_action_packet, trim_text, VoiceCachedQueryInput,
 };
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -936,18 +936,18 @@ pub extern "C" fn vel_embedded_prepare_voice_cached_query_response(
         },
     );
 
-    let packet = prepare_voice_cached_query_response_packet(
-        &decoded.scenario.unwrap_or_default(),
-        decoded.next_title,
-        decoded.leave_by,
-        decoded.empty_message,
-        decoded.cached_now_summary,
-        decoded.first_reason,
-        decoded.next_commitment_text,
-        decoded.next_commitment_due_at,
-        decoded.behavior_headline,
-        decoded.behavior_reason,
-    );
+    let packet = prepare_voice_cached_query_response_packet(VoiceCachedQueryInput {
+        scenario: decoded.scenario.unwrap_or_default(),
+        next_title: decoded.next_title,
+        leave_by: decoded.leave_by,
+        empty_message: decoded.empty_message,
+        cached_now_summary: decoded.cached_now_summary,
+        first_reason: decoded.first_reason,
+        next_commitment_text: decoded.next_commitment_text,
+        next_commitment_due_at: decoded.next_commitment_due_at,
+        behavior_headline: decoded.behavior_headline,
+        behavior_reason: decoded.behavior_reason,
+    });
     let output = VoiceCachedQueryResponseOutput {
         summary: packet.summary,
         detail: packet.detail,
@@ -1035,8 +1035,13 @@ pub extern "C" fn vel_embedded_prepare_thread_draft(input_json: *const c_char) -
     to_owned_c_string(&json)
 }
 
+/// Release a buffer allocated by this bridge. Null is a no-op.
+///
+/// # Safety
+/// A non-null pointer must be an outstanding buffer returned by this bridge,
+/// with its NUL terminator and length unchanged, and may be freed only once.
 #[no_mangle]
-pub extern "C" fn vel_embedded_free_buffer(pointer: *mut c_char) {
+pub unsafe extern "C" fn vel_embedded_free_buffer(pointer: *mut c_char) {
     if pointer.is_null() {
         return;
     }

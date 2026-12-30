@@ -262,7 +262,7 @@ async fn apple_voice_query_reuses_shared_voice_provenance_shape_when_metadata_is
     .await
     .unwrap();
 
-    assert_eq!(response.capture_id.is_some(), true);
+    assert!(response.capture_id.is_some());
     let signals = storage
         .list_signals(Some("capture_created"), None, 10)
         .await
@@ -297,7 +297,7 @@ async fn apple_voice_low_risk_action_reuses_safe_backend_mutation_path() {
         })
         .await
         .unwrap();
-    let nudge_id = storage
+    let retired_nudge_id = storage
         .insert_nudge(NudgeInsert {
             nudge_type: "response_debt".to_string(),
             level: "warning".to_string(),
@@ -342,16 +342,54 @@ async fn apple_voice_low_risk_action_reuses_safe_backend_mutation_path() {
         None,
     );
 
-    let response = app
-        .oneshot(build_request(AppleVoiceTurnRequestData {
+    let snooze_request = || {
+        build_request(AppleVoiceTurnRequestData {
             transcript: "Snooze that nudge for ten minutes.".to_string(),
             surface: AppleClientSurface::IosVoice.into(),
             operation: AppleRequestedOperation::Mutation.into(),
             intents: vec![AppleVoiceIntentData::SnoozeNudge],
             provenance: None,
-        }))
+        })
+    };
+
+    // Commitment-linked nudges were retired from the actionable nudge lane.
+    // Their persistence must not authorize a voice mutation, even if the
+    // historical database row still has state=active.
+    let refused = app.clone().oneshot(snooze_request()).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(refused.into_body(), usize::MAX)
         .await
         .unwrap();
+    let payload: ApiResponse<vel_api_types::AppleVoiceTurnResponseData> =
+        serde_json::from_slice(&body).unwrap();
+    let held = payload.data.expect("voice response data");
+    assert_eq!(held.mode, AppleResponseModeData::ClarificationRequired);
+    assert!(held.capture_id.is_some());
+    assert!(held.queued_mutation.is_none());
+    assert!(storage
+        .list_nudges(Some("snoozed"), 10)
+        .await
+        .unwrap()
+        .is_empty());
+
+    // An actual current standalone meeting-preparation nudge is the only
+    // eligible target. The old commitment-linked row remains a decoy.
+    let nudge_id = storage
+        .insert_nudge(NudgeInsert {
+            nudge_type: "meeting_prep_window".to_string(),
+            level: "warning".to_string(),
+            state: "active".to_string(),
+            related_commitment_id: None,
+            message: "Prep window for your first meeting has started.".to_string(),
+            snoozed_until: None,
+            resolved_at: None,
+            signals_snapshot_json: None,
+            inference_snapshot_json: None,
+            metadata_json: None,
+        })
+        .await
+        .unwrap();
+    let response = app.oneshot(snooze_request()).await.unwrap();
 
     assert_eq!(response.status(), StatusCode::OK);
     let body = axum::body::to_bytes(response.into_body(), usize::MAX)
@@ -363,6 +401,10 @@ async fn apple_voice_low_risk_action_reuses_safe_backend_mutation_path() {
 
     let queued = data.queued_mutation.expect("queued mutation summary");
     assert_eq!(queued.mutation_kind, "nudge_snooze");
+    assert_eq!(
+        queued.action_reference_id.as_deref(),
+        Some(nudge_id.as_str())
+    );
     assert!(
         queued.queued || data.summary.to_lowercase().contains("applied"),
         "response should reflect queued or applied backend mutation state"
@@ -372,6 +414,18 @@ async fn apple_voice_low_risk_action_reuses_safe_backend_mutation_path() {
     assert!(
         nudges.iter().any(|nudge| nudge.nudge_id == nudge_id),
         "low-risk voice action should reuse the existing backend nudge path"
+    );
+    assert_eq!(
+        nudges.len(),
+        1,
+        "only the eligible standalone nudge can snooze"
+    );
+    let active = storage.list_nudges(Some("active"), 10).await.unwrap();
+    assert!(
+        active
+            .iter()
+            .any(|nudge| nudge.nudge_id == retired_nudge_id),
+        "retired commitment-linked nudge must not be mutated"
     );
 }
 

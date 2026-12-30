@@ -3,16 +3,29 @@ use anyhow::{anyhow, bail, Context};
 use vel_api_types::{LinkScopeData, LinkStatusData, LinkedNodeData};
 
 /// Handler for `vel node link issue`.
+pub struct LinkIssueOptions<'a> {
+    pub issued_by_node_id: Option<&'a str>,
+    pub configured_node_id: Option<&'a str>,
+    pub expires_seconds: Option<i64>,
+    pub read_context: bool,
+    pub write_safe_actions: bool,
+    pub execute_repo_tasks: bool,
+    pub json: bool,
+}
+
 pub async fn run_link_issue(
     client: &ApiClient,
-    issued_by_node_id: Option<&str>,
-    configured_node_id: Option<&str>,
-    expires_seconds: Option<i64>,
-    read_context: bool,
-    write_safe_actions: bool,
-    execute_repo_tasks: bool,
-    json: bool,
+    options: LinkIssueOptions<'_>,
 ) -> anyhow::Result<()> {
+    let LinkIssueOptions {
+        issued_by_node_id,
+        configured_node_id,
+        expires_seconds,
+        read_context,
+        write_safe_actions,
+        execute_repo_tasks,
+        json,
+    } = options;
     let issued_by_node_id = issued_by_node_id
         .or(configured_node_id)
         .map(str::trim)

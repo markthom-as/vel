@@ -199,9 +199,7 @@ pub fn parse_explicit_command_input(text: &str) -> Option<ShellInputParse> {
         });
     }
 
-    let Some(stripped) = trimmed.strip_prefix("vel ") else {
-        return None;
-    };
+    let stripped = trimmed.strip_prefix("vel ")?;
     let display_tokens = stripped
         .split_whitespace()
         .map(str::to_string)

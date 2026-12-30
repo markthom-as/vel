@@ -24,7 +24,7 @@ pub(crate) struct CoreSetupSuggestions {
     pub agent_profile: Option<String>,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub(crate) struct CoreSettings {
     pub user_display_name: Option<String>,
     pub client_location_label: Option<String>,
@@ -34,18 +34,6 @@ pub(crate) struct CoreSettings {
     pub bypass_setup_gate: bool,
     #[serde(default)]
     pub agent_profile: AgentProfileSettings,
-}
-
-impl Default for CoreSettings {
-    fn default() -> Self {
-        Self {
-            user_display_name: None,
-            client_location_label: None,
-            developer_mode: false,
-            bypass_setup_gate: false,
-            agent_profile: AgentProfileSettings::default(),
-        }
-    }
 }
 
 pub(crate) fn load_core_settings(
@@ -268,9 +256,11 @@ mod tests {
 
     #[test]
     fn apply_discovered_sync_urls_prefers_discovery_over_saved_values() {
-        let mut runtime = AppConfig::default();
-        runtime.tailscale_base_url = Some("http://manual.tailnet.ts.net:4130".to_string());
-        runtime.lan_base_url = Some("http://192.168.1.99:4130".to_string());
+        let mut runtime = AppConfig {
+            tailscale_base_url: Some("http://manual.tailnet.ts.net:4130".to_string()),
+            lan_base_url: Some("http://192.168.1.99:4130".to_string()),
+            ..Default::default()
+        };
 
         apply_discovered_sync_urls(
             &mut runtime,

@@ -12,108 +12,109 @@ use veld::{
 };
 
 fn only_enabled_loop(loop_policy: Option<(&str, u64)>) -> PolicyConfig {
-    let mut config = PolicyConfig::default();
-    config.loops = LoopPolicies {
-        queue_work_scheduler: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("queue_work_scheduler", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "queue_work_scheduler")
-                .map(|(_, interval)| interval)
-                .unwrap_or(30),
-        }),
-        evaluate_current_state: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("evaluate_current_state", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "evaluate_current_state")
-                .map(|(_, interval)| interval)
-                .unwrap_or(300),
-        }),
-        sync_calendar: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_calendar", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_calendar")
-                .map(|(_, interval)| interval)
-                .unwrap_or(900),
-        }),
-        sync_todoist: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_todoist", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_todoist")
-                .map(|(_, interval)| interval)
-                .unwrap_or(600),
-        }),
-        sync_activity: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_activity", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_activity")
-                .map(|(_, interval)| interval)
-                .unwrap_or(300),
-        }),
-        sync_health: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_health", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_health")
-                .map(|(_, interval)| interval)
-                .unwrap_or(900),
-        }),
-        sync_git: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_git", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_git")
-                .map(|(_, interval)| interval)
-                .unwrap_or(600),
-        }),
-        sync_messaging: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_messaging", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_messaging")
-                .map(|(_, interval)| interval)
-                .unwrap_or(300),
-        }),
-        sync_reminders: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_reminders", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_reminders")
-                .map(|(_, interval)| interval)
-                .unwrap_or(600),
-        }),
-        sync_notes: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_notes", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_notes")
-                .map(|(_, interval)| interval)
-                .unwrap_or(900),
-        }),
-        sync_transcripts: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("sync_transcripts", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "sync_transcripts")
-                .map(|(_, interval)| interval)
-                .unwrap_or(900),
-        }),
-        weekly_synthesis: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("weekly_synthesis", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "weekly_synthesis")
-                .map(|(_, interval)| interval)
-                .unwrap_or(86_400),
-        }),
-        stale_nudge_reconciliation: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("stale_nudge_reconciliation", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "stale_nudge_reconciliation")
-                .map(|(_, interval)| interval)
-                .unwrap_or(1_800),
-        }),
-        backup_export: Some(LoopPolicy {
-            enabled: matches!(loop_policy, Some(("backup_export", _))),
-            interval_seconds: loop_policy
-                .filter(|(kind, _)| *kind == "backup_export")
-                .map(|(_, interval)| interval)
-                .unwrap_or(86_400),
-        }),
-    };
-    config
+    PolicyConfig {
+        loops: LoopPolicies {
+            queue_work_scheduler: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("queue_work_scheduler", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "queue_work_scheduler")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(30),
+            }),
+            evaluate_current_state: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("evaluate_current_state", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "evaluate_current_state")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(300),
+            }),
+            sync_calendar: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_calendar", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_calendar")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(900),
+            }),
+            sync_todoist: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_todoist", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_todoist")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(600),
+            }),
+            sync_activity: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_activity", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_activity")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(300),
+            }),
+            sync_health: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_health", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_health")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(900),
+            }),
+            sync_git: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_git", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_git")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(600),
+            }),
+            sync_messaging: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_messaging", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_messaging")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(300),
+            }),
+            sync_reminders: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_reminders", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_reminders")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(600),
+            }),
+            sync_notes: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_notes", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_notes")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(900),
+            }),
+            sync_transcripts: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("sync_transcripts", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "sync_transcripts")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(900),
+            }),
+            weekly_synthesis: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("weekly_synthesis", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "weekly_synthesis")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(86_400),
+            }),
+            stale_nudge_reconciliation: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("stale_nudge_reconciliation", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "stale_nudge_reconciliation")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(1_800),
+            }),
+            backup_export: Some(LoopPolicy {
+                enabled: matches!(loop_policy, Some(("backup_export", _))),
+                interval_seconds: loop_policy
+                    .filter(|(kind, _)| *kind == "backup_export")
+                    .map(|(_, interval)| interval)
+                    .unwrap_or(86_400),
+            }),
+        },
+        ..Default::default()
+    }
 }
 
 async fn test_state(config: AppConfig, policy_config: PolicyConfig) -> AppState {

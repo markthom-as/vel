@@ -92,7 +92,7 @@ fn unique_dir(label: &str) -> PathBuf {
     path
 }
 
-fn test_project(id: &str, slug: &str, repo_root: &PathBuf) -> ProjectRecord {
+fn test_project(id: &str, slug: &str, repo_root: &std::path::Path) -> ProjectRecord {
     let now = time::OffsetDateTime::now_utc();
     let repo = repo_root.join("repo");
     let notes = repo_root.join("notes");

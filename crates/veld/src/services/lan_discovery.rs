@@ -123,6 +123,10 @@ pub(crate) async fn discover_peers(
     state: &AppState,
     local_node_id: &str,
 ) -> Result<Vec<LanDiscoveredPeer>, AppError> {
+    #[cfg(test)]
+    if crate::services::isolated_network_fixture() {
+        return Ok(Vec::new());
+    }
     let mut peers = match UdpSocket::bind(("0.0.0.0", 0)).await {
         Ok(socket) => {
             if let Err(error) = socket.set_broadcast(true) {

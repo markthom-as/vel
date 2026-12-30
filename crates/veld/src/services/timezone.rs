@@ -30,6 +30,12 @@ impl ResolvedTimeZone {
 
     pub fn parse(name: &str) -> Result<Self, AppError> {
         let trimmed = name.trim();
+        // UTC is also the name of our built-in fallback. The pinned tzdb
+        // resolves it through a link whose canonical name differs, so keep
+        // this explicit zero-offset round trip without accepting arbitrary aliases.
+        if trimmed == "UTC" {
+            return Ok(Self::utc());
+        }
         let tz = timezones::get_by_name(trimmed)
             .filter(|timezone| timezone.name() == trimmed)
             .ok_or_else(|| AppError::bad_request("timezone must be a valid IANA timezone"))?;
@@ -250,6 +256,28 @@ mod tests {
     fn parses_valid_iana_timezone() {
         let timezone = ResolvedTimeZone::parse("America/Denver").expect("timezone should parse");
         assert_eq!(timezone.name, "America/Denver");
+    }
+
+    #[test]
+    fn explicit_utc_round_trips_builtin_fallback_and_day_window() {
+        let fallback = ResolvedTimeZone::utc();
+        let timezone = ResolvedTimeZone::parse(&fallback.name).unwrap();
+        assert_eq!(timezone.name, "UTC");
+        let before_rollover = datetime!(2026-03-16 03:59:00 UTC);
+        let window = current_day_window(&timezone, before_rollover).unwrap();
+        assert_eq!(
+            window,
+            current_day_window(&fallback, before_rollover).unwrap()
+        );
+        assert_eq!(window.session_date, "2026-03-15");
+        assert_eq!(
+            window.start_ts,
+            datetime!(2026-03-15 04:00:00 UTC).unix_timestamp()
+        );
+        assert_eq!(
+            window.end_ts,
+            datetime!(2026-03-16 04:00:00 UTC).unix_timestamp()
+        );
     }
 
     #[test]

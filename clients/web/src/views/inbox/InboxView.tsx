@@ -12,6 +12,8 @@ import {
 import { subscribeWsQuerySync } from '../../data/ws-sync';
 import { Button } from '../../core/Button';
 import { FilterMetricToggleTag } from '../../core/FilterToggleTag';
+import { SearchField } from '../../core/SearchField/SearchField';
+import { compatibleProjectFilter, facetsForQueue, filterInboxItems, formatInboxKind, inboxProjectKey, inboxQueueBucket, type InboxQueueFilter } from './inboxFiltering';
 import {
   ClipboardCheckIcon,
   ClockIcon,
@@ -62,9 +64,10 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
   const visibleItems = items.filter((item) => pendingInterventionActions[item.id] === undefined);
   const { newCount, openedCount, archivedCount } = countInboxQueueStates(visibleItems);
 
-  const [queueFilter, setQueueFilter] = useState<'all' | 'new' | 'opened' | 'archived'>('all');
+  const [queueFilter, setQueueFilter] = useState<InboxQueueFilter>('all');
   const [kindFilter, setKindFilter] = useState('');
   const [projectFilter, setProjectFilter] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const queueScopedItems = useMemo(() => {
     if (queueFilter === 'all') return visibleItems;
@@ -74,8 +77,10 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
   const kindOptions = useMemo(() => {
     const kinds = new Set<string>();
     for (const item of queueScopedItems) kinds.add(item.kind);
+    // Retain an explicitly selected chip if a refresh removes its last item.
+    if (kindFilter) kinds.add(kindFilter);
     return Array.from(kinds).sort((a, b) => a.localeCompare(b));
-  }, [queueScopedItems]);
+  }, [queueScopedItems, kindFilter]);
 
   const itemsForProjectCounts = useMemo(() => {
     if (!kindFilter) return queueScopedItems;
@@ -85,12 +90,16 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
   const projectOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of itemsForProjectCounts) {
-      const key = item.project_id ?? '__unassigned__';
+      const key = inboxProjectKey(item);
       const label = item.project_label?.trim() || 'Unassigned';
       if (!map.has(key)) map.set(key, label);
     }
+    if (projectFilter && !map.has(projectFilter)) {
+      const selected = visibleItems.find((item) => inboxProjectKey(item) === projectFilter);
+      map.set(projectFilter, selected?.project_label?.trim() || (projectFilter === '__unassigned__' ? 'Unassigned' : 'Selected project'));
+    }
     return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
-  }, [itemsForProjectCounts]);
+  }, [itemsForProjectCounts, visibleItems, projectFilter]);
 
   const kindCountMap = useMemo(() => {
     const map = new Map<string, number>();
@@ -103,7 +112,7 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
   const projectCountMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of itemsForProjectCounts) {
-      const key = item.project_id ?? '__unassigned__';
+      const key = inboxProjectKey(item);
       map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
@@ -111,23 +120,28 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
 
   const totalQueueCount = newCount + openedCount + archivedCount;
 
-  const filteredItems = useMemo(() => {
-    return visibleItems.filter((item) => {
-      if (queueFilter !== 'all' && inboxQueueBucket(item.state) !== queueFilter) {
-        return false;
-      }
-      if (kindFilter && item.kind !== kindFilter) {
-        return false;
-      }
-      if (projectFilter) {
-        const key = item.project_id ?? '__unassigned__';
-        if (key !== projectFilter) return false;
-      }
-      return true;
-    });
-  }, [visibleItems, queueFilter, kindFilter, projectFilter]);
+  const filteredItems = useMemo(
+    () => filterInboxItems(visibleItems, queueFilter, { kind: kindFilter, project: projectFilter }, searchQuery),
+    [visibleItems, queueFilter, kindFilter, projectFilter, searchQuery],
+  );
+  const filtersActive = queueFilter !== 'all' || kindFilter !== '' || projectFilter !== '' || searchQuery.trim() !== '';
+  function changeQueueFilter(next: InboxQueueFilter) {
+    const facets = facetsForQueue(visibleItems, next, { kind: kindFilter, project: projectFilter });
+    setQueueFilter(next);
+    setKindFilter(facets.kind);
+    setProjectFilter(facets.project);
+  }
+  function changeKindFilter(next: string) {
+    setKindFilter(next);
+    setProjectFilter(compatibleProjectFilter(queueScopedItems, next, projectFilter));
+  }
 
-  const filtersActive = queueFilter !== 'all' || kindFilter !== '' || projectFilter !== '';
+  function clearFilters() {
+    setQueueFilter('all');
+    setKindFilter('');
+    setProjectFilter('');
+    setSearchQuery('');
+  }
 
   useEffect(() => {
     return subscribeWsQuerySync();
@@ -198,7 +212,7 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
               <PanelSectionHeaderTrail>
                 <InboxQueueSegmentedControl
                   queueFilter={queueFilter}
-                  onQueueFilterChange={setQueueFilter}
+                  onQueueFilterChange={changeQueueFilter}
                   newCount={newCount}
                   openedCount={openedCount}
                   archivedCount={archivedCount}
@@ -221,17 +235,21 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
               {filtersActive ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setQueueFilter('all');
-                    setKindFilter('');
-                    setProjectFilter('');
-                  }}
+                  onClick={clearFilters}
                   className="text-xs text-zinc-400 underline-offset-2 hover:text-zinc-200 hover:underline"
                 >
                   Clear filters
                 </button>
               ) : null}
             </div>
+            <SearchField
+              aria-label="Find inbox items"
+              placeholder="Find a request or queue item"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              autoComplete="off"
+            />
+            <p role="status" className="text-xs text-zinc-500">Showing {filteredItems.length} of {visibleItems.length} queue items.</p>
             <div className="flex flex-col gap-3">
               <div>
                 <PanelEyebrow className="mb-2 text-zinc-600">Kind</PanelEyebrow>
@@ -240,16 +258,16 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
                     label="All kinds"
                     count={queueScopedItems.length}
                     selected={kindFilter === ''}
-                    onClick={() => setKindFilter('')}
+                    onClick={() => changeKindFilter('')}
                     icon={<TagIcon size={12} className={kindFilter === '' ? 'text-amber-200/90' : 'text-zinc-500'} />}
                   />
                   {kindOptions.map((kind) => (
                     <FilterMetricToggleTag
                       key={kind}
-                      label={formatKind(kind)}
+                      label={formatInboxKind(kind)}
                       count={kindCountMap.get(kind) ?? 0}
                       selected={kindFilter === kind}
-                      onClick={() => setKindFilter(kind)}
+                      onClick={() => changeKindFilter(kind)}
                       icon={inboxKindIcon(kind, kindFilter === kind)}
                     />
                   ))}
@@ -295,11 +313,7 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
         ) : filteredItems.length === 0 ? (
           <PanelPageSection className="!p-6">
             <p className="text-sm text-zinc-300">No items match the current filters.</p>
-            <Button variant="outline" size="sm" className="mt-3" onClick={() => {
-              setQueueFilter('all');
-              setKindFilter('');
-              setProjectFilter('');
-            }}>
+            <Button variant="outline" size="sm" className="mt-3" onClick={clearFilters}>
               Reset filters
             </Button>
           </PanelPageSection>
@@ -320,13 +334,6 @@ export function InboxView({ onOpenThread }: InboxViewProps) {
       </div>
     </div>
   );
-}
-
-function inboxQueueBucket(state: string): 'new' | 'opened' | 'archived' {
-  const s = state.toLowerCase();
-  if (s === 'active') return 'new';
-  if (s === 'resolved' || s === 'dismissed') return 'archived';
-  return 'opened';
 }
 
 function countInboxQueueStates(items: InboxItemData[]): {
@@ -372,8 +379,4 @@ function inboxKindIcon(kind: string, selected: boolean): ReactNode {
     return <ClockIcon size={12} className={cls} />;
   }
   return <TagIcon size={12} className={cls} />;
-}
-
-function formatKind(kind: string): string {
-  return kind.replaceAll('_', ' ');
 }

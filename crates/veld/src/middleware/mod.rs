@@ -135,9 +135,7 @@ pub(crate) async fn enforce_exposure_gate(
 
     let Some((header_name, expected_token)) = expected_token_for_class(gate.class, &gate.policy)
     else {
-        return if gate.policy.strict_auth {
-            unauthorized_response(gate.class)
-        } else if is_non_loopback_request(&request) {
+        return if gate.policy.strict_auth || is_non_loopback_request(&request) {
             unauthorized_response(gate.class)
         } else {
             next.run(request).await

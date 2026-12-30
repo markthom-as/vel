@@ -104,7 +104,7 @@ pub async fn run_reply(
     crate::commands::connect::run_stdin_instance(client, &run_id, &message, json).await
 }
 
-async fn load_thread<'a>(client: &ApiClient, id: &'a str) -> anyhow::Result<ThreadData> {
+async fn load_thread(client: &ApiClient, id: &str) -> anyhow::Result<ThreadData> {
     let resp = client.get_thread(id).await.context("get thread")?;
     resp.data.ok_or_else(|| anyhow!("no data"))
 }

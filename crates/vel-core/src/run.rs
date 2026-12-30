@@ -870,6 +870,12 @@ impl MutationIdempotencyKey {
     }
 }
 
+impl Default for MutationIdempotencyKey {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Display for MutationIdempotencyKey {
     fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.0)
@@ -1095,6 +1101,19 @@ mod tests {
         decoded
             .validate()
             .expect("decoded payload should preserve valid idempotency key shape");
+    }
+
+    #[test]
+    fn default_mutation_idempotency_key_is_fresh_and_valid() {
+        let first = MutationIdempotencyKey::default();
+        let second = MutationIdempotencyKey::default();
+        assert!(first.has_valid_shape());
+        assert!(second.has_valid_shape());
+        assert_ne!(first, second);
+        assert_eq!(
+            MutationIdempotencyKey::parse(first.as_str()).expect("valid generated key"),
+            first
+        );
     }
 
     #[test]

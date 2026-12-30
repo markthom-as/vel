@@ -329,6 +329,9 @@ mod tests {
         assert_eq!(first, second);
         assert_eq!(first.run_status, RunStatus::Succeeded);
         assert_eq!(first.context_json, first.artifact_json);
+        // Phase 6 semantic retrieval excludes "the" (three occurrences in this
+        // query). Keep the full post-policy scores as the golden, rather than
+        // the pre-Phase-6 16-token weights. The two full reports must still match.
         assert_eq!(
             first.boundary_events,
             vec![
@@ -346,8 +349,8 @@ mod tests {
                         "hit_count": 2,
                         "hits": [
                             {
-                                "combined_score": 0.2796874940395355_f64,
-                                "lexical_score": 0.625,
+                                "combined_score": 0.23846153914928436_f64,
+                                "lexical_score": 0.5384615659713745_f64,
                                 "provenance": {
                                     "artifact_id": null,
                                     "capture_id": "<capture_id>",
@@ -362,13 +365,13 @@ mod tests {
                                     "transcript_id": null,
                                 },
                                 "record_id": "<id>",
-                                "semantic_score": 0.09375,
+                                "semantic_score": 0.07692307978868484_f64,
                                 "source_id": "<id>",
                                 "source_kind": "capture",
                             },
                             {
-                                "combined_score": 0.26999998092651367_f64,
-                                "lexical_score": 0.5625,
+                                "combined_score": 0.23653846979141235_f64,
+                                "lexical_score": 0.4615384638309479_f64,
                                 "provenance": {
                                     "artifact_id": null,
                                     "capture_id": "<capture_id>",
@@ -383,7 +386,7 @@ mod tests {
                                     "transcript_id": null,
                                 },
                                 "record_id": "<id>",
-                                "semantic_score": 0.11250000447034836_f64,
+                                "semantic_score": 0.11538461595773696_f64,
                                 "source_id": "<id>",
                                 "source_kind": "capture",
                             },

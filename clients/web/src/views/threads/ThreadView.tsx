@@ -19,6 +19,7 @@ import { ObjectRowFrame, ObjectRowLayout, ObjectRowTitleMetaBand } from '../../c
 import { PanelEmptyRow, PanelKeyValueRow } from '../../core/PanelChrome';
 import { MessageRenderer } from '../../core/MessageRenderer';
 import { ProvenanceDrawer } from './ProvenanceDrawer';
+import { ThreadReviewRequirements } from './ThreadReviewRequirements';
 import { useResolvedThreadConversationId } from './useResolvedThreadConversationId';
 import { SurfaceState } from '../../core/SurfaceState';
 import { uiFonts } from '../../core/Theme';
@@ -851,6 +852,7 @@ export function ThreadView({
                       </FilterDenseTag>
                     ) : null}
                   </div>
+                  <ThreadReviewRequirements continuation={boundObject?.continuation} />
                   {contextRows.length > 0 ? (
                     <div className="grid gap-2 text-xs text-[var(--vel-color-muted)]">
                       {contextRows.map((entry) => (

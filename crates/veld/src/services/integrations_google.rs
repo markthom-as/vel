@@ -630,10 +630,10 @@ fn extract_video_url(event: &GoogleCalendarEvent) -> Option<String> {
             let cleaned = token.trim_matches(|character: char| {
                 matches!(character, '(' | ')' | '[' | ']' | '<' | '>' | ',' | '.')
             });
-            if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
-                if detect_video_provider(cleaned).is_some() {
-                    return Some(cleaned.to_string());
-                }
+            if (cleaned.starts_with("https://") || cleaned.starts_with("http://"))
+                && detect_video_provider(cleaned).is_some()
+            {
+                return Some(cleaned.to_string());
             }
         }
     }

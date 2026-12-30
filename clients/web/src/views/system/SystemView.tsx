@@ -67,6 +67,9 @@ interface SystemViewProps {
   target?: SystemNavigationTarget;
 }
 
+const EMPTY_CONNECTIONS: IntegrationConnectionData[] = [];
+const EMPTY_LINKED_NODES: LinkedNodeData[] = [];
+
 const DEVELOPER_ONLY_BLOCKER_CODES = new Set([
   'writeback_disabled',
   'no_matching_write_grant',
@@ -263,7 +266,7 @@ export function SystemView({ target }: SystemViewProps) {
     },
   );
   const {
-    data: connections = [],
+    data: connections = EMPTY_CONNECTIONS,
     loading: connectionsLoading,
     error: connectionsError,
   } = useQuery<IntegrationConnectionData[]>(
@@ -324,7 +327,7 @@ export function SystemView({ target }: SystemViewProps) {
     { enabled: pairingQueryEnabled },
   );
   const {
-    data: linkedNodes = [],
+    data: linkedNodes = EMPTY_LINKED_NODES,
     loading: linkingStatusLoading,
     error: linkingStatusError,
     refetch: refetchLinkingStatus,
@@ -384,13 +387,13 @@ export function SystemView({ target }: SystemViewProps) {
     }
   }, [integrations, optimisticGoogleCalendar]);
 
-  const providers = renderedIntegrations ? providerSummaries(renderedIntegrations) : [];
-  const llmProfiles = llmRoutingProfiles(settings);
-  const projects = inspect?.grounding.projects ?? [];
-  const capabilityGroups = inspect?.capabilities.groups ?? [];
+  const providers = useMemo(() => renderedIntegrations ? providerSummaries(renderedIntegrations) : [], [renderedIntegrations]);
+  const llmProfiles = useMemo(() => llmRoutingProfiles(settings), [settings]);
+  const projects = useMemo(() => inspect?.grounding.projects ?? [], [inspect?.grounding.projects]);
+  const capabilityGroups = useMemo(() => inspect?.capabilities.groups ?? [], [inspect?.capabilities.groups]);
   const developerMode = settings?.core_settings?.developer_mode ?? false;
   const coreSetupStatus = buildCoreSetupStatus(settings ?? null, renderedIntegrations);
-  const filteredBlockers = visibleBlockers(inspect?.blockers ?? [], developerMode);
+  const filteredBlockers = useMemo(() => visibleBlockers(inspect?.blockers ?? [], developerMode), [inspect?.blockers, developerMode]);
   const subsectionChildren = useMemo<Record<SystemSubsectionKey, SystemSidebarChild[]>>(
     () => buildSystemSubsectionChildren({
       coreSetupReady: coreSetupStatus.ready,
@@ -406,13 +409,14 @@ export function SystemView({ target }: SystemViewProps) {
     [capabilityGroups, connections, coreSetupStatus.ready, developerMode, filteredBlockers, inspect?.grounding.people, llmProfiles, projects, providers],
   );
 
+  const { anchor: targetAnchor, section: targetSection, subsection: targetSubsection } = target ?? {};
   useEffect(() => {
-    const resolved = resolveSystemTarget(target);
+    const resolved = resolveSystemTarget({ anchor: targetAnchor, section: targetSection, subsection: targetSubsection });
     setActiveSection(resolved.section);
     setActiveSubsection(resolved.subsection);
-    setActiveChildAnchor(target?.anchor ?? null);
-    scheduleFocusSystemNode(target?.anchor ?? resolved.subsection);
-  }, [target?.anchor, target?.section, target?.subsection]);
+    setActiveChildAnchor(targetAnchor ?? null);
+    scheduleFocusSystemNode(targetAnchor ?? resolved.subsection);
+  }, [targetAnchor, targetSection, targetSubsection]);
 
   const jumpToTarget = useCallback((nextTarget: SystemNavigationTarget) => {
     const resolved = resolveSystemTarget(nextTarget);

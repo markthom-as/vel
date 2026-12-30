@@ -238,6 +238,8 @@ describe('ThreadView', () => {
     })
     expect(onSelectConversation).toHaveBeenCalledWith('conv_1')
     expect(screen.getByRole('button', { name: 'Needs Review, 1 item' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Reported review requirements' })).toBeInTheDocument()
+    expect(screen.getByText('confirm owner')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Unread, 1 item' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Archived, 0 items' })).toBeInTheDocument()
   })

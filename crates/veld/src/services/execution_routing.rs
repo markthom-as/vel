@@ -628,23 +628,26 @@ fn compute_routing(input: &CreateExecutionHandoffInput) -> ExecutionRoutingDecis
     }
 }
 
+// Exact ordered storage projection; keep the row contract explicit.
+type ExecutionHandoffRow = (
+    String,
+    String,
+    JsonValue,
+    JsonValue,
+    String,
+    String,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<OffsetDateTime>,
+    Option<OffsetDateTime>,
+    OffsetDateTime,
+    OffsetDateTime,
+);
+
 pub(crate) fn hydrate_record(
-    row: (
-        String,
-        String,
-        JsonValue,
-        JsonValue,
-        String,
-        String,
-        Option<String>,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<OffsetDateTime>,
-        Option<OffsetDateTime>,
-        OffsetDateTime,
-        OffsetDateTime,
-    ),
+    row: ExecutionHandoffRow,
 ) -> Result<ExecutionHandoffRecordData, AppError> {
     let (
         id,

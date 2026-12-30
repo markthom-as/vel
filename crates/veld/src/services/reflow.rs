@@ -734,21 +734,20 @@ fn subtract_block(windows: Vec<ScheduleWindow>, block: ScheduleWindow) -> Vec<Sc
 }
 
 fn reserve_window_for_task(
-    windows: &mut Vec<ScheduleWindow>,
+    windows: &mut [ScheduleWindow],
     task: &ScheduleTask,
     now_ts: i64,
 ) -> Option<i64> {
     let duration_seconds = task.duration_minutes * 60;
     let window_bounds = preferred_window_bounds(task.scheduler_rules.time_window, now_ts);
-    for index in 0..windows.len() {
-        let window = windows[index];
+    for window in windows.iter_mut() {
         let start_ts = window.start_ts.max(window_bounds.0);
         let end_cap = window.end_ts.min(window_bounds.1);
         if end_cap - start_ts < duration_seconds {
             continue;
         }
 
-        windows[index].start_ts = start_ts + duration_seconds;
+        window.start_ts = start_ts + duration_seconds;
         return Some(start_ts);
     }
     None
@@ -1367,6 +1366,12 @@ mod tests {
     #[tokio::test]
     async fn derive_current_reflow_respects_operator_declared_routine_blocks() {
         let storage = test_storage().await;
+        // Use the canonical IANA identifier (UTC is also a Windows alias in
+        // time-tz) and pin the operator day independent of the runner timezone.
+        storage
+            .set_setting("timezone", &json!("Etc/UTC"))
+            .await
+            .unwrap();
         let now_ts = 1_710_788_400;
         seed_profile(
             &storage,
@@ -1375,7 +1380,7 @@ mod tests {
                     id: "routine_saved".to_string(),
                     label: "Saved focus block".to_string(),
                     source: RoutineBlockSourceKind::OperatorDeclared,
-                    local_timezone: "UTC".to_string(),
+                    local_timezone: "Etc/UTC".to_string(),
                     start_local_time: "19:00".to_string(),
                     end_local_time: "20:00".to_string(),
                     days_of_week: vec![1],

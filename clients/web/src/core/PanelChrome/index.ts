@@ -21,6 +21,5 @@ export {
   PanelSelectableListButton,
   PanelStatTile,
   PanelStatusChip,
-  componentHealthTone,
-  syncStatusTone,
 } from './PanelChrome';
+export { componentHealthTone, syncStatusTone } from './panelStatusTone';

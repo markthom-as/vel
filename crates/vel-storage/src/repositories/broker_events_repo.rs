@@ -2,6 +2,8 @@ use sqlx::{Row, SqlitePool};
 
 use crate::db::{BrokerEventRecord, StorageError};
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn insert_broker_event(
     pool: &SqlitePool,
     id: &str,

@@ -68,10 +68,12 @@ fn test_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -
 }
 
 fn test_linking_app_with_policy(storage: Storage, exposure_policy: HttpExposurePolicy) -> Router {
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-test-authority".to_string());
-    config.node_display_name = Some("Vel Test Authority".to_string());
-    config.tailscale_base_url = Some("http://vel-test-authority.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-test-authority".to_string()),
+        node_display_name: Some("Vel Test Authority".to_string()),
+        tailscale_base_url: Some("http://vel-test-authority.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let (broadcast_tx, _) = tokio::sync::broadcast::channel(64);
     build_app_with_exposure_policy(
         AppState::new(
@@ -902,10 +904,12 @@ async fn oauth_callback_route_remains_local_public_with_strict_auth() {
 async fn discovery_bootstrap_route_remains_local_public_with_strict_auth() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app_with_auth(
         AppState::new(
             storage,
@@ -1354,10 +1358,12 @@ async fn doctor_endpoint_returns_ok_with_schema_version() {
 async fn cluster_bootstrap_endpoint_returns_ok() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1375,12 +1381,23 @@ async fn cluster_bootstrap_endpoint_returns_ok() {
 
 #[tokio::test]
 async fn cluster_workers_endpoint_returns_current_node_capacity() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            cluster_workers_endpoint_returns_current_node_capacity_fixture(),
+        )
+        .await;
+}
+
+async fn cluster_workers_endpoint_returns_current_node_capacity_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1402,7 +1419,7 @@ async fn cluster_workers_endpoint_returns_current_node_capacity() {
     let data = payload.data.unwrap();
     let workers = data["workers"].as_array().unwrap();
     assert_eq!(workers.len(), 1);
-    assert_eq!(workers[0]["node_id"], "vel-desktop-tailnet-ts-net");
+    assert_eq!(workers[0]["node_id"], "vel-desktop");
     assert_eq!(workers[0]["sync_transport"], "tailscale");
     assert!(workers[0]["capacity"]["max_concurrency"].as_u64().unwrap() >= 1);
 }
@@ -1467,9 +1484,11 @@ async fn sync_bootstrap_endpoint_returns_ok() {
         })
         .await
         .unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1508,12 +1527,23 @@ async fn sync_bootstrap_endpoint_returns_ok() {
 
 #[tokio::test]
 async fn sync_cluster_endpoint_returns_nodes_and_workers() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            sync_cluster_endpoint_returns_nodes_and_workers_fixture(),
+        )
+        .await;
+}
+
+async fn sync_cluster_endpoint_returns_nodes_and_workers_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1535,13 +1565,22 @@ async fn sync_cluster_endpoint_returns_nodes_and_workers() {
     let data = payload.data.unwrap();
     assert_eq!(data.nodes.len(), 1);
     assert_eq!(data.workers.len(), 1);
-    assert_eq!(data.nodes[0].node_id, "vel-desktop-tailnet-ts-net");
-    assert_eq!(data.workers[0].worker_id, "vel-desktop-tailnet-ts-net");
+    assert_eq!(data.nodes[0].node_id, "vel-desktop");
+    assert_eq!(data.workers[0].worker_id, "vel-desktop");
     assert_eq!(data.sync_transport.as_deref(), Some("tailscale"));
 }
 
 #[tokio::test]
 async fn discovery_bootstrap_endpoint_strips_operator_state() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            discovery_bootstrap_endpoint_strips_operator_state_fixture(),
+        )
+        .await;
+}
+
+async fn discovery_bootstrap_endpoint_strips_operator_state_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     storage
@@ -1570,10 +1609,12 @@ async fn discovery_bootstrap_endpoint_strips_operator_state() {
         .await
         .unwrap();
 
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.lan_base_url = Some("http://192.168.1.10:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        node_display_name: Some("Vel Desktop".to_string()),
+        lan_base_url: Some("http://192.168.1.10:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -1591,7 +1632,8 @@ async fn discovery_bootstrap_endpoint_strips_operator_state() {
         .await
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["data"]["node_id"], "192-168-1-10");
+    // The configured identity is stable across transport address changes.
+    assert_eq!(json["data"]["node_id"], "vel-desktop");
     assert_eq!(json["data"]["lan_base_url"], "http://192.168.1.10:4130");
     assert_eq!(json["data"]["linked_nodes"], serde_json::json!([]));
     assert_eq!(json["data"]["projects"], serde_json::json!([]));
@@ -1825,11 +1867,23 @@ async fn cluster_validation_endpoint_queues_structured_work_request() {
 
 #[tokio::test]
 async fn validation_work_request_prefers_tailscale_remote_worker_when_available() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            validation_work_request_prefers_tailscale_remote_worker_when_available_fixture(),
+        )
+        .await;
+}
+
+async fn validation_work_request_prefers_tailscale_remote_worker_when_available_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     let app = build_app(
         storage.clone(),
-        AppConfig::default(),
+        AppConfig {
+            node_id: Some("vel-local".to_string()),
+            ..Default::default()
+        },
         test_policy_config(),
         None,
         None,
@@ -7161,12 +7215,11 @@ async fn accepting_non_policy_suggestion_reports_no_effect() {
         .unwrap();
     assert_eq!(feedback.len(), 1);
     assert_eq!(feedback[0].outcome_type, "accepted_no_effect");
-    assert!(storage
+    assert!(!storage
         .get_all_settings()
         .await
         .unwrap()
-        .get("adaptive_policy_overrides")
-        .is_none());
+        .contains_key("adaptive_policy_overrides"));
 }
 
 #[tokio::test]
@@ -9647,9 +9700,11 @@ async fn chat_settings_get_and_patch() {
 async fn chat_settings_return_effective_sync_preferences() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    let mut config = AppConfig::default();
-    config.node_display_name = Some("Vel Desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
+    let config = AppConfig {
+        node_display_name: Some("Vel Desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app
@@ -9679,16 +9734,27 @@ async fn chat_settings_return_effective_sync_preferences() {
 
 #[tokio::test]
 async fn cluster_bootstrap_can_disable_tailscale_preference_via_settings() {
+    crate::services::ISOLATED_NETWORK_FIXTURE
+        .scope(
+            (),
+            cluster_bootstrap_can_disable_tailscale_preference_via_settings_fixture(),
+        )
+        .await;
+}
+
+async fn cluster_bootstrap_can_disable_tailscale_preference_via_settings_fixture() {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
     storage
         .set_setting("tailscale_preferred", &serde_json::json!(false))
         .await
         .unwrap();
-    let mut config = AppConfig::default();
-    config.node_id = Some("vel-desktop".to_string());
-    config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
-    config.lan_base_url = Some("http://192.168.1.50:4130".to_string());
+    let config = AppConfig {
+        node_id: Some("vel-desktop".to_string()),
+        tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+        lan_base_url: Some("http://192.168.1.50:4130".to_string()),
+        ..Default::default()
+    };
     let app = build_app(storage, config, test_policy_config(), None, None);
 
     let response = app

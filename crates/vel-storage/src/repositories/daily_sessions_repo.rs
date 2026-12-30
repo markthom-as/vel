@@ -173,6 +173,8 @@ pub(crate) async fn get_latest_daily_session_for_date(
     row.as_ref().map(map_daily_session_row).transpose()
 }
 
+// Mirror the existing storage facade and SQL field order without changing its contract.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn update_daily_session_state(
     pool: &SqlitePool,
     session_id: &str,

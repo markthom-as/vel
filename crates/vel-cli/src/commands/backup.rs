@@ -10,20 +10,36 @@ use crate::client::{
 };
 use vel_api_types::{BackupExportResultData, BackupExportStatusData};
 
+pub struct BackupOptions<'a> {
+    pub create: bool,
+    pub export: bool,
+    pub export_status: bool,
+    pub output_root: Option<&'a str>,
+    pub target_root: Option<&'a str>,
+    pub domains: Vec<String>,
+    pub inspect: Option<&'a str>,
+    pub verify: Option<&'a str>,
+    pub dry_run_restore: Option<&'a str>,
+    pub json: bool,
+}
+
 pub async fn run(
     client: &ApiClient,
     config: &AppConfig,
-    create: bool,
-    export: bool,
-    export_status: bool,
-    output_root: Option<&str>,
-    target_root: Option<&str>,
-    domains: Vec<String>,
-    inspect: Option<&str>,
-    verify: Option<&str>,
-    dry_run_restore: Option<&str>,
-    json: bool,
+    options: BackupOptions<'_>,
 ) -> anyhow::Result<()> {
+    let BackupOptions {
+        create,
+        export,
+        export_status,
+        output_root,
+        target_root,
+        domains,
+        inspect,
+        verify,
+        dry_run_restore,
+        json,
+    } = options;
     let selected = [
         create,
         export,

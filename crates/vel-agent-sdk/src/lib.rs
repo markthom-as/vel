@@ -141,6 +141,8 @@ impl AgentSdkClient {
         }
     }
 
+    // Preserve the public SDK constructor and its explicit capability/lease fields.
+    #[allow(clippy::too_many_arguments)]
     pub fn connect_launch_request(
         &self,
         runtime_kind: impl Into<String>,

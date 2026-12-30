@@ -292,6 +292,8 @@ async fn github_issue_state_change(
     Ok(stored)
 }
 
+// Preserve distinct risk, status, scope and actor fields at this record boundary.
+#[allow(clippy::too_many_arguments)]
 fn terminal_record(
     kind: WritebackOperationKind,
     risk: WritebackRisk,
@@ -469,6 +471,8 @@ async fn upsert_repository_ref(
     Ok(())
 }
 
+// Explicit writeback identity and provenance fields match the storage boundary.
+#[allow(clippy::too_many_arguments)]
 async fn upsert_operation_ref(
     storage: &Storage,
     writeback_id: &WritebackOperationId,

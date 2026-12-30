@@ -606,6 +606,44 @@ async fn execute_project_synthesis(
     Ok(artifact_id)
 }
 
+fn start_of_week(now: OffsetDateTime) -> Result<OffsetDateTime, AppError> {
+    let days_since_monday = i64::from(now.weekday().number_days_from_monday());
+    let week_start_date = now.date() - time::Duration::days(days_since_monday);
+    let midnight = week_start_date
+        .with_hms(0, 0, 0)
+        .map_err(|error| AppError::internal(format!("week start timestamp: {error}")))?;
+    Ok(midnight.assume_utc())
+}
+
+async fn fail_run(state: &AppState, run_id: &RunId, error: &AppError) {
+    let finished_at = OffsetDateTime::now_utc().unix_timestamp();
+    let error_json = serde_json::json!({ "message": error.to_string() });
+    let _ = state
+        .storage
+        .update_run_status(
+            run_id.as_ref(),
+            RunStatus::Failed,
+            None,
+            Some(finished_at),
+            None,
+            Some(&error_json),
+        )
+        .await;
+
+    let mut event_seq = match RunEventSequencer::for_run(state, run_id).await {
+        Ok(v) => v,
+        Err(_) => return,
+    };
+    let _ = event_seq
+        .append(
+            state,
+            run_id,
+            RunEventType::RunFailed,
+            &serde_json::json!({ "error": error.to_string() }),
+        )
+        .await;
+}
+
 #[cfg(test)]
 mod tests {
     use super::ProjectSynthesisScope;
@@ -665,42 +703,4 @@ mod tests {
         assert_eq!(scope.project_alias.as_deref(), Some("legacy-runtime"));
         assert!(scope.project_id.is_none());
     }
-}
-
-async fn fail_run(state: &AppState, run_id: &RunId, error: &AppError) {
-    let finished_at = OffsetDateTime::now_utc().unix_timestamp();
-    let error_json = serde_json::json!({ "message": error.to_string() });
-    let _ = state
-        .storage
-        .update_run_status(
-            run_id.as_ref(),
-            RunStatus::Failed,
-            None,
-            Some(finished_at),
-            None,
-            Some(&error_json),
-        )
-        .await;
-
-    let mut event_seq = match RunEventSequencer::for_run(state, run_id).await {
-        Ok(v) => v,
-        Err(_) => return,
-    };
-    let _ = event_seq
-        .append(
-            state,
-            run_id,
-            RunEventType::RunFailed,
-            &serde_json::json!({ "error": error.to_string() }),
-        )
-        .await;
-}
-
-fn start_of_week(now: OffsetDateTime) -> Result<OffsetDateTime, AppError> {
-    let days_since_monday = i64::from(now.weekday().number_days_from_monday());
-    let week_start_date = now.date() - time::Duration::days(days_since_monday);
-    let midnight = week_start_date
-        .with_hms(0, 0, 0)
-        .map_err(|error| AppError::internal(format!("week start timestamp: {error}")))?;
-    Ok(midnight.assume_utc())
 }

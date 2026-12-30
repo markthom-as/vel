@@ -38,7 +38,7 @@ async fn test_state() -> AppState {
     )
 }
 
-fn test_project(id: &str, slug: &str, root: &PathBuf) -> ProjectRecord {
+fn test_project(id: &str, slug: &str, root: &std::path::Path) -> ProjectRecord {
     let now = time::OffsetDateTime::now_utc();
     let repo = root.join("repo");
     let notes = root.join("notes");

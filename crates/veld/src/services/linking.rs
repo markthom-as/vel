@@ -317,7 +317,7 @@ async fn redeem_local_pairing_token(
     let requested_scopes = request
         .requested_scopes
         .map(scope_from_data)
-        .unwrap_or_else(|| token.scopes.clone());
+        .unwrap_or(token.scopes);
     validate_requested_scopes(&requested_scopes)?;
     if !scopes_within(&requested_scopes, &token.scopes) {
         return Err(AppError::bad_request(
@@ -687,6 +687,8 @@ fn companion_node_class(value: LinkedNodeClassData) -> Result<LinkedNodeClass, A
     }
 }
 
+// Keep node identity, endpoints and trust attributes explicit in the link record.
+#[allow(clippy::too_many_arguments)]
 fn linked_node_from_request(
     node_id: &str,
     node_display_name: &str,
@@ -1140,11 +1142,12 @@ mod tests {
 
     fn test_state(storage: vel_storage::Storage) -> AppState {
         let (broadcast_tx, _) = broadcast::channel(8);
-        let mut config = AppConfig::default();
-        config.node_id = Some("vel-test-authority".to_string());
-        config.node_display_name = Some("Vel Test Authority".to_string());
-        config.tailscale_base_url =
-            Some("http://vel-test-authority.tailnet.ts.net:4130".to_string());
+        let config = AppConfig {
+            node_id: Some("vel-test-authority".to_string()),
+            node_display_name: Some("Vel Test Authority".to_string()),
+            tailscale_base_url: Some("http://vel-test-authority.tailnet.ts.net:4130".to_string()),
+            ..Default::default()
+        };
         AppState::new(
             storage,
             config,
@@ -1620,10 +1623,12 @@ mod tests {
     async fn linking_service_builds_suggested_targets_from_cluster_bootstrap() {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
-        let mut config = AppConfig::default();
-        config.base_url = "http://vel-desktop.example:4130".to_string();
-        config.tailscale_base_url = Some("http://vel-desktop.tailnet.ts.net:4130".to_string());
-        config.lan_base_url = Some("http://192.168.1.50:4130".to_string());
+        let config = AppConfig {
+            base_url: "http://vel-desktop.example:4130".to_string(),
+            tailscale_base_url: Some("http://vel-desktop.tailnet.ts.net:4130".to_string()),
+            lan_base_url: Some("http://192.168.1.50:4130".to_string()),
+            ..Default::default()
+        };
         let (broadcast_tx, _) = broadcast::channel(8);
         let state = AppState::new(
             storage,
@@ -1655,8 +1660,10 @@ mod tests {
     async fn linking_service_receives_prompt_for_local_node() {
         let storage = vel_storage::Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
-        let mut config = AppConfig::default();
-        config.node_id = Some("vel-desktop".to_string());
+        let config = AppConfig {
+            node_id: Some("vel-desktop".to_string()),
+            ..Default::default()
+        };
         let (broadcast_tx, _) = broadcast::channel(8);
         let state = AppState::new(
             storage,
