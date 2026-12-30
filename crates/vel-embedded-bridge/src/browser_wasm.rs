@@ -14,7 +14,7 @@ use crate::portable_core::{
     prepare_thread_draft_packet, prepare_voice_cached_query_response_packet,
     prepare_voice_capture_payload, prepare_voice_continuity_summary_packet,
     prepare_voice_offline_response_packet, prepare_voice_quick_action_packet,
-    short_client_kind_label_packet, trim_text,
+    short_client_kind_label_packet, trim_text, VoiceCachedQueryInput,
 };
 #[cfg(feature = "browser-wasm")]
 use wasm_bindgen::prelude::*;
@@ -29,28 +29,6 @@ pub struct BrowserWasmScaffold;
 
 impl BrowserWasmScaffold {
     pub const STATUS: &'static str = "scaffold_only";
-
-    pub fn intended_packet_families() -> &'static [&'static str] {
-        &[
-            "cached_now_hydration",
-            "offline_request_packaging",
-            "deterministic_domain_helpers",
-            "thread_draft_packaging",
-            "voice_capture_packaging",
-            "voice_quick_action_packaging",
-            "voice_continuity_packaging",
-            "queued_action_packaging",
-            "linking_settings_normalization",
-            "assistant_entry_fallback_packaging",
-            "linking_request_packaging",
-            "capture_metadata_packaging",
-            "voice_continuity_summary_packaging",
-            "voice_offline_response_packaging",
-            "voice_cached_query_packaging",
-            "linking_feedback_packaging",
-            "app_shell_feedback_packaging",
-        ]
-    }
 
     pub fn normalize_pairing_token_packet(input: &str) -> BrowserPacketResponse {
         BrowserPacketResponse {
@@ -411,29 +389,9 @@ impl BrowserWasmScaffold {
     }
 
     pub fn voice_cached_query_response_packet(
-        scenario: String,
-        next_title: Option<String>,
-        leave_by: Option<String>,
-        empty_message: Option<String>,
-        cached_now_summary: Option<String>,
-        first_reason: Option<String>,
-        next_commitment_text: Option<String>,
-        next_commitment_due_at: Option<String>,
-        behavior_headline: Option<String>,
-        behavior_reason: Option<String>,
+        input: VoiceCachedQueryInput,
     ) -> BrowserPacketResponse {
-        let packet = prepare_voice_cached_query_response_packet(
-            &scenario,
-            next_title,
-            leave_by,
-            empty_message,
-            cached_now_summary,
-            first_reason,
-            next_commitment_text,
-            next_commitment_due_at,
-            behavior_headline,
-            behavior_reason,
-        );
+        let packet = prepare_voice_cached_query_response_packet(input);
 
         BrowserPacketResponse {
             kind: "voice_cached_query_packaging",
@@ -730,6 +688,8 @@ pub fn vel_embedded_voice_offline_response_packet(
 
 #[cfg(feature = "browser-wasm")]
 #[wasm_bindgen(js_name = velEmbeddedVoiceCachedQueryResponsePacket)]
+// Preserve the exported JS positional ABI while grouping fields internally.
+#[allow(clippy::too_many_arguments)]
 pub fn vel_embedded_voice_cached_query_response_packet(
     scenario: String,
     next_title: Option<String>,
@@ -742,7 +702,7 @@ pub fn vel_embedded_voice_cached_query_response_packet(
     behavior_headline: Option<String>,
     behavior_reason: Option<String>,
 ) -> String {
-    BrowserWasmScaffold::voice_cached_query_response_packet(
+    BrowserWasmScaffold::voice_cached_query_response_packet(VoiceCachedQueryInput {
         scenario,
         next_title,
         leave_by,
@@ -753,6 +713,6 @@ pub fn vel_embedded_voice_cached_query_response_packet(
         next_commitment_due_at,
         behavior_headline,
         behavior_reason,
-    )
+    })
     .payload_json
 }

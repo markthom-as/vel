@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn workflow_step_taxonomy_stays_minimal_and_validated() {
-        let steps = vec![
+        let steps = [
             WorkflowStep::Action(ActionStep {
                 step_id: "step_action".to_string(),
                 action_name: "object.get".to_string(),

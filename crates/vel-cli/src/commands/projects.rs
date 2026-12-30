@@ -138,18 +138,33 @@ pub async fn run_families(client: &ApiClient, json: bool) -> anyhow::Result<()> 
     Ok(())
 }
 
+pub struct ProjectCreateOptions<'a> {
+    pub slug: &'a str,
+    pub name: &'a str,
+    pub family: &'a str,
+    pub status: Option<&'a str>,
+    pub repo_path: &'a str,
+    pub notes_path: &'a str,
+    pub create_repo: bool,
+    pub create_notes_root: bool,
+    pub json: bool,
+}
+
 pub async fn run_create(
     client: &ApiClient,
-    slug: &str,
-    name: &str,
-    family: &str,
-    status: Option<&str>,
-    repo_path: &str,
-    notes_path: &str,
-    create_repo: bool,
-    create_notes_root: bool,
-    json: bool,
+    options: ProjectCreateOptions<'_>,
 ) -> anyhow::Result<()> {
+    let ProjectCreateOptions {
+        slug,
+        name,
+        family,
+        status,
+        repo_path,
+        notes_path,
+        create_repo,
+        create_notes_root,
+        json,
+    } = options;
     let family = parse_family(family)?;
     let status = status.map(parse_status).transpose()?;
     let payload = ProjectCreateRequestData {

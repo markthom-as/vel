@@ -125,7 +125,7 @@ fn format_capability_group(group: &AgentCapabilityGroupData) -> Vec<String> {
     group
         .entries
         .iter()
-        .flat_map(|entry| format_capability_entry(entry))
+        .flat_map(format_capability_entry)
         .collect()
 }
 

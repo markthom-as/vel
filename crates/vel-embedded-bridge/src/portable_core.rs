@@ -305,15 +305,17 @@ pub fn action_item_dedupe_key_packet(
     PortableActionItemDedupeKeyPacket { key }
 }
 
+type ActionItemDedupeEntry = (
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
+
 pub fn action_item_dedupe_batch_packet(
-    entries: Vec<(
-        String,
-        String,
-        String,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    )>,
+    entries: Vec<ActionItemDedupeEntry>,
 ) -> PortableActionItemDedupeBatchPacket {
     PortableActionItemDedupeBatchPacket {
         keys: entries
@@ -741,18 +743,34 @@ pub fn prepare_voice_offline_response_packet(
     }
 }
 
+pub struct VoiceCachedQueryInput {
+    pub scenario: String,
+    pub next_title: Option<String>,
+    pub leave_by: Option<String>,
+    pub empty_message: Option<String>,
+    pub cached_now_summary: Option<String>,
+    pub first_reason: Option<String>,
+    pub next_commitment_text: Option<String>,
+    pub next_commitment_due_at: Option<String>,
+    pub behavior_headline: Option<String>,
+    pub behavior_reason: Option<String>,
+}
+
 pub fn prepare_voice_cached_query_response_packet(
-    scenario: &str,
-    next_title: Option<String>,
-    leave_by: Option<String>,
-    empty_message: Option<String>,
-    cached_now_summary: Option<String>,
-    first_reason: Option<String>,
-    next_commitment_text: Option<String>,
-    next_commitment_due_at: Option<String>,
-    behavior_headline: Option<String>,
-    behavior_reason: Option<String>,
+    input: VoiceCachedQueryInput,
 ) -> PortableVoiceCachedQueryResponsePacket {
+    let VoiceCachedQueryInput {
+        scenario,
+        next_title,
+        leave_by,
+        empty_message,
+        cached_now_summary,
+        first_reason,
+        next_commitment_text,
+        next_commitment_due_at,
+        behavior_headline,
+        behavior_reason,
+    } = input;
     let next_title = normalized_optional_trimmed(next_title);
     let leave_by = normalized_optional_trimmed(leave_by);
     let empty_message = normalized_optional_trimmed(empty_message);
@@ -763,7 +781,7 @@ pub fn prepare_voice_cached_query_response_packet(
     let behavior_headline = normalized_optional_trimmed(behavior_headline);
     let behavior_reason = normalized_optional_trimmed(behavior_reason);
 
-    match trim_text(scenario).as_str() {
+    match trim_text(&scenario).as_str() {
         "schedule_with_event" => PortableVoiceCachedQueryResponsePacket {
             summary: next_title.map(|title| format!("Next event: {title}.")),
             detail: leave_by.or(cached_now_summary).or(empty_message),
