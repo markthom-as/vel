@@ -337,10 +337,11 @@ mod tests {
             .await
             .unwrap();
         let exact = context("conv_fixture", record.updated_at);
-        let verified = resolve_view_context(&storage, Some("conv_fixture"), &[exact.clone()])
-            .await
-            .unwrap()
-            .unwrap();
+        let verified =
+            resolve_view_context(&storage, Some("conv_fixture"), std::slice::from_ref(&exact))
+                .await
+                .unwrap()
+                .unwrap();
         let output = serde_json::to_value(&verified).unwrap();
         assert_eq!(output["selection_status"], "verified_observed_version");
         assert_eq!(output["selected_conversation"]["id"], "conv_fixture");
