@@ -1,16 +1,17 @@
 use serde_json::{json, Value as JsonValue};
-use time::{Duration, OffsetDateTime, Time};
+use time::OffsetDateTime;
 use uuid::Uuid;
 use vel_core::{
     ActionItemId, CanonicalScheduleRules, CheckInEscalationTarget, Commitment, CommitmentStatus,
     CurrentContextReflowStatus, CurrentContextReflowStatusKind, CurrentContextV1, ReflowAcceptMode,
     ReflowCard, ReflowChange, ReflowChangeKind, ReflowEditTarget, ReflowProposal, ReflowSeverity,
     ReflowTransition, ReflowTransitionKind, ReflowTransitionTargetKind, ReflowTriggerKind,
-    ScheduleRuleFacet, ScheduleRuleFacetKind, ScheduleTimeWindow,
+    ScheduleRuleFacet, ScheduleRuleFacetKind,
 };
 use vel_storage::{SignalRecord, Storage};
 
 use crate::errors::AppError;
+use crate::services::timezone::{self, CurrentDayWindow};
 
 struct ReflowCandidate {
     trigger: ReflowTriggerKind,
@@ -427,14 +428,21 @@ async fn build_remaining_day_proposal(
     card: &ReflowCard,
     now_ts: i64,
 ) -> Result<ReflowProposal, AppError> {
+    // Match the Now/day-plan operator day, including its local 04:00
+    // rollover, rather than truncating the remaining schedule at UTC midnight.
+    let timezone = timezone::resolve_timezone(storage).await?;
+    let current_day = timezone::current_day_window(
+        &timezone,
+        OffsetDateTime::from_unix_timestamp(now_ts).unwrap_or(OffsetDateTime::UNIX_EPOCH),
+    )?;
     let commitments = storage
         .list_commitments(Some(CommitmentStatus::Open), None, None, 128)
         .await?;
     let events = storage
         .list_signals_in_window(
             Some("calendar_event"),
-            day_start_ts(now_ts),
-            day_end_ts(now_ts),
+            current_day.start_ts,
+            current_day.end_ts,
             64,
         )
         .await?;
@@ -446,11 +454,12 @@ async fn build_remaining_day_proposal(
         &planning_inputs.routine_blocks,
         &planning_inputs.planning_constraints,
         now_ts,
+        &current_day,
     );
     let tasks = collect_schedule_tasks(
         context,
         commitments,
-        now_ts,
+        &current_day,
         &planning_inputs.planning_constraints,
     );
     let mut changes = Vec::new();
@@ -511,7 +520,8 @@ async fn build_remaining_day_proposal(
             continue;
         }
 
-        let Some(slot_start_ts) = reserve_window_for_task(&mut working_windows, &task, now_ts)
+        let Some(slot_start_ts) =
+            reserve_window_for_task(&mut working_windows, &task, now_ts, &current_day)
         else {
             changes.push(ReflowChange {
                 kind: if overflow_requires_judgment {
@@ -586,14 +596,13 @@ async fn build_remaining_day_proposal(
 fn collect_schedule_tasks(
     context: &CurrentContextV1,
     commitments: Vec<Commitment>,
-    now_ts: i64,
+    current_day: &CurrentDayWindow,
     constraints: &[vel_core::PlanningConstraint],
 ) -> Vec<ScheduleTask> {
-    let end_of_day = day_end_ts(now_ts);
     let mut tasks = commitments
         .into_iter()
         .filter_map(|commitment| {
-            schedule_task_from_commitment(context, commitment, now_ts, end_of_day, constraints)
+            schedule_task_from_commitment(context, commitment, current_day.end_ts, constraints)
         })
         .collect::<Vec<_>>();
     tasks.sort_by_key(|task| {
@@ -610,7 +619,6 @@ fn collect_schedule_tasks(
 fn schedule_task_from_commitment(
     context: &CurrentContextV1,
     commitment: Commitment,
-    _now_ts: i64,
     end_of_day: i64,
     constraints: &[vel_core::PlanningConstraint],
 ) -> Option<ScheduleTask> {
@@ -621,7 +629,7 @@ fn schedule_task_from_commitment(
         .as_ref()
         .map(|id| id == commitment.id.as_ref())
         .unwrap_or(false)
-        || due_ts.map(|value| value <= end_of_day).unwrap_or(false)
+        || due_ts.map(|value| value < end_of_day).unwrap_or(false)
         || scheduler_rules.local_urgency
         || context
             .commitments_used
@@ -660,10 +668,11 @@ fn remaining_day_windows(
     routine_blocks: &[vel_core::RoutineBlock],
     constraints: &[vel_core::PlanningConstraint],
     now_ts: i64,
+    current_day: &CurrentDayWindow,
 ) -> Vec<ScheduleWindow> {
     let mut windows = vec![ScheduleWindow {
-        start_ts: now_ts,
-        end_ts: day_end_ts(now_ts),
+        start_ts: now_ts.max(current_day.start_ts),
+        end_ts: current_day.end_ts,
     }];
     for event in events
         .iter()
@@ -737,9 +746,14 @@ fn reserve_window_for_task(
     windows: &mut [ScheduleWindow],
     task: &ScheduleTask,
     now_ts: i64,
+    current_day: &CurrentDayWindow,
 ) -> Option<i64> {
     let duration_seconds = task.duration_minutes * 60;
-    let window_bounds = preferred_window_bounds(task.scheduler_rules.time_window, now_ts);
+    let window_bounds = super::day_plan::preferred_window_bounds(
+        task.scheduler_rules.time_window,
+        now_ts,
+        current_day,
+    );
     for window in windows.iter_mut() {
         let start_ts = window.start_ts.max(window_bounds.0);
         let end_cap = window.end_ts.min(window_bounds.1);
@@ -751,50 +765,6 @@ fn reserve_window_for_task(
         return Some(start_ts);
     }
     None
-}
-
-fn preferred_window_bounds(time_window: Option<ScheduleTimeWindow>, now_ts: i64) -> (i64, i64) {
-    let now = unix_to_time(now_ts);
-    let date = now.date();
-    match time_window {
-        Some(ScheduleTimeWindow::Prenoon) => (
-            date.with_time(Time::from_hms(6, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-            date.with_time(Time::from_hms(12, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-        ),
-        Some(ScheduleTimeWindow::Afternoon) => (
-            date.with_time(Time::from_hms(12, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-            date.with_time(Time::from_hms(17, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-        ),
-        Some(ScheduleTimeWindow::Evening) => (
-            date.with_time(Time::from_hms(17, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-            date.with_time(Time::from_hms(21, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-        ),
-        Some(ScheduleTimeWindow::Night) => (
-            date.with_time(Time::from_hms(21, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-            day_end_ts(now_ts),
-        ),
-        Some(ScheduleTimeWindow::Day) => (
-            date.with_time(Time::from_hms(6, 0, 0).unwrap())
-                .assume_utc()
-                .unix_timestamp(),
-            day_end_ts(now_ts),
-        ),
-        _ => (now_ts, day_end_ts(now_ts)),
-    }
 }
 
 fn window_can_fit_fixed(
@@ -847,23 +817,6 @@ fn json_i64(value: &JsonValue, key: &str) -> Option<i64> {
             .as_i64()
             .or_else(|| entry.as_str().and_then(|text| text.parse::<i64>().ok()))
     })
-}
-
-fn unix_to_time(unix_ts: i64) -> OffsetDateTime {
-    OffsetDateTime::from_unix_timestamp(unix_ts).unwrap_or(OffsetDateTime::UNIX_EPOCH)
-}
-
-fn day_start_ts(now_ts: i64) -> i64 {
-    let now = unix_to_time(now_ts);
-    now.date()
-        .with_time(Time::MIDNIGHT)
-        .assume_utc()
-        .unix_timestamp()
-}
-
-fn day_end_ts(now_ts: i64) -> i64 {
-    let now = unix_to_time(now_ts);
-    (now.date().with_time(Time::MIDNIGHT).assume_utc() + Duration::days(1)).unix_timestamp()
 }
 
 async fn persist_status(
@@ -964,6 +917,18 @@ mod tests {
         let storage = Storage::connect(":memory:").await.unwrap();
         storage.migrate().await.unwrap();
         storage
+            .set_setting("timezone", &json!("UTC"))
+            .await
+            .unwrap();
+        storage
+    }
+
+    fn fixture_day(now_ts: i64) -> CurrentDayWindow {
+        timezone::current_day_window(
+            &timezone::ResolvedTimeZone::utc(),
+            OffsetDateTime::from_unix_timestamp(now_ts).unwrap(),
+        )
+        .unwrap()
     }
 
     async fn seed_context(storage: &Storage, context: CurrentContextV1) {
@@ -1179,7 +1144,7 @@ mod tests {
     #[tokio::test]
     async fn apply_current_reflow_updates_commitment_schedule_when_proposal_is_actionable() {
         let storage = test_storage().await;
-        let now_ts = day_start_ts(1_700_000_000) + (8 * 60 * 60);
+        let now_ts = fixture_day(1_700_000_000).start_ts + (8 * 60 * 60);
         seed_context(
             &storage,
             CurrentContextV1 {
@@ -1228,7 +1193,7 @@ mod tests {
     #[tokio::test]
     async fn apply_current_reflow_escalates_confirm_required_cases_to_threads() {
         let storage = test_storage().await;
-        let now_ts = day_start_ts(1_700_000_000) + (8 * 60 * 60);
+        let now_ts = fixture_day(1_700_000_000).start_ts + (8 * 60 * 60);
         seed_context(
             &storage,
             CurrentContextV1 {
@@ -1276,7 +1241,7 @@ mod tests {
     #[tokio::test]
     async fn derive_current_reflow_recomputes_moved_tasks_from_remaining_windows() {
         let storage = test_storage().await;
-        let now_ts = day_start_ts(1_700_000_000) + (8 * 60 * 60);
+        let now_ts = fixture_day(1_700_000_000).start_ts + (8 * 60 * 60);
         seed_context(
             &storage,
             CurrentContextV1 {
@@ -1322,9 +1287,118 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reflow_uses_local_preferred_window_after_utc_midnight() {
+        let storage = test_storage().await;
+        storage
+            .set_setting("timezone", &json!("America/Denver"))
+            .await
+            .unwrap();
+        let now = time::macros::datetime!(2026-12-30 23:40 UTC).unix_timestamp();
+        // Denver local 16:40. The local evening starts at 17:00 = 00:00 UTC
+        // on the next calendar date. This real calendar event blocks its first
+        // 30 minutes, and must be included in the same operator day's query.
+        let evening = time::macros::datetime!(2026-12-31 00:00 UTC).unix_timestamp();
+        seed_calendar_event(&storage, evening, evening + 30 * 60, "Evening event").await;
+        seed_commitment(
+            &storage,
+            "Evening work @30m",
+            None,
+            Some("Project Atlas"),
+            json!({"labels":["urgent","evening"]}),
+        )
+        .await;
+        let context = CurrentContextV1 {
+            computed_at: now - 60,
+            next_event_start_ts: Some(now - 20 * 60),
+            leave_by_ts: Some(now - 10 * 60),
+            ..CurrentContextV1::default()
+        };
+        let proposal = derive_current_reflow(&storage, &context, now)
+            .await
+            .unwrap()
+            .unwrap()
+            .proposal
+            .unwrap();
+        assert_eq!(proposal.moved_count, 1);
+        assert_eq!(proposal.needs_judgment_count, 1);
+        assert_eq!(proposal.unscheduled_count, 0);
+        let moved = proposal
+            .changes
+            .iter()
+            .find(|change| change.kind == ReflowChangeKind::Moved)
+            .unwrap();
+        assert_eq!(moved.scheduled_start_ts, Some(evening + 30 * 60));
+    }
+
+    #[tokio::test]
+    async fn reflow_obeys_local_four_am_rollover_in_utc_and_dst_days() {
+        let cases = [
+            ("UTC", time::macros::datetime!(2026-12-31 04:00 UTC), 24),
+            (
+                "America/Denver",
+                time::macros::datetime!(2024-03-10 10:00 UTC),
+                23,
+            ),
+            (
+                "America/Denver",
+                time::macros::datetime!(2024-11-03 11:00 UTC),
+                25,
+            ),
+        ];
+        for (name, rollover, hours) in cases {
+            let storage = test_storage().await;
+            storage.set_setting("timezone", &json!(name)).await.unwrap();
+            seed_commitment(
+                &storage,
+                "Boundary task @30m",
+                None,
+                None,
+                json!({"labels":["urgent","cal:free"]}),
+            )
+            .await;
+            let cutoff = rollover.unix_timestamp();
+            let day = timezone::current_day_window(
+                &timezone::ResolvedTimeZone::parse(name).unwrap(),
+                rollover - time::Duration::minutes(20),
+            )
+            .unwrap();
+            assert_eq!(day.end_ts, cutoff);
+            assert_eq!(day.end_ts - day.start_ts, hours * 3600);
+            for (now, moved_count, unscheduled_count) in [(cutoff - 20 * 60, 0, 1), (cutoff, 1, 0)]
+            {
+                let context = CurrentContextV1 {
+                    computed_at: now - 3600,
+                    drift_type: Some("stale_schedule".to_string()),
+                    drift_severity: Some("high".to_string()),
+                    ..CurrentContextV1::default()
+                };
+                let proposal = derive_current_reflow(&storage, &context, now)
+                    .await
+                    .unwrap()
+                    .unwrap()
+                    .proposal
+                    .unwrap();
+                assert_eq!(proposal.moved_count, moved_count, "{name} {now}");
+                assert_eq!(
+                    proposal.unscheduled_count, unscheduled_count,
+                    "{name} {now}"
+                );
+                if moved_count == 1 {
+                    let moved = proposal
+                        .changes
+                        .iter()
+                        .find(|change| change.kind == ReflowChangeKind::Moved)
+                        .unwrap();
+                    assert_eq!(moved.scheduled_start_ts, Some(cutoff));
+                }
+            }
+        }
+    }
+
+    #[tokio::test]
     async fn derive_current_reflow_marks_unscheduled_tasks_that_do_not_fit() {
         let storage = test_storage().await;
-        let now_ts = day_end_ts(1_700_000_000) - (30 * 60);
+        let now_ts = fixture_day(1_700_000_000).end_ts - (30 * 60);
         seed_context(
             &storage,
             CurrentContextV1 {
@@ -1433,7 +1507,7 @@ mod tests {
     #[tokio::test]
     async fn derive_current_reflow_uses_overflow_judgment_constraint() {
         let storage = test_storage().await;
-        let now_ts = day_end_ts(1_700_000_000) - (30 * 60);
+        let now_ts = fixture_day(1_700_000_000).end_ts - (30 * 60);
         seed_profile(
             &storage,
             RoutinePlanningProfile {

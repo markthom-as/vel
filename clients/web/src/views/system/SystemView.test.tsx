@@ -1400,7 +1400,7 @@ describe('SystemView', () => {
         api_key: 'sk-test',
       })
     })
-    expect(screen.getAllByText('Provider handshake succeeded.').length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Provider handshake succeeded.')).length).toBeGreaterThan(0)
 
     fireEvent.click(openAiApiProfile.getByRole('button', { name: 'Save openai-api API' }))
 
@@ -1464,7 +1464,7 @@ describe('SystemView', () => {
         api_key: 'sk-draft-test',
       })
     })
-    expect(screen.getAllByText('Provider handshake succeeded.').length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Provider handshake succeeded.')).length).toBeGreaterThan(0)
   })
 
   it('exposes truthful persisted operator settings fields', async () => {
