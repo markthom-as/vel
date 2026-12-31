@@ -114,13 +114,71 @@ public struct HealthData: Codable, Sendable {
 
 public typealias AssistantEntryResponse = APIEnvelope<AssistantEntryResponseData>
 
+/// A view context must belong to a confirmed route, never a route being probed.
+public struct ConversationViewContextRoute: Equatable, Sendable {
+    public let baseURL: URL
+
+    public init?(publishedBaseURL: String?, clientBaseURL: URL,
+                 isReachable: Bool, isSyncing: Bool, isCompanion: Bool) {
+        guard isReachable, !isSyncing, !isCompanion,
+              publishedBaseURL == clientBaseURL.absoluteString else { return nil }
+        baseURL = clientBaseURL
+    }
+}
+
+/// An explicit, in-memory observation of one selected thread. This is not
+/// authority, and cannot identify a different conversation in the request.
+public struct ConversationViewContextDraft: Equatable, Sendable {
+    public let conversationID: String
+    public let updatedAt: Int
+
+    public init?(conversationID: String, updatedAt: Int) {
+        guard !conversationID.isEmpty, conversationID.utf8.count <= 128,
+              conversationID.utf8.allSatisfy({ (65...90).contains($0) ||
+                  (97...122).contains($0) || (48...57).contains($0) ||
+                  $0 == 45 || $0 == 95 }), updatedAt > 0 else { return nil }
+        self.conversationID = conversationID
+        self.updatedAt = updatedAt
+    }
+
+    public func matches(conversationID: String?, updatedAt: Int?) -> Bool {
+        self.conversationID == conversationID && self.updatedAt == updatedAt
+    }
+
+    fileprivate var attachment: JSONValue {
+        .object([
+            "kind": .string("markdown"), "label": .string("Current view context"),
+            "mime_type": .string("application/json"),
+            "metadata": .object([
+                "schema": .string("vel.view-context.v1"), "view": .string("threads"),
+                "subview": .null,
+                "selected": .object([
+                    "type": .string("conversation"), "id": .string(conversationID),
+                    "revision": .string(String(updatedAt)), "revision_kind": .string("updated_at"),
+                    "project_id": .null,
+                ]),
+                "filters": .object(["mode": .null, "search_active": .null]),
+                "actions": .object(["available": .null, "permission_mode": .null]),
+                "unavailable": .array(["subview", "filters", "available_actions", "permissions",
+                                       "live_freshness"].map(JSONValue.string)),
+                "authority": .bool(false), "execution": .bool(false),
+            ]),
+        ])
+    }
+}
+
 public struct AssistantEntryRequestData: Encodable, Sendable {
     public let text: String
     public let conversation_id: String?
+    public let attachments: [JSONValue]?
 
-    public init(text: String, conversationID: String? = nil) {
+    public init(text: String, conversationID: String? = nil,
+                viewContext: ConversationViewContextDraft? = nil) {
         self.text = text
         self.conversation_id = conversationID
+        self.attachments = viewContext.flatMap {
+            $0.conversationID == conversationID ? [$0.attachment] : nil
+        }
     }
 }
 

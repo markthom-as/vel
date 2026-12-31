@@ -775,6 +775,37 @@ final class VelClientStore: ObservableObject {
         }
     }
 
+    // Context is explicitly operator-thread scoped. Never repackage it as an
+    // offline capture or obtain it from a companion-only read route.
+    var threadViewContextRoute: ConversationViewContextRoute? {
+        ConversationViewContextRoute(
+            publishedBaseURL: activeBaseURL, clientBaseURL: client.baseURL,
+            isReachable: isReachable, isSyncing: isSyncing,
+            isCompanion: companionReadHeaders() != nil
+        )
+    }
+
+    var canSubmitThreadViewContext: Bool { threadViewContextRoute != nil }
+
+    func currentThreadViewContext(_ draft: ConversationViewContextDraft,
+                                  route: ConversationViewContextRoute) async throws -> Bool {
+        guard threadViewContextRoute == route,
+              let pinned = client.threadContextClient(for: route) else { return false }
+        let records = try await pinned.conversations(limit: 40)
+        return threadViewContextRoute == route &&
+            records.contains { draft.matches(conversationID: $0.id, updatedAt: $0.updated_at) }
+    }
+
+    func submitThreadViewContext(text: String, draft: ConversationViewContextDraft,
+                                 route: ConversationViewContextRoute) async throws -> AssistantEntryResponseData? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, threadViewContextRoute == route,
+              let pinned = client.threadContextClient(for: route) else { return nil }
+        // The server validates the revision again before writing the turn.
+        // The pinned client cannot follow a concurrent refresh to a new host.
+        return try await pinned.submitAssistantEntry(text: trimmed, conversationID: draft.conversationID, viewContext: draft)
+    }
+
     func listConversations(archived: Bool = false, limit: Int = 40) async throws -> [AppleConversationData] {
         let archivedValue = archived ? "true" : "false"
         if let companionHeaders = companionReadHeaders() {
