@@ -252,6 +252,7 @@ Rules:
 - all active bars are visible in v1
 - snoozed bars leave the active stack and remain available through filtered thread views
 - snoozed counts appear in the icon bar
+- Intervention-backed review nudges acknowledge or defer the named intervention only; an acknowledgment is not approval of a proposal. Show the actual action label, and treat a response as confirmed only when the intervention identity and resulting state match. A revision-bound organizational owner decision needs its own authenticated request contract; the current intervention response contains only `id` and `state`.
 
 ### Snooze presets
 

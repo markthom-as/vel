@@ -118,6 +118,7 @@ export function NudgeZone({
     integrations,
     acceptCoreSetupSuggestion,
     moveCalendarEvent,
+    nudgeActionError,
     pendingActionKey,
     pendingCalendarEventId,
     pendingCalendarToggleId,
@@ -155,6 +156,9 @@ export function NudgeZone({
 
   const nudgeListContent = (
     <>
+      {nudgeActionError ? (
+        <p role="alert" className="px-2 py-1 text-xs text-[var(--vel-color-error)]">{nudgeActionError}</p>
+      ) : null}
       {loading && orderedNudges.length === 0 ? (
         <div className="px-2 py-1 text-sm text-[var(--vel-color-muted)]">
           <SurfaceSpinner className="mb-1 h-4 w-4" />
