@@ -912,11 +912,8 @@ describe('NowView', () => {
 
     render(<NowView />)
 
-    await waitFor(() => {
-      expect(screen.getAllByText('ACTIVE TASK (0)').length).toBeGreaterThan(0)
-    })
-
-    expect(screen.getByRole('button', { name: 'NEXT UP (1)' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'NEXT UP (1)' })).toBeInTheDocument()
+    expect(screen.getAllByText('ACTIVE TASK (0)').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Draft follow-up').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Today').length).toBeGreaterThan(0)
     expect(screen.queryByText('Committed task')).not.toBeInTheDocument()
