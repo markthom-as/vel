@@ -114,6 +114,18 @@ public struct HealthData: Codable, Sendable {
 
 public typealias AssistantEntryResponse = APIEnvelope<AssistantEntryResponseData>
 
+/// A view context must belong to a confirmed route, never a route being probed.
+public struct ConversationViewContextRoute: Equatable, Sendable {
+    public let baseURL: URL
+
+    public init?(publishedBaseURL: String?, clientBaseURL: URL,
+                 isReachable: Bool, isSyncing: Bool, isCompanion: Bool) {
+        guard isReachable, !isSyncing, !isCompanion,
+              publishedBaseURL == clientBaseURL.absoluteString else { return nil }
+        baseURL = clientBaseURL
+    }
+}
+
 /// An explicit, in-memory observation of one selected thread. This is not
 /// authority, and cannot identify a different conversation in the request.
 public struct ConversationViewContextDraft: Equatable, Sendable {

@@ -2117,13 +2117,15 @@ private struct ThreadsTab: View {
     @State private var contextText = ""
     @State private var contextStatus: String?
     @State private var contextSending = false
-    @State private var contextRoute: String?
+    @State private var contextRoute: ConversationViewContextRoute?
+    @State private var observedThreadsRoute: ConversationViewContextRoute?
     @State private var contextGeneration = UUID()
 
     private var currentContextMatches: Bool {
         guard let draft = contextDraft, let selected = selectedConversation else { return false }
         return !threadsLoading && !messagesLoading && threadsError == nil &&
-            store.canSubmitThreadViewContext && contextRoute != nil && contextRoute == store.activeBaseURL &&
+            contextRoute != nil && contextRoute == store.threadViewContextRoute &&
+            contextRoute == observedThreadsRoute &&
             draft.matches(conversationID: selected.id, updatedAt: selected.updated_at)
     }
 
@@ -2444,16 +2446,18 @@ private struct ThreadsTab: View {
             } else {
                 Button {
                     guard let selected = selectedConversation,
+                          let route = store.threadViewContextRoute, route == observedThreadsRoute,
                           let draft = ConversationViewContextDraft(conversationID: selected.id, updatedAt: selected.updated_at) else { return }
                     contextDraft = draft
-                    contextRoute = store.activeBaseURL
+                    contextRoute = route
                     contextGeneration = UUID()
                     contextStatus = nil
                 } label: {
                     Label("Attach selected thread context", systemImage: "paperclip")
                 }
                 .disabled(!store.canSubmitThreadViewContext || threadsLoading || messagesLoading ||
-                          threadsError != nil || selectedConversation == nil || store.activeBaseURL == nil || contextSending)
+                          threadsError != nil || selectedConversation == nil ||
+                          observedThreadsRoute != store.threadViewContextRoute || contextSending)
                 if !contextText.isEmpty {
                     TextField("Unsent draft", text: $contextText, axis: .vertical)
                         .textFieldStyle(.roundedBorder)
@@ -2465,9 +2469,9 @@ private struct ThreadsTab: View {
         }
         .onChange(of: conversationID) { _ in invalidateContextDraft() }
         .onChange(of: selectedConversation?.updated_at) { _ in invalidateContextDraft() }
-        .onChange(of: store.activeBaseURL) { _ in invalidateContextDraft() }
-        .onChange(of: store.canSubmitThreadViewContext) { available in
-            if !available { invalidateContextDraft() }
+        .onChange(of: store.threadViewContextRoute) { route in
+            if route != contextRoute { invalidateContextDraft() }
+            if route != observedThreadsRoute { observedThreadsRoute = nil }
         }
         .onDisappear {
             contextDraft = nil
@@ -2481,20 +2485,20 @@ private struct ThreadsTab: View {
     }
 
     private func sendContextDraft(_ draft: ConversationViewContextDraft) {
-        guard !contextSending, currentContextMatches else { return }
+        guard !contextSending, currentContextMatches, let route = contextRoute else { return }
         contextSending = true
         let generation = contextGeneration
         let text = contextText
         Task {
             defer { contextSending = false }
             do {
-                guard try await store.currentThreadViewContext(draft),
+                guard try await store.currentThreadViewContext(draft, route: route),
                       contextGeneration == generation, currentContextMatches else {
                     invalidateContextDraft()
                     contextStatus = "Thread changed or is unavailable. Nothing sent."
                     return
                 }
-                guard let _ = try await store.submitThreadViewContext(text: text, draft: draft) else {
+                guard let _ = try await store.submitThreadViewContext(text: text, draft: draft, route: route) else {
                     contextStatus = "Context unavailable. Nothing sent."
                     return
                 }
@@ -2687,11 +2691,14 @@ private struct ThreadsTab: View {
 
     private func refreshThreads() async {
         threadsLoading = true
+        observedThreadsRoute = nil
+        let observedRoute = store.threadViewContextRoute
         defer { threadsLoading = false }
 
         do {
             let loadedConversations = try await store.listConversations()
             conversations = loadedConversations
+            if observedRoute == store.threadViewContextRoute { observedThreadsRoute = observedRoute }
 
             let preferredID = resolveConversationID(in: filteredConversations)
             if preferredID != conversationID {

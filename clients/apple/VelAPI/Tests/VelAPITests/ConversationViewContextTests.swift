@@ -41,6 +41,29 @@ final class ConversationViewContextTests: XCTestCase {
         XCTAssertEqual(Set(plain.keys), Set(["text", "conversation_id"]))
     }
 
+    func testRouteProbeCannotRebindAnAttachedDraft() throws {
+        let a = URL(string: "https://first.example.invalid")!
+        let b = URL(string: "https://probe.example.invalid")!
+        let route = try XCTUnwrap(ConversationViewContextRoute(
+            publishedBaseURL: a.absoluteString, clientBaseURL: a,
+            isReachable: true, isSyncing: false, isCompanion: false))
+        let client = VelClient(baseURL: a)
+        let pinned = try XCTUnwrap(client.threadContextClient(for: route))
+        client.baseURL = b // refresh probing a candidate before publishing it
+        XCTAssertNil(ConversationViewContextRoute(
+            publishedBaseURL: a.absoluteString, clientBaseURL: b,
+            isReachable: true, isSyncing: true, isCompanion: false))
+        XCTAssertNil(ConversationViewContextRoute(
+            publishedBaseURL: a.absoluteString, clientBaseURL: b,
+            isReachable: true, isSyncing: false, isCompanion: false))
+        XCTAssertNil(client.threadContextClient(for: route))
+        XCTAssertEqual(pinned.baseURL, a)
+        let confirmedOther = ConversationViewContextRoute(
+            publishedBaseURL: b.absoluteString, clientBaseURL: b,
+            isReachable: true, isSyncing: false, isCompanion: false)
+        XCTAssertNotEqual(confirmedOther, route)
+    }
+
     func testObservedRevisionMustStillMatch() throws {
         let draft = try XCTUnwrap(ConversationViewContextDraft(conversationID: "conv_thread_1", updatedAt: 123456))
         XCTAssertTrue(draft.matches(conversationID: "conv_thread_1", updatedAt: 123456))

@@ -25,6 +25,13 @@ public final class VelClient {
         self.configuration = configuration
     }
 
+    /// Capture the existing transport/configuration in a separate client before
+    /// an async view-context read or submit. Refresh may mutate the shared client.
+    public func threadContextClient(for route: ConversationViewContextRoute) -> VelClient? {
+        guard baseURL == route.baseURL else { return nil }
+        return VelClient(baseURL: route.baseURL, session: session, configuration: configuration)
+    }
+
     // MARK: - Health
 
     public func health(timeoutInterval: TimeInterval? = nil) async throws -> HealthData {
