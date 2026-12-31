@@ -44,6 +44,7 @@ M7 runs alongside M1 from the outset. Its number preserves the original roadmap 
 **Partial.** The [daily loop](user/daily-use.md) has morning orientation, standup, overdue review, planning profiles, check-ins, current context, availability, risk and uncertainty, reflow, nudges, suggestions and evening review.
 
 - **Implemented.** Now, Inbox, Threads and System cover current work, intake, conversations and configuration. Commitments support scheduling, recurrence and completion. [Local tasks](tickets/phase-7/068-local-task-runtime-without-todoist.md) work without Todoist. Web and iPhone support task creation and editing.
+- **Implemented in the web Now surface.** Failed current-state reads show a retryable unavailable state rather than an empty day. Rejected task-lane moves restore the previous local view, report that the move was not confirmed, and reread the backend without retrying the mutation. Focused synthetic web regressions cover both; physical-device and live-service acceptance remain separate.
 - **Implemented.** Persistent multimodal conversations, context grounding, operator profiles, local model and OpenAI configuration, call mode, readiness diagnostics, retry, cancellation and capability visibility. Provider availability grants no permission to export private context.
 - **To prove.** Ask what deserves attention at waking. Explain interruptions, honor quiet periods and “less of this”, allow an evening handoff and quietly expire missed check-ins. Preserve deliberate commitments separately from disposable prompts.
 

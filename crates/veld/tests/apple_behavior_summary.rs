@@ -9,7 +9,11 @@ use tower::util::ServiceExt;
 use vel_api_types::{ApiResponse, AppleBehaviorSummaryData};
 use vel_config::AppConfig;
 use vel_storage::{SignalInsert, Storage};
-use veld::{app::build_app, policy_config::PolicyConfig};
+use veld::{
+    app::build_app,
+    policy_config::PolicyConfig,
+    services::timezone::{same_local_day, ResolvedTimeZone},
+};
 
 const OPERATOR_AUTH_HEADER: &str = "x-vel-operator-token";
 
@@ -17,10 +21,46 @@ fn test_policy_config() -> PolicyConfig {
     PolicyConfig::default()
 }
 
-async fn test_storage() -> Storage {
+// The HTTP route intentionally uses the actual current calendar date and persisted
+// timezone. Choose a known timezone far from midnight, while retaining the samples'
+// distinct recent timestamps and exercising the real authenticated route.
+fn fixture_timezone(now: OffsetDateTime) -> &'static str {
+    match now.hour() {
+        0 | 1 | 22 | 23 => "America/Denver",
+        _ => "UTC",
+    }
+}
+
+async fn test_storage_and_now() -> (Storage, OffsetDateTime) {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
+    let now = OffsetDateTime::now_utc();
     storage
+        .set_setting("timezone", &serde_json::json!(fixture_timezone(now)))
+        .await
+        .unwrap();
+    (storage, now)
+}
+
+#[test]
+fn fixture_timezone_keeps_recent_samples_on_same_calendar_day() {
+    use time::macros::datetime;
+    for day in [
+        datetime!(2026-03-08 00:00 UTC),
+        datetime!(2026-11-01 00:00 UTC),
+        datetime!(2026-12-31 00:00 UTC),
+    ] {
+        for hour in 0..24 {
+            for minute in [0, 59] {
+                let now = day + Duration::hours(hour) + Duration::minutes(minute);
+                let timezone = ResolvedTimeZone::parse(fixture_timezone(now)).unwrap();
+                // Longest retained sample age and a generous HTTP request margin.
+                assert!(same_local_day(&timezone, now - Duration::minutes(42), now));
+                assert!(same_local_day(&timezone, now, now + Duration::hours(1)));
+                assert!(!same_local_day(&timezone, now - Duration::days(1), now));
+            }
+        }
+    }
 }
 
 fn write_health_snapshot(snapshot: serde_json::Value) -> PathBuf {
@@ -52,8 +92,7 @@ fn behavior_summary_request() -> Request<Body> {
 
 #[tokio::test]
 async fn apple_behavior_summary_rolls_up_supported_metrics_for_today() {
-    let storage = test_storage().await;
-    let now = OffsetDateTime::now_utc();
+    let (storage, now) = test_storage_and_now().await;
     let file_path = write_health_snapshot(serde_json::json!({
         "source": "healthkit",
         "samples": [
@@ -114,8 +153,7 @@ async fn apple_behavior_summary_rolls_up_supported_metrics_for_today() {
 
 #[tokio::test]
 async fn apple_behavior_summary_ignores_out_of_scope_health_metrics() {
-    let storage = test_storage().await;
-    let now = OffsetDateTime::now_utc();
+    let (storage, now) = test_storage_and_now().await;
     let file_path = write_health_snapshot(serde_json::json!({
         "source": "healthkit",
         "samples": [
@@ -172,8 +210,7 @@ async fn apple_behavior_summary_ignores_out_of_scope_health_metrics() {
 
 #[tokio::test]
 async fn apple_behavior_summary_reports_freshness_and_explainable_reasons() {
-    let storage = test_storage().await;
-    let now = OffsetDateTime::now_utc();
+    let (storage, now) = test_storage_and_now().await;
     let step_timestamp = (now - Duration::minutes(5)).unix_timestamp();
     let stand_timestamp = (now - Duration::minutes(17)).unix_timestamp();
     let exercise_timestamp = (now - Duration::minutes(42)).unix_timestamp();
@@ -251,8 +288,7 @@ async fn apple_behavior_summary_reports_freshness_and_explainable_reasons() {
 
 #[tokio::test]
 async fn apple_behavior_summary_returns_watch_signal_only_summary() {
-    let storage = test_storage().await;
-    let now = OffsetDateTime::now_utc();
+    let (storage, now) = test_storage_and_now().await;
     storage
         .insert_signal(SignalInsert {
             signal_type: "watch_signal:drifting".to_string(),
@@ -327,8 +363,7 @@ async fn apple_behavior_summary_returns_watch_signal_only_summary() {
 
 #[tokio::test]
 async fn apple_behavior_summary_includes_watch_signal_context_alongside_metrics() {
-    let storage = test_storage().await;
-    let now = OffsetDateTime::now_utc();
+    let (storage, now) = test_storage_and_now().await;
     let file_path = write_health_snapshot(serde_json::json!({
         "source": "healthkit",
         "samples": [
