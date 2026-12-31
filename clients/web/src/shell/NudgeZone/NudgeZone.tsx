@@ -119,6 +119,8 @@ export function NudgeZone({
     acceptCoreSetupSuggestion,
     moveCalendarEvent,
     nudgeActionError,
+    nudgeRefreshHeld,
+    retryNudgeRefresh,
     pendingActionKey,
     pendingCalendarEventId,
     pendingCalendarToggleId,
@@ -158,6 +160,14 @@ export function NudgeZone({
     <>
       {nudgeActionError ? (
         <p role="alert" className="px-2 py-1 text-xs text-[var(--vel-color-error)]">{nudgeActionError}</p>
+      ) : null}
+      {nudgeRefreshHeld ? (
+        <div className="space-y-1 px-2 py-1 text-xs text-[var(--vel-color-error)]">
+          <p role="alert">Current requests could not be refreshed. Actions are paused.</p>
+          <button type="button" className="rounded border border-current px-2 py-1" onClick={() => void retryNudgeRefresh()}>
+            Refresh requests
+          </button>
+        </div>
       ) : null}
       {loading && orderedNudges.length === 0 ? (
         <div className="px-2 py-1 text-sm text-[var(--vel-color-muted)]">

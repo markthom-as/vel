@@ -711,14 +711,51 @@ describe('NudgeZone', () => {
     expect((await screen.findAllByRole('alert')).at(-1)).toHaveTextContent('Action not confirmed for “Review two goal links”')
     expect(api.apiPost).toHaveBeenCalledTimes(1)
     expect(api.apiPost).toHaveBeenLastCalledWith('/api/interventions/intv_review_1/acknowledge', {}, expect.any(Function))
+    await waitFor(() => expect(secondDefer()).toBeEnabled())
     fireEvent.click(secondDefer())
     await waitFor(() => expect(api.apiPost).toHaveBeenCalledTimes(2))
     expect(api.apiPost).toHaveBeenLastCalledWith('/api/interventions/intv_review_2/snooze', { minutes: 10 }, expect.any(Function))
     await waitFor(() => expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('Action not confirmed for “Review weekly plan”'))
     expect(api.apiPost).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(secondDefer()).toBeEnabled())
     fireEvent.click(secondDefer())
     await waitFor(() => expect(api.apiPost).toHaveBeenCalledTimes(3))
     await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(0))
+  })
+
+  it('holds nudge mutations through delayed reconciliation and failed read until explicit refresh', async () => {
+    let finishRead!: () => void
+    let nowReads = 0
+    vi.mocked(api.apiGet).mockImplementation(async (path: string) => {
+      if (path === '/v1/now') {
+        nowReads += 1
+        if (nowReads === 2) return new Promise(resolve => {
+          finishRead = () => resolve({ ok: false, error: { message: 'unavailable' }, meta: { request_id: 'req_failed' } } as never)
+        })
+        return { ok: true, data: buildNowData(), meta: { request_id: 'req_now' } } as never
+      }
+      if (path === '/api/integrations') return { ok: true, data: buildIntegrationsData(), meta: { request_id: 'req_int' } } as never
+      if (path === '/api/settings') return { ok: true, data: buildSettingsData(), meta: { request_id: 'req_settings' } } as never
+      throw new Error(`Unmocked GET ${path}`)
+    })
+    render(<NudgeZone activeView="now" />)
+    const ack = (await screen.findAllByRole('button', { name: /Acknowledge \(Review morning plan\)/ })).at(-1)!
+    const defer = () => screen.getAllByRole('button', { name: /Defer \(Review morning plan\)/ }).at(-1)!
+    fireEvent.click(ack)
+    await waitFor(() => expect(nowReads).toBe(2))
+    expect(defer()).toBeDisabled()
+    fireEvent.click(defer())
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    finishRead()
+    const refresh = (await screen.findAllByRole('button', { name: 'Refresh requests' })).at(-1)!
+    expect(defer()).toBeDisabled()
+    fireEvent.click(defer())
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(defer()).toBeEnabled())
+    expect(nowReads).toBe(3)
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Refresh requests' })).not.toBeInTheDocument()
   })
 
   it('nudges before using a detected host OpenAI key as the default model', async () => {
