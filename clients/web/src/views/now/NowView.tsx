@@ -144,7 +144,8 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
     nowKey,
     async () => {
       const response = await loadNow();
-      return response.ok ? response.data ?? null : null;
+      if (!response.ok) throw new Error('Could not load your current state.');
+      return response.data ?? null;
     },
   );
 
@@ -175,15 +176,15 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
   const compactSurface = isMobileSurface ? 'mobile' : 'default';
   useEffect(() => {
     const handleFocus = () => {
-      void refetch();
+      void refetch().catch(() => undefined);
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        void refetch();
+        void refetch().catch(() => undefined);
       }
     };
     const interval = window.setInterval(() => {
-      void refetch();
+      void refetch().catch(() => undefined);
     }, 60_000);
 
     window.addEventListener('focus', handleFocus);
@@ -300,7 +301,16 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
   }
 
   if (error) {
-    return <SurfaceState message={error} layout="centered" tone="warning" />;
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+        <div role="alert">
+          <SurfaceState message="Could not load your current state." tone="warning" />
+        </div>
+        <button type="button" className="rounded-md border border-current px-3 py-2 text-sm text-[var(--vel-color-text)]" onClick={() => void refetch().catch(() => undefined)}>
+          Retry current state
+        </button>
+      </div>
+    );
   }
 
   if (!data) {
@@ -406,17 +416,27 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
 
   const moveTask = (taskId: string, target: TaskSectionKey) => {
     const previousSectionTasks = sectionTasks;
+    setCommitmentMessages((current) => {
+      const next = { ...current };
+      delete next[taskId];
+      return next;
+    });
     setLaneEdited(true);
     setSectionTasks((current) => moveTaskBetweenSections(current, taskId, target));
     void (async () => {
       try {
         const response = await updateNowTaskLane(taskId, laneForSection(target));
-        if (!response.ok) {
-          throw new Error(response.error?.message ?? 'Failed to update task lane');
+        if (!response.ok || !response.data) {
+          throw new Error('Task move not confirmed');
         }
-        setQueryData(nowKey, () => response.data ?? null);
+        setQueryData(nowKey, () => response.data);
       } catch {
         setSectionTasks(previousSectionTasks);
+        setCommitmentMessages((current) => ({
+          ...current,
+          [taskId]: { status: 'error', message: 'Task move was not confirmed. Check the current state before trying again.' },
+        }));
+        void refetch().catch(() => undefined);
       } finally {
         setLaneEdited(false);
       }
@@ -603,7 +623,7 @@ export function NowView({ onOpenThread, hideNudgeLane = false, surface = 'deskto
                 <p className="text-sm leading-5 text-[var(--vel-color-muted)]">{task.description}</p>
               ) : null}
               {commitmentMessages[task.id] ? (
-                <p className={cn('text-xs', commitmentMessages[task.id].status === 'error' ? 'text-[var(--vel-color-error)]' : 'text-[var(--vel-color-done)]')}>
+                <p role={commitmentMessages[task.id].status === 'error' ? 'alert' : 'status'} className={cn('text-xs', commitmentMessages[task.id].status === 'error' ? 'text-[var(--vel-color-error)]' : 'text-[var(--vel-color-done)]')}>
                   {commitmentMessages[task.id].message}
                 </p>
               ) : null}

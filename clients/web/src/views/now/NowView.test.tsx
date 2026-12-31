@@ -384,6 +384,31 @@ describe('NowView', () => {
     setupApiMocks(buildNowData())
   })
 
+  it('distinguishes unavailable daily context from an empty day and retries only the read', async () => {
+    vi.mocked(api.apiGet).mockResolvedValueOnce({ ok: false, error: { message: 'offline' }, meta: { request_id: 'req_failed' } } as never)
+    render(<NowView />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load your current state.')
+    expect(screen.queryByText(/No current context yet/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry current state' }))
+    await screen.findByText('Write weekly review')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(api.apiPatch).not.toHaveBeenCalled()
+  })
+
+  it('reports a rejected task move and preserves the original active task', async () => {
+    vi.mocked(api.apiPatch).mockResolvedValueOnce({ ok: false, error: { message: 'conflict' }, meta: { request_id: 'req_reject' } } as never)
+    render(<NowView />)
+    await screen.findByText('Write weekly review')
+    const active = document.getElementById('now-active')
+    const task = document.querySelector('#now-active [draggable="true"]')!
+    fireEvent.dragStart(task)
+    fireEvent.drop(document.getElementById('now-next-up')!)
+    await waitFor(() => expect(api.apiPatch).toHaveBeenCalledWith('/v1/now/task-lane', { commitment_id: 'commit_local_1', lane: 'next_up', position: null }, expect.any(Function)))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Task move was not confirmed. Check the current state before trying again.')
+    expect(active).toHaveTextContent('Write weekly review')
+    expect(api.apiPatch).toHaveBeenCalledTimes(1)
+  })
+
   it('renders the approved focus-first now layout without reviving inbox-era affordances', async () => {
     setupApiMocks(buildNowData({
       task_lane: {
