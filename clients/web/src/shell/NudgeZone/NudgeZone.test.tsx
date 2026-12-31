@@ -663,7 +663,7 @@ describe('NudgeZone', () => {
       expect(screen.getAllByText('Review morning plan').length).toBeGreaterThan(0)
     })
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Open \(Review morning plan\) · review_bar/i }).at(-1) as HTMLElement)
+    fireEvent.click(screen.getAllByRole('button', { name: /Acknowledge \(Review morning plan\) · review_bar/i }).at(-1) as HTMLElement)
 
     await waitFor(() => {
       expect(api.apiPost).toHaveBeenCalledWith(
@@ -673,6 +673,7 @@ describe('NudgeZone', () => {
       )
     })
 
+    vi.mocked(api.apiPost).mockResolvedValueOnce({ ok: true, data: { id: 'intv_review_1', state: 'snoozed' }, meta: { request_id: 'req_defer' } } as never)
     fireEvent.click(screen.getAllByRole('button', { name: /Defer \(Review morning plan\) · review_bar/i }).at(-1) as HTMLElement)
     await waitFor(() => {
       expect(api.apiPost).toHaveBeenCalledWith(
@@ -681,6 +682,80 @@ describe('NudgeZone', () => {
         expect.any(Function),
       )
     })
+  })
+
+  it('distinguishes two review nudges and refuses an unconfirmed intervention receipt', async () => {
+    const original = buildNowData()
+    const review = original.nudge_bars.find(bar => bar.id === 'review_bar')!
+    const source = original.action_items[0]
+    const first = { ...review, title: 'Review two goal links', summary: 'Scope: Fictional Team A, two links.' }
+    const second = { ...review, id: 'review_other', title: 'Review weekly plan', summary: 'Scope: Fictional Team B, weekly plan.' }
+    const payload = buildNowData({ nudge_bars: [first, second], action_items: [source, { ...source, id: second.id, evidence: [{ ...source.evidence[0], source_id: 'intv_review_2' }] }] })
+    vi.mocked(api.apiGet).mockImplementation(async (path: string) => {
+      if (path === '/v1/now') return { ok: true, data: payload, meta: { request_id: 'req_now' } } as never
+      if (path === '/api/integrations') return { ok: true, data: buildIntegrationsData(), meta: { request_id: 'req_int' } } as never
+      if (path === '/api/settings') return { ok: true, data: buildSettingsData(), meta: { request_id: 'req_settings' } } as never
+      throw new Error(`Unmocked GET ${path}`)
+    })
+    vi.mocked(api.apiPost)
+      .mockResolvedValueOnce({ ok: true, data: { id: 'intv_review_2', state: 'acknowledged' }, meta: { request_id: 'req_wrong' } } as never)
+      .mockResolvedValueOnce({ ok: true, data: { id: 'intv_review_2', state: 'acknowledged' }, meta: { request_id: 'req_wrong_state' } } as never)
+      .mockResolvedValueOnce({ ok: true, data: { id: 'intv_review_2', state: 'snoozed' }, meta: { request_id: 'req_right' } } as never)
+    render(<NudgeZone activeView="now" />)
+    const firstAck = (await screen.findAllByRole('button', { name: /Acknowledge \(Review two goal links\)/ })).at(-1)!
+    const secondDefer = () => screen.getAllByRole('button', { name: /Defer \(Review weekly plan\)/ }).at(-1)!
+    expect(screen.getAllByText(first.summary).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(second.summary).length).toBeGreaterThan(0)
+    expect(firstAck).toHaveTextContent('Acknowledge')
+    fireEvent.click(firstAck)
+    expect((await screen.findAllByRole('alert')).at(-1)).toHaveTextContent('Action not confirmed for “Review two goal links”')
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    expect(api.apiPost).toHaveBeenLastCalledWith('/api/interventions/intv_review_1/acknowledge', {}, expect.any(Function))
+    await waitFor(() => expect(secondDefer()).toBeEnabled())
+    fireEvent.click(secondDefer())
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledTimes(2))
+    expect(api.apiPost).toHaveBeenLastCalledWith('/api/interventions/intv_review_2/snooze', { minutes: 10 }, expect.any(Function))
+    await waitFor(() => expect(screen.getAllByRole('alert').at(-1)).toHaveTextContent('Action not confirmed for “Review weekly plan”'))
+    expect(api.apiPost).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(secondDefer()).toBeEnabled())
+    fireEvent.click(secondDefer())
+    await waitFor(() => expect(api.apiPost).toHaveBeenCalledTimes(3))
+    await waitFor(() => expect(screen.queryAllByRole('alert')).toHaveLength(0))
+  })
+
+  it('holds nudge mutations through delayed reconciliation and failed read until explicit refresh', async () => {
+    let finishRead!: () => void
+    let nowReads = 0
+    vi.mocked(api.apiGet).mockImplementation(async (path: string) => {
+      if (path === '/v1/now') {
+        nowReads += 1
+        if (nowReads === 2) return new Promise(resolve => {
+          finishRead = () => resolve({ ok: false, error: { message: 'unavailable' }, meta: { request_id: 'req_failed' } } as never)
+        })
+        return { ok: true, data: buildNowData(), meta: { request_id: 'req_now' } } as never
+      }
+      if (path === '/api/integrations') return { ok: true, data: buildIntegrationsData(), meta: { request_id: 'req_int' } } as never
+      if (path === '/api/settings') return { ok: true, data: buildSettingsData(), meta: { request_id: 'req_settings' } } as never
+      throw new Error(`Unmocked GET ${path}`)
+    })
+    render(<NudgeZone activeView="now" />)
+    const ack = (await screen.findAllByRole('button', { name: /Acknowledge \(Review morning plan\)/ })).at(-1)!
+    const defer = () => screen.getAllByRole('button', { name: /Defer \(Review morning plan\)/ }).at(-1)!
+    fireEvent.click(ack)
+    await waitFor(() => expect(nowReads).toBe(2))
+    expect(defer()).toBeDisabled()
+    fireEvent.click(defer())
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    finishRead()
+    const refresh = (await screen.findAllByRole('button', { name: 'Refresh requests' })).at(-1)!
+    expect(defer()).toBeDisabled()
+    fireEvent.click(defer())
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    fireEvent.click(refresh)
+    await waitFor(() => expect(defer()).toBeEnabled())
+    expect(nowReads).toBe(3)
+    expect(api.apiPost).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Refresh requests' })).not.toBeInTheDocument()
   })
 
   it('nudges before using a detected host OpenAI key as the default model', async () => {

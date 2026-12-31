@@ -2,7 +2,7 @@ import type { MainView } from '../../data/operatorSurfaces';
 import { rescheduleNowTasksToToday } from '../../data/context';
 import { acknowledgeInboxItem, snoozeInboxItem } from '../../data/chat';
 import { cn } from '../../core/cn';
-import type { NowNudgeBarData } from '../../types';
+import type { ApiResponse, InterventionActionData, NowNudgeBarData } from '../../types';
 import { NudgeActionButton } from '../../views/now/NudgeActionButton';
 import { nudgeOpenSystemTarget } from '../../views/now/nowModel';
 import {
@@ -44,6 +44,17 @@ function parseSetDefaultLlmProfileId(kind: string): string | null {
   return decodeURIComponent(profileId.trim());
 }
 
+async function requireInterventionReceipt(
+  response: Promise<ApiResponse<InterventionActionData>>,
+  interventionId: string,
+  state: 'acknowledged' | 'snoozed',
+): Promise<void> {
+  const result = await response;
+  if (!result.ok || result.data?.id !== interventionId || result.data.state !== state) {
+    throw new Error('Intervention action not confirmed');
+  }
+}
+
 export function NudgeActions({
   bar,
   activeView,
@@ -60,7 +71,7 @@ export function NudgeActions({
   pendingActionKey: string | null;
   onOpenThread?: (conversationId: string) => void;
   onOpenSystem?: (target?: SystemNavigationTarget) => void;
-  runMutation: (actionKey: string, callback: () => Promise<unknown>) => Promise<void>;
+  runMutation: (actionKey: string, callback: () => Promise<unknown>, contextLabel?: string) => Promise<void>;
   setDefaultLlmProfile?: (profileId: string) => Promise<void>;
 }) {
   const visibleActions = bar.id === 'core_setup_required' ? [] : bar.actions;
@@ -146,13 +157,13 @@ export function NudgeActions({
             <NudgeActionButton
               key={actionKey}
               kind={action.kind}
-              label={label}
+              label="Acknowledge"
               onClick={() => {
-                void runMutation(actionKey, () => acknowledgeInboxItem(interventionId));
+                void runMutation(actionKey, () => requireInterventionReceipt(acknowledgeInboxItem(interventionId), interventionId, 'acknowledged'), bar.title);
               }}
-              disabled={pendingActionKey === actionKey}
+              disabled={pendingActionKey !== null}
               className={cn(nudgeActionChipClass, actionTone)}
-              aria-label={ariaLabel}
+              aria-label={`Acknowledge (${bar.title}) · ${bar.id}`}
             />
           );
         }
@@ -184,10 +195,10 @@ export function NudgeActions({
         label="Defer"
         aria-label={`Defer (${bar.title}) · ${bar.id}`}
         className={cn(nudgeActionChipClass, nudgeActionToneClass('snooze'))}
-        disabled={!interventionId || pendingActionKey === `${bar.id}-defer`}
+        disabled={!interventionId || pendingActionKey !== null}
         onClick={() => {
           if (!interventionId) return;
-          void runMutation(`${bar.id}-defer`, () => snoozeInboxItem(interventionId, 10));
+          void runMutation(`${bar.id}-defer`, () => requireInterventionReceipt(snoozeInboxItem(interventionId, 10), interventionId, 'snoozed'), bar.title);
         }}
       />
     </>

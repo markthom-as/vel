@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   loadSettings,
   loadIntegrations,
@@ -30,16 +30,21 @@ function calendarEventDuration(event: NowEventData): number {
 
 export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations'] = ['integrations']) {
   const [pendingActionKey, setPendingActionKey] = useState<string | null>(null);
+  const [nudgeActionError, setNudgeActionError] = useState<string | null>(null);
+  const mutationInFlight = useRef(false);
+  const refreshInFlight = useRef(false);
+  const [nudgeRefreshHeld, setNudgeRefreshHeld] = useState(false);
   const [pendingCalendarToggleId, setPendingCalendarToggleId] = useState<string | null>(null);
   const [pendingCalendarEventId, setPendingCalendarEventId] = useState<string | null>(null);
   const nowKey = useMemo(() => contextQueryKeys.now(), []);
   const settingsKey = useMemo(() => operatorQueryKeys.settings(), []);
   const integrationsKey = useMemo(() => integrationsQueryKey, [integrationsQueryKey]);
-  const { data, loading, error } = useQuery<NowData | null>(
+  const { data, loading, error, refetch } = useQuery<NowData | null>(
     nowKey,
     async () => {
       const response = await loadNow();
-      return response.ok ? response.data ?? null : null;
+      if (!response.ok) throw new Error('Current requests unavailable');
+      return response.data ?? null;
     },
   );
   const { data: integrations } = useQuery<IntegrationsData | null>(
@@ -57,17 +62,47 @@ export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations']
     },
   );
 
+  async function refreshAfterNudgeMutation() {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
+    setNudgeRefreshHeld(false);
+    try {
+      const current = await refetch();
+      if (!current) throw new Error('Current requests unavailable');
+      invalidateInboxQueries();
+      mutationInFlight.current = false;
+      setPendingActionKey(null);
+    } catch {
+      // A failed read cannot settle uncertainty about the prior mutation.
+      // Keep mutation controls held until an explicitly requested fresh read succeeds.
+      setNudgeRefreshHeld(true);
+    } finally {
+      refreshInFlight.current = false;
+    }
+  }
+
+  async function retryNudgeRefresh() {
+    if (!nudgeRefreshHeld || !mutationInFlight.current) return;
+    await refreshAfterNudgeMutation();
+  }
+
   async function runNudgeMutation(
     actionKey: string,
     callback: () => Promise<unknown>,
+    contextLabel?: string,
   ) {
+    if (mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setPendingActionKey(actionKey);
+    setNudgeActionError(null);
     try {
       await callback();
-      invalidateInboxQueries();
-      invalidateQuery(nowKey, { refetch: true });
+    } catch {
+      setNudgeActionError(contextLabel
+        ? `Action not confirmed for “${contextLabel}”. Check the current request before retrying.`
+        : 'Nudge action not confirmed. Check the current state before retrying.');
     } finally {
-      setPendingActionKey(null);
+      await refreshAfterNudgeMutation();
     }
   }
 
@@ -188,6 +223,9 @@ export function useNudgeZoneData(integrationsQueryKey: readonly ['integrations']
     integrationsKey,
     loading,
     moveCalendarEvent,
+    nudgeActionError,
+    nudgeRefreshHeld,
+    retryNudgeRefresh,
     pendingActionKey,
     pendingCalendarEventId,
     pendingCalendarToggleId,
