@@ -405,7 +405,7 @@ fn reserve_fixed_window(
     *windows = subtract_block(std::mem::take(windows), block);
 }
 
-fn preferred_window_bounds(
+pub(super) fn preferred_window_bounds(
     time_window: Option<ScheduleTimeWindow>,
     now_ts: i64,
     current_day: &crate::services::timezone::CurrentDayWindow,

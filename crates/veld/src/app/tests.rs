@@ -11280,11 +11280,23 @@ async fn apple_voice_morning_briefing_reports_wake_snapshot() {
 
 #[tokio::test]
 async fn now_endpoint_surfaces_same_day_reflow_outcomes() {
+    assert_now_endpoint_same_day_reflow(
+        time::macros::datetime!(2024-03-18 15:00 UTC).unix_timestamp(),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn now_endpoint_same_day_reflow_does_not_truncate_denver_day_at_utc_midnight() {
+    assert_now_endpoint_same_day_reflow(
+        time::macros::datetime!(2026-12-30 23:40 UTC).unix_timestamp(),
+    )
+    .await;
+}
+
+async fn assert_now_endpoint_same_day_reflow(now: i64) {
     let storage = Storage::connect(":memory:").await.unwrap();
     storage.migrate().await.unwrap();
-    // This success-path fixture needs enough time left in the planning day
-    // for the 30-minute commitment, independently of the test runner clock.
-    let now = time::macros::datetime!(2024-03-18 15:00 UTC).unix_timestamp();
 
     storage
         .set_setting("timezone", &serde_json::json!("America/Denver"))
