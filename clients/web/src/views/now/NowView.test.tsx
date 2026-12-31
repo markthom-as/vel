@@ -409,6 +409,43 @@ describe('NowView', () => {
     expect(api.apiPatch).toHaveBeenCalledTimes(1)
   })
 
+  it('blocks another lane move through rejection reconciliation, then permits a fresh move', async () => {
+    const initial = buildNowData()
+    let settleMove!: () => void
+    let finishRefresh!: () => void
+    vi.mocked(api.apiGet)
+      .mockResolvedValueOnce({ ok: true, data: initial, meta: { request_id: 'req_initial' } } as never)
+      .mockImplementationOnce(() => new Promise(resolve => {
+        finishRefresh = () => resolve({ ok: true, data: initial, meta: { request_id: 'req_refresh' } } as never)
+      }))
+    vi.mocked(api.apiPatch)
+      .mockImplementationOnce(() => new Promise(resolve => {
+        settleMove = () => resolve({ ok: false, error: { message: 'conflict' }, meta: { request_id: 'req_reject' } } as never)
+      }))
+      .mockResolvedValueOnce({ ok: true, data: initial, meta: { request_id: 'req_second' } } as never)
+    render(<NowView />)
+    const first = (await screen.findByText('Write weekly review')).closest('[draggable]')!
+    const secondTask = () => screen.getByText('Reply to Dimitri').closest('[draggable]')!
+    fireEvent.dragStart(first)
+    fireEvent.drop(document.getElementById('now-next-up')!)
+    expect(secondTask()).toHaveAttribute('draggable', 'false')
+    fireEvent.dragStart(secondTask())
+    fireEvent.drop(document.getElementById('now-active')!)
+    expect(api.apiPatch).toHaveBeenCalledTimes(1)
+    settleMove()
+    await screen.findByRole('alert')
+    expect(secondTask()).toHaveAttribute('draggable', 'false')
+    fireEvent.dragStart(secondTask())
+    fireEvent.drop(document.getElementById('now-active')!)
+    expect(api.apiPatch).toHaveBeenCalledTimes(1)
+    finishRefresh()
+    await waitFor(() => expect(secondTask()).toHaveAttribute('draggable', 'true'))
+    fireEvent.dragStart(secondTask())
+    fireEvent.drop(document.getElementById('now-active')!)
+    await waitFor(() => expect(api.apiPatch).toHaveBeenCalledTimes(2))
+    expect(api.apiPatch).toHaveBeenLastCalledWith('/v1/now/task-lane', { commitment_id: 'commit_todoist_1', lane: 'active', position: null }, expect.any(Function))
+  })
+
   it('renders the approved focus-first now layout without reviving inbox-era affordances', async () => {
     setupApiMocks(buildNowData({
       task_lane: {
