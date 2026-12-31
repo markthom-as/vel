@@ -366,9 +366,10 @@ public final class VelClient {
 
     public func submitAssistantEntry(
         text: String,
-        conversationID: String? = nil
+        conversationID: String? = nil,
+        viewContext: ConversationViewContextDraft? = nil
     ) async throws -> AssistantEntryResponseData {
-        let body = AssistantEntryRequestData(text: text, conversationID: conversationID)
+        let body = AssistantEntryRequestData(text: text, conversationID: conversationID, viewContext: viewContext)
         return try await post("/api/assistant/entry", body: body)
     }
 

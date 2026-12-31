@@ -775,6 +775,28 @@ final class VelClientStore: ObservableObject {
         }
     }
 
+    // Context is explicitly operator-thread scoped. Never repackage it as an
+    // offline capture or obtain it from a companion-only read route.
+    var canSubmitThreadViewContext: Bool {
+        isReachable && companionReadHeaders() == nil
+    }
+
+    func currentThreadViewContext(_ draft: ConversationViewContextDraft) async throws -> Bool {
+        guard canSubmitThreadViewContext else { return false }
+        let route = client.baseURL
+        let records = try await listConversations()
+        return canSubmitThreadViewContext && client.baseURL == route &&
+            records.contains { draft.matches(conversationID: $0.id, updatedAt: $0.updated_at) }
+    }
+
+    func submitThreadViewContext(text: String, draft: ConversationViewContextDraft) async throws -> AssistantEntryResponseData? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSubmitThreadViewContext, !trimmed.isEmpty else { return nil }
+        // The existing server resolver validates the observed revision again
+        // before writing the turn. No automatic retries or offline fallback.
+        return try await client.submitAssistantEntry(text: trimmed, conversationID: draft.conversationID, viewContext: draft)
+    }
+
     func listConversations(archived: Bool = false, limit: Int = 40) async throws -> [AppleConversationData] {
         let archivedValue = archived ? "true" : "false"
         if let companionHeaders = companionReadHeaders() {
