@@ -1522,6 +1522,7 @@ public enum ActionSurfaceData: String, Codable, Sendable {
 public enum ActionKindData: String, Codable, Sendable {
     case next_step
     case intervention
+    case check_in
     case review
     case freshness
     case blocked

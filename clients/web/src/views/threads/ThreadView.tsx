@@ -25,9 +25,11 @@ import { SurfaceState } from '../../core/SurfaceState';
 import { uiFonts } from '../../core/Theme';
 import { SearchField } from '../../core/SearchField/SearchField';
 import { MessageComposer } from '../../core/MessageComposer';
+import { buildViewContext, type ViewContextEnvelope } from '../../data/viewContext';
 import type { ViewportSurface } from '../../core/hooks/useViewportSurface';
 
 interface ThreadViewProps {
+  onViewContextChange?: (context: ViewContextEnvelope) => void;
   conversationId: string | null;
   onSelectConversation?: (conversationId: string) => void;
   miniMode?: boolean;
@@ -78,6 +80,7 @@ function continuationContextRows(conversation: ConversationData): Array<{ label:
 }
 
 export function ThreadView({
+  onViewContextChange,
   conversationId,
   onSelectConversation,
   miniMode = false,
@@ -111,6 +114,16 @@ export function ThreadView({
     () => conversations.find((conversation) => conversation.id === resolvedConversationId) ?? null,
     [conversations, resolvedConversationId],
   );
+  const searchActive = threadFilter.trim().length > 0;
+  const viewContext = useMemo(() => buildViewContext({
+    view: 'threads',
+    selection: selectedConversation ? { type: 'conversation', value: selectedConversation } : null,
+    filter: filterMode,
+    searchActive,
+  }), [selectedConversation, filterMode, searchActive]);
+  useEffect(() => {
+    onViewContextChange?.(viewContext);
+  }, [onViewContextChange, viewContext]);
   useEffect(() => {
     setDraftTitle(threadTitle(selectedConversation));
   }, [selectedConversation]);
@@ -505,6 +518,7 @@ export function ThreadView({
           )}
         </div>
         {showInlineComposer ? <MessageComposer
+          viewContext={viewContext}
           compact
           compactTui
           surface={surface}

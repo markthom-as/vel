@@ -682,6 +682,8 @@ private struct TodayTab: View {
     @State private var activeExpanded = true
     @State private var nextUpExpanded = true
     @State private var inboxExpanded = false
+    @State private var agentInboxExpanded = true
+    @State private var selectedAgentActionID: String?
     @State private var backlogExpanded = false
     @State private var completedExpanded = false
     @State private var calendarExpanded = false
@@ -721,6 +723,10 @@ private struct TodayTab: View {
 
     private var inboxLaneItems: [NowTaskLaneItemData] {
         openLaneItems(taskLane?.inbox ?? [])
+    }
+
+    private var agentInbox: InboxPresentation {
+        InboxPresentation(actionItems: store.actionItems, origin: store.actionInboxOrigin)
     }
 
     private var laterLaneItems: [NowTaskLaneItemData] {
@@ -805,6 +811,7 @@ private struct TodayTab: View {
 
             LazyVStack(alignment: .leading, spacing: 12) {
                 nowOverviewSection
+                agentInboxSection
                 nudgeSection
                 activeTaskSection
                 nextUpSection
@@ -1057,6 +1064,130 @@ private struct TodayTab: View {
                     taskLaneRows(nextUpLaneItems, emphasis: .pending)
                 }
             }
+        }
+    }
+
+    private var agentInboxSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            collapsiblePanelHeader(
+                "AGENT INBOX",
+                count: agentInbox.items.count,
+                icon: "tray.full",
+                tint: .secondary,
+                isExpanded: agentInboxExpanded
+            ) {
+                agentInboxExpanded.toggle()
+            }
+
+            if agentInboxExpanded {
+                Text(agentInbox.origin.label)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if agentInbox.items.isEmpty {
+                    Text(agentInbox.emptyLabel)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(agentInbox.items) { item in
+                    agentInboxRow(item)
+                    if selectedAgentActionID == item.id {
+                        agentInboxDetail(item)
+                    }
+                }
+            }
+        }
+        .onChange(of: agentInbox.items.map(\.id)) { ids in
+            if let selectedAgentActionID, !ids.contains(selectedAgentActionID) {
+                self.selectedAgentActionID = nil
+            }
+        }
+    }
+
+    private func agentInboxRow(_ item: ActionItemData) -> some View {
+        Button {
+            selectedAgentActionID = selectedAgentActionID == item.id ? nil : item.id
+        } label: {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: item.inboxSymbol)
+                    .foregroundStyle(agentInboxTint(item.inboxTone))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(item.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    Text("\(item.inboxKindLabel) · \(item.inboxStateLabel)")
+                        .font(.caption)
+                        .foregroundStyle(agentInboxTint(item.inboxTone))
+                    Text(agentInboxProject(item) ?? "No project reference")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(item.inboxAge() ?? "Age unavailable")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: selectedAgentActionID == item.id ? "chevron.down" : "chevron.right")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: AppleUILayout.minimumTouchTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selectedAgentActionID == item.id ? .isSelected : [])
+        .accessibilityHint("Shows reported action details. Does not approve or execute.")
+    }
+
+    private func agentInboxDetail(_ item: ActionItemData) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text(item.title).font(.headline)
+            Label(item.inboxKindLabel + " · " + item.inboxStateLabel, systemImage: item.inboxSymbol)
+                .foregroundStyle(agentInboxTint(item.inboxTone))
+                .font(.caption)
+            Text(item.summary)
+            if let project = agentInboxProject(item) {
+                Label(project, systemImage: "folder")
+            }
+            Text(item.inboxAge() ?? "Age unavailable")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if let snoozedUntil = item.snoozed_until {
+                Text("Backend snooze until \(snoozedUntil)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !item.evidence.isEmpty {
+                Text("Reported evidence").font(.headline)
+                ForEach(Array(item.evidence.enumerated()), id: \.offset) { entry in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(entry.element.label)
+                        Text(entry.element.source_kind).font(.caption).foregroundStyle(.secondary)
+                        if let detail = entry.element.detail {
+                            Text(detail).font(.caption)
+                        }
+                    }
+                }
+            }
+            Text("Read-only action details. No response or approval route is connected here.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func agentInboxProject(_ item: ActionItemData) -> String? {
+        guard let id = item.project_id else { return nil }
+        return store.projects.first(where: { $0.id == id })?.name ?? "Project reference unavailable"
+    }
+
+    private func agentInboxTint(_ tone: InboxSemanticTone) -> Color {
+        switch tone {
+        case .neutral: return .secondary
+        case .attention: return .orange
+        case .blocked: return .red
+        case .review: return .accentColor
         }
     }
 

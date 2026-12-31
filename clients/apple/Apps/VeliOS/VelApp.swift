@@ -71,6 +71,7 @@ final class VelClientStore: ObservableObject {
     @Published var commitments: [CommitmentData] = []
     @Published var projects: [ProjectRecordData] = []
     @Published var actionItems: [ActionItemData] = []
+    @Published private(set) var actionInboxOrigin: InboxDataOrigin = .unavailable
     @Published var signals: [SignalData] = []
     @Published var morningDailyLoop: DailyLoopSessionData?
     @Published var standupDailyLoop: DailyLoopSessionData?
@@ -281,7 +282,8 @@ final class VelClientStore: ObservableObject {
                 nudges = offlineStore.cachedNudgesApplyingPendingActions()
                 commitments = offlineStore.cachedCommitmentsApplyingPendingActions()
                 projects = offlineStore.cachedProjects()
-                actionItems = offlineStore.cachedActionItems()
+                actionItems = bootstrap.action_items
+                actionInboxOrigin = .current
                 self.linkedNodes = linkedNodes
                 self.planningProfile = planningProfile
                 self.operatorSettings = operatorSettings
@@ -1175,6 +1177,7 @@ final class VelClientStore: ObservableObject {
         commitments = offlineStore.cachedCommitmentsApplyingPendingActions()
         projects = offlineStore.cachedProjects()
         actionItems = offlineStore.cachedActionItems()
+        actionInboxOrigin = actionItems.isEmpty ? .unavailable : .cached
         linkedNodes = offlineStore.cachedLinkedNodes()
         signals = offlineStore.cachedSignals()
         morningDailyLoop = offlineStore.cachedDailyLoopSession(phase: .morningOverview)

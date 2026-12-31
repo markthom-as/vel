@@ -1,5 +1,6 @@
 import { useRef, useState, useCallback, useMemo, useEffect, type CSSProperties } from 'react';
 import { loadCommandCompletion, submitAssistantEntry } from '../../data/chat';
+import { contextualDraft, viewContextAttachment, VIEW_CONTEXT_DRAFT_MARKER, type ViewContextEnvelope } from '../../data/viewContext';
 import { useSpeechRecognition } from '../../hooks/useSpeechRecognition';
 import {
   type AssistantEntryAttachmentData,
@@ -256,6 +257,7 @@ function FloatingMicPieRing({ progress, warn }: { progress: number; warn: boolea
 }
 
 export interface MessageComposerProps {
+  viewContext?: ViewContextEnvelope;
   conversationId?: string | null;
   onOptimisticSend?: (text: string) => string | undefined;
   onBeforeAssistantSubmit?: (
@@ -310,6 +312,7 @@ export interface MessageComposerSubmitOverrideResult {
 }
 
 export function MessageComposer({
+  viewContext,
   conversationId,
   onOptimisticSend,
   onBeforeAssistantSubmit,
@@ -331,6 +334,7 @@ export function MessageComposer({
   onDisabledInteract,
 }: MessageComposerProps) {
   const [text, setText] = useState('');
+  const [draftViewContext, setDraftViewContext] = useState<ViewContextEnvelope | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retryPayload, setRetryPayload] = useState<SubmittedAssistantEntryPayload | null>(null);
@@ -547,20 +551,23 @@ export function MessageComposer({
   }, [text, interimTranscript]);
 
   const hasSendablePayload = mergedMessage.trim().length > 0;
-  const attachmentPayload = useMemo<AssistantEntryAttachmentData[] | null>(
-    () => queuedAttachments.length
-      ? queuedAttachments.map((attachment) => ({
-          kind: attachment.kind,
-          label: attachment.name,
-          mime_type: attachment.mimeType,
-          metadata: {
-            size_bytes: attachment.sizeBytes,
-            last_modified_ms: attachment.lastModifiedMs,
-          },
-        }))
-      : null,
-    [queuedAttachments],
-  );
+  const attachmentPayload = useMemo<AssistantEntryAttachmentData[] | null>(() => {
+    const attachments: AssistantEntryAttachmentData[] = queuedAttachments.map((attachment) => ({
+      kind: attachment.kind,
+      label: attachment.name,
+      mime_type: attachment.mimeType,
+      metadata: {
+        size_bytes: attachment.sizeBytes,
+        last_modified_ms: attachment.lastModifiedMs,
+      },
+    }));
+    // The human clicked Add and can see the complete snapshot in the draft.
+    // If it was removed/edited, never transmit the hidden structured version.
+    if (draftViewContext && text.includes(VIEW_CONTEXT_DRAFT_MARKER + '\n' + JSON.stringify(draftViewContext))) {
+      attachments.push(viewContextAttachment(draftViewContext));
+    }
+    return attachments.length ? attachments : null;
+  }, [queuedAttachments, draftViewContext, text]);
   const explicitCommand = useMemo(() => parseExplicitCommandInput(text), [text]);
   const commandCompletionTokens = explicitCommand?.tokens ?? null;
 
@@ -1405,6 +1412,23 @@ export function MessageComposer({
         data-keyboard-open={floating ? effectiveKeyboardInsetPx > 0 : undefined}
         style={containerStyle}
       >
+      {viewContext ? (
+        <div className="mx-auto mb-1 flex max-w-2xl items-center justify-start">
+          <button
+            type="button"
+            disabled={disabled || sending || text.includes(VIEW_CONTEXT_DRAFT_MARKER) || Boolean(parseExplicitCommandInput(text))}
+            className="rounded-full border border-[var(--vel-color-border)] px-2 py-1 text-[11px] text-[var(--vel-color-muted)] disabled:opacity-50"
+            onClick={() => {
+              setText((current) => contextualDraft(current, viewContext));
+              setDraftViewContext(viewContext);
+              setSelectedIntent('question');
+              textareaRef.current?.focus();
+            }}
+          >
+            Add view context to draft
+          </button>
+        </div>
+      ) : null}
       {(error ?? commandMessage) && (
         <div className="mx-auto mb-1.5 flex max-w-2xl flex-wrap items-center gap-2 text-xs" role="alert">
           <p

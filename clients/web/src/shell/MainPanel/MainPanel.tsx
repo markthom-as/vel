@@ -12,6 +12,7 @@ import {
   setSemanticAliasRuntimeOverrides,
 } from '../../core/Theme/semanticAliases';
 import type { MainView } from '../../data/operatorSurfaces';
+import { buildViewContext, type ViewContextEnvelope } from '../../data/viewContext';
 import type { AssistantEntryResponse, MessageData, NowDockedInputIntentData, NowNudgeBarData } from '../../types';
 import { submitAssistantEntry } from '../../data/chat';
 import { useResolvedThreadConversationId } from '../../views/threads/useResolvedThreadConversationId';
@@ -204,6 +205,11 @@ export function MainPanel({
   const shouldResolveThreadForComposer = mainView === 'threads' || surface === 'mobile';
   const resolvedThreadId = useResolvedThreadConversationId(conversationId, shouldResolveThreadForComposer);
   const composerThreadId = shouldResolveThreadForComposer ? resolvedThreadId : null;
+  const [reportedViewContext, setReportedViewContext] = useState<ViewContextEnvelope | null>(null);
+  const fallbackViewContext = useMemo(() => buildViewContext({ view: mainView }), [mainView]);
+  const viewContext = reportedViewContext?.view === mainView
+    && (mainView !== 'threads' || reportedViewContext.selected?.id === resolvedThreadId)
+    ? reportedViewContext : fallbackViewContext;
   const threadMessagesKey = useMemo(
     () => (composerThreadId ? chatQueryKeys.conversationMessages(composerThreadId) : null),
     [composerThreadId],
@@ -498,6 +504,7 @@ export function MainPanel({
     body = (
       <div className="relative flex min-h-0 flex-1 flex-col bg-transparent">
         <ThreadView
+          onViewContextChange={setReportedViewContext}
           conversationId={conversationId}
           onSelectConversation={onOpenThread}
           surface={surface}
@@ -508,7 +515,7 @@ export function MainPanel({
   } else if (mainView === 'system') {
     body = (
       <div className="relative flex min-h-0 flex-1 flex-col bg-transparent">
-        <SystemView target={systemTarget} />
+        <SystemView target={systemTarget} onViewContextChange={setReportedViewContext} />
       </div>
     );
   } else {
@@ -549,6 +556,7 @@ export function MainPanel({
       ) : null}
       {shellBootLoading || miniComposerOpen ? null : (
         <MessageComposer
+          viewContext={viewContext}
           compact
           floating
           surface={surface}
